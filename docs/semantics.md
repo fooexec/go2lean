@@ -196,7 +196,7 @@ memory).
 | storing a value in an interface | `box tag` | exact |
 | `x.(T)` for a concrete `T`, comma-ok and panicking | `unbox` | exact on boxed values; havoc on unknown ones |
 | `x.(I)` for an interface `I` | `assertIface` (the boxed types implementing `I`) | exact on boxed values |
-| method call on an interface value | `dispatch` over the implementing boxed types (at most 64; for `*T`, a method declared on `T` through a helper that loads the receiver, #61; a method promoted from an embedded field through a helper that walks the fields, a nil embedded pointer panicking as in Go, #234), then `callv` | exact; a nil interface panics, also on a method the model does not follow (no implementing type in the program, a result or not; `examples/iface`'s `Restart`, #174); an unknown value takes the call's fallback (havoc) |
+| method call on an interface value | `dispatch` over the implementing boxed types (at most 256: miekg/dns's `RR` has some 90, #353; for `*T`, a method declared on `T` through a helper that loads the receiver, #61; a method promoted from an embedded field through a helper that walks the fields, a nil embedded pointer panicking as in Go, #234), then `callv` | exact; a nil interface panics, also on a method the model does not follow (no implementing type in the program, a result or not; `examples/iface`'s `Restart`, #174); an unknown value takes the call's fallback (havoc) |
 | `==`, `!=` on interface values | `ifaceEqKnown`, then `ifaceEq` on the dynamic types' tags and values (a type alias has the tag of the type it stands for) | exact when both are values the model built, or nil; havoc when either is not (#60) |
 | `reflect.ValueOf(x)`, `.IsZero()`, `.Interface()` | `reflectOf reflectIsZero` | exact on boxed values (a `reflect.Value` is the boxed value; `Interface` gives it back); other `reflect` calls havoc, except `Kind`, `IsNil`, `Call(nil)` and the `reflect.Type` calls below |
 
@@ -447,7 +447,10 @@ initializer that builds it (the store, what it depends on, and what writes
 into the object built), and the search runs that slice once, before the
 trials, so every trial starts with the object the initializer built and the
 goroutines share it (the functions of its package the slice calls, a
-generic constructor's instance included, are translated with it). A
+generic constructor's instance included, are translated with it, and so
+are the function literals it stores: miekg/dns's `var TypeToRR =
+map[uint16]func() RR{TypeA: func() RR { return new(A) }, ...}`, whose
+entries a call then runs, #353). A
 call in a `func init()` of a package function that writes such a variable
 is in the slice too (go-runewidth's `init` calls `fillJoinerBits`, #184). A
 variable whose part of the slice the model cannot translate (grpc's
