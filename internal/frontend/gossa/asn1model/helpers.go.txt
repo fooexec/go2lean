@@ -1,0 +1,479 @@
+// Code derived from Go's src/encoding/asn1/asn1.go (Go 1.27.4).
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in Go's LICENSE file.
+//
+// The reflection-free helpers of encoding/asn1, renamed with a g2lA
+// prefix: the decoders go2lean generates for g2lasn1.Unmarshal (#356) call
+// them, so that a generated decoder parses as encoding/asn1 does.
+
+type g2lATagAndLength struct {
+	class, tag, length int
+	isCompound         bool
+}
+
+var g2lABigOne = g2lbig.NewInt(1)
+
+type g2lAAsteriskFlag bool
+type g2lAAmpersandFlag bool
+
+const (
+	g2lAAllowAsterisk  g2lAAsteriskFlag = true
+	g2lARejectAsterisk g2lAAsteriskFlag = false
+
+	g2lAAllowAmpersand  g2lAAmpersandFlag = true
+	g2lARejectAmpersand g2lAAmpersandFlag = false
+)
+
+func g2lAParseBool(bytes []byte) (ret bool, err error) {
+	if len(bytes) != 1 {
+		err = g2lasn1.SyntaxError{Msg: "invalid boolean"}
+		return
+	}
+
+	// DER demands that "If the encoding represents the boolean value TRUE,
+	// its single contents octet shall have all eight bits set to one."
+	// Thus only 0 and 255 are valid encoded values.
+	switch bytes[0] {
+	case 0:
+		ret = false
+	case 0xff:
+		ret = true
+	default:
+		err = g2lasn1.SyntaxError{Msg: "invalid boolean"}
+	}
+
+	return
+}
+
+// g2lACheckInteger returns nil if the given bytes are a valid DER-encoded
+// INTEGER and an error otherwise.
+func g2lACheckInteger(bytes []byte) error {
+	if len(bytes) == 0 {
+		return g2lasn1.StructuralError{Msg: "empty integer"}
+	}
+	if len(bytes) == 1 {
+		return nil
+	}
+	if (bytes[0] == 0 && bytes[1]&0x80 == 0) || (bytes[0] == 0xff && bytes[1]&0x80 == 0x80) {
+		return g2lasn1.StructuralError{Msg: "integer not minimally-encoded"}
+	}
+	return nil
+}
+
+// g2lAParseInt64 treats the given bytes as a big-endian, signed integer and
+// returns the result.
+func g2lAParseInt64(bytes []byte) (ret int64, err error) {
+	err = g2lACheckInteger(bytes)
+	if err != nil {
+		return
+	}
+	if len(bytes) > 8 {
+		// We'll overflow an int64 in this case.
+		err = g2lasn1.StructuralError{Msg: "integer too large"}
+		return
+	}
+	for bytesRead := 0; bytesRead < len(bytes); bytesRead++ {
+		ret <<= 8
+		ret |= int64(bytes[bytesRead])
+	}
+
+	// Shift up and down in order to sign extend the result.
+	ret <<= 64 - uint8(len(bytes))*8
+	ret >>= 64 - uint8(len(bytes))*8
+	return
+}
+
+// g2lAParseInt32 treats the given bytes as a big-endian, signed integer and returns
+// the result.
+func g2lAParseInt32(bytes []byte) (int32, error) {
+	if err := g2lACheckInteger(bytes); err != nil {
+		return 0, err
+	}
+	ret64, err := g2lAParseInt64(bytes)
+	if err != nil {
+		return 0, err
+	}
+	if ret64 != int64(int32(ret64)) {
+		return 0, g2lasn1.StructuralError{Msg: "integer too large"}
+	}
+	return int32(ret64), nil
+}
+
+// g2lAParseBigInt treats the given bytes as a big-endian, signed integer and returns
+// the result.
+func g2lAParseBigInt(bytes []byte) (*g2lbig.Int, error) {
+	if err := g2lACheckInteger(bytes); err != nil {
+		return nil, err
+	}
+	ret := new(g2lbig.Int)
+	if len(bytes) > 0 && bytes[0]&0x80 == 0x80 {
+		// This is a negative number.
+		notBytes := make([]byte, len(bytes))
+		for i := range notBytes {
+			notBytes[i] = ^bytes[i]
+		}
+		ret.SetBytes(notBytes)
+		ret.Add(ret, g2lABigOne)
+		ret.Neg(ret)
+		return ret, nil
+	}
+	ret.SetBytes(bytes)
+	return ret, nil
+}
+
+// g2lAParseBitString parses an ASN.1 bit string from the given byte slice and returns it.
+func g2lAParseBitString(bytes []byte) (ret g2lasn1.BitString, err error) {
+	if len(bytes) == 0 {
+		err = g2lasn1.SyntaxError{Msg: "zero length BIT STRING"}
+		return
+	}
+	paddingBits := int(bytes[0])
+	if paddingBits > 7 ||
+		len(bytes) == 1 && paddingBits > 0 ||
+		bytes[len(bytes)-1]&((1<<bytes[0])-1) != 0 {
+		err = g2lasn1.SyntaxError{Msg: "invalid padding bits in BIT STRING"}
+		return
+	}
+	ret.BitLength = (len(bytes)-1)*8 - paddingBits
+	ret.Bytes = bytes[1:]
+	return
+}
+
+// g2lAParseObjectIdentifier parses an OBJECT IDENTIFIER from the given bytes and
+// returns it. An object identifier is a sequence of variable length integers
+// that are assigned in a hierarchy.
+func g2lAParseObjectIdentifier(bytes []byte) (s g2lasn1.ObjectIdentifier, err error) {
+	if len(bytes) == 0 {
+		err = g2lasn1.SyntaxError{Msg: "zero length OBJECT IDENTIFIER"}
+		return
+	}
+
+	// In the worst case, we get two elements from the first byte (which is
+	// encoded differently) and then every varint is a single byte long.
+	s = make([]int, len(bytes)+1)
+
+	// The first varint is 40*value1 + value2:
+	// According to this packing, value1 can take the values 0, 1 and 2 only.
+	// When value1 = 0 or value1 = 1, then value2 is <= 39. When value1 = 2,
+	// then there are no restrictions on value2.
+	v, offset, err := g2lAParseBase128Int(bytes, 0)
+	if err != nil {
+		return
+	}
+	if v < 80 {
+		s[0] = v / 40
+		s[1] = v % 40
+	} else {
+		s[0] = 2
+		s[1] = v - 80
+	}
+
+	i := 2
+	for ; offset < len(bytes); i++ {
+		v, offset, err = g2lAParseBase128Int(bytes, offset)
+		if err != nil {
+			return
+		}
+		s[i] = v
+	}
+	s = s[0:i]
+	return
+}
+
+// g2lAParseBase128Int parses a base-128 encoded int from the given offset in the
+// given byte slice. It returns the value and the new offset.
+func g2lAParseBase128Int(bytes []byte, initOffset int) (ret, offset int, err error) {
+	offset = initOffset
+	var ret64 int64
+	for shifted := 0; offset < len(bytes); shifted++ {
+		// 5 * 7 bits per byte == 35 bits of data
+		// Thus the representation is either non-minimal or too large for an int32
+		if shifted == 5 {
+			err = g2lasn1.StructuralError{Msg: "base 128 integer too large"}
+			return
+		}
+		ret64 <<= 7
+		b := bytes[offset]
+		// integers should be minimally encoded, so the leading octet should
+		// never be 0x80
+		if shifted == 0 && b == 0x80 {
+			err = g2lasn1.SyntaxError{Msg: "integer is not minimally encoded"}
+			return
+		}
+		ret64 |= int64(b & 0x7f)
+		offset++
+		if b&0x80 == 0 {
+			ret = int(ret64)
+			// Ensure that the returned value fits in an int on all platforms
+			if ret64 > g2lmath.MaxInt32 {
+				err = g2lasn1.StructuralError{Msg: "base 128 integer too large"}
+			}
+			return
+		}
+	}
+	err = g2lasn1.SyntaxError{Msg: "truncated base 128 integer"}
+	return
+}
+
+func g2lAParseUTCTime(bytes []byte) (ret g2ltime.Time, err error) {
+	s := string(bytes)
+
+	formatStr := "0601021504Z0700"
+	ret, err = g2ltime.Parse(formatStr, s)
+	if err != nil {
+		formatStr = "060102150405Z0700"
+		ret, err = g2ltime.Parse(formatStr, s)
+	}
+	if err != nil {
+		return
+	}
+
+	if serialized := ret.Format(formatStr); serialized != s {
+		err = g2lfmt.Errorf("asn1: time did not serialize back to the original value and may be invalid: given %q, but serialized as %q", s, serialized)
+		return
+	}
+
+	if ret.Year() >= 2050 {
+		// UTCTime only encodes times prior to 2050. See https://tools.ietf.org/html/rfc5280#section-4.1.2.5.1
+		ret = ret.AddDate(-100, 0, 0)
+	}
+
+	return
+}
+
+// g2lAParseGeneralizedTime parses the GeneralizedTime from the given byte slice
+// and returns the resulting time.
+func g2lAParseGeneralizedTime(bytes []byte) (ret g2ltime.Time, err error) {
+	const formatStr = "20060102150405.999999999Z0700"
+	s := string(bytes)
+
+	if ret, err = g2ltime.Parse(formatStr, s); err != nil {
+		return
+	}
+
+	if serialized := ret.Format(formatStr); serialized != s {
+		err = g2lfmt.Errorf("asn1: time did not serialize back to the original value and may be invalid: given %q, but serialized as %q", s, serialized)
+	}
+
+	return
+}
+
+// g2lAParseNumericString parses an ASN.1 NumericString from the given byte array
+// and returns it.
+func g2lAParseNumericString(bytes []byte) (ret string, err error) {
+	for _, b := range bytes {
+		if !g2lAIsNumeric(b) {
+			return "", g2lasn1.SyntaxError{Msg: "NumericString contains invalid character"}
+		}
+	}
+	return string(bytes), nil
+}
+
+// g2lAIsNumeric reports whether the given b is in the ASN.1 NumericString set.
+func g2lAIsNumeric(b byte) bool {
+	return '0' <= b && b <= '9' ||
+		b == ' '
+}
+
+// g2lAParsePrintableString parses an ASN.1 PrintableString from the given byte
+// array and returns it.
+func g2lAParsePrintableString(bytes []byte) (ret string, err error) {
+	for _, b := range bytes {
+		if !g2lAIsPrintable(b, g2lAAllowAsterisk, g2lAAllowAmpersand) {
+			err = g2lasn1.SyntaxError{Msg: "PrintableString contains invalid character"}
+			return
+		}
+	}
+	ret = string(bytes)
+	return
+}
+
+// g2lAIsPrintable reports whether the given b is in the ASN.1 PrintableString set.
+// If asterisk is g2lAAllowAsterisk then '*' is also allowed, reflecting existing
+// practice. If ampersand is g2lAAllowAmpersand then '&' is allowed as well.
+func g2lAIsPrintable(b byte, asterisk g2lAAsteriskFlag, ampersand g2lAAmpersandFlag) bool {
+	return 'a' <= b && b <= 'z' ||
+		'A' <= b && b <= 'Z' ||
+		'0' <= b && b <= '9' ||
+		'\'' <= b && b <= ')' ||
+		'+' <= b && b <= '/' ||
+		b == ' ' ||
+		b == ':' ||
+		b == '=' ||
+		b == '?' ||
+		// This is technically not allowed in a PrintableString.
+		// However, x509 certificates with wildcard strings don't
+		// always use the correct string type so we permit it.
+		(bool(asterisk) && b == '*') ||
+		// This is not technically allowed either. However, not
+		// only is it relatively common, but there are also a
+		// handful of CA certificates that contain it. At least
+		// one of which will not expire until 2027.
+		(bool(ampersand) && b == '&')
+}
+
+// g2lAParseIA5String parses an ASN.1 IA5String (ASCII string) from the given
+// byte slice and returns it.
+func g2lAParseIA5String(bytes []byte) (ret string, err error) {
+	for _, b := range bytes {
+		if b >= g2lutf8.RuneSelf {
+			err = g2lasn1.SyntaxError{Msg: "IA5String contains invalid character"}
+			return
+		}
+	}
+	ret = string(bytes)
+	return
+}
+
+// g2lAParseT61String parses an ASN.1 T61String (8-bit clean string) from the given
+// byte slice and returns it.
+func g2lAParseT61String(bytes []byte) (ret string, err error) {
+	// T.61 is a defunct ITU 8-bit character encoding which preceded Unicode.
+	// T.61 uses a code page layout that _almost_ exactly maps to the code
+	// page layout of the ISO 8859-1 (Latin-1) character encoding, with the
+	// exception that a number of characters in Latin-1 are not present
+	// in T.61.
+	//
+	// Instead of mapping which characters are present in Latin-1 but not T.61,
+	// we just treat these strings as being encoded using Latin-1. This matches
+	// what most of the world does, including BoringSSL.
+	buf := make([]byte, 0, len(bytes))
+	for _, v := range bytes {
+		// All the 1-byte UTF-8 runes map 1-1 with Latin-1.
+		buf = g2lutf8.AppendRune(buf, rune(v))
+	}
+	return string(buf), nil
+}
+
+// g2lAParseUTF8String parses an ASN.1 UTF8String (raw UTF-8) from the given byte
+// array and returns it.
+func g2lAParseUTF8String(bytes []byte) (ret string, err error) {
+	if !g2lutf8.Valid(bytes) {
+		return "", g2lerrors.New("asn1: invalid UTF-8 string")
+	}
+	return string(bytes), nil
+}
+
+// g2lAParseBMPString parses an ASN.1 BMPString (Basic Multilingual Plane of
+// ISO/IEC/ITU 10646-1) from the given byte slice and returns it.
+func g2lAParseBMPString(bmpString []byte) (string, error) {
+	// BMPString uses the defunct UCS-2 16-bit character encoding, which
+	// covers the Basic Multilingual Plane (BMP). UTF-16 was an extension of
+	// UCS-2, containing all of the same code points, but also including
+	// multi-code point characters (by using surrogate code points). We can
+	// treat a UCS-2 encoded string as a UTF-16 encoded string, as long as
+	// we reject out the UTF-16 specific code points. This matches the
+	// BoringSSL behavior.
+
+	if len(bmpString)%2 != 0 {
+		return "", g2lerrors.New("invalid BMPString")
+	}
+
+	// Strip terminator if present.
+	if l := len(bmpString); l >= 2 && bmpString[l-1] == 0 && bmpString[l-2] == 0 {
+		bmpString = bmpString[:l-2]
+	}
+
+	s := make([]uint16, 0, len(bmpString)/2)
+	for len(bmpString) > 0 {
+		point := uint16(bmpString[0])<<8 + uint16(bmpString[1])
+		// Reject UTF-16 code points that are permanently reserved
+		// noncharacters (0xfffe, 0xffff, and 0xfdd0-0xfdef) and surrogates
+		// (0xd800-0xdfff).
+		if point == 0xfffe || point == 0xffff ||
+			(point >= 0xfdd0 && point <= 0xfdef) ||
+			(point >= 0xd800 && point <= 0xdfff) {
+			return "", g2lerrors.New("invalid BMPString")
+		}
+		s = append(s, point)
+		bmpString = bmpString[2:]
+	}
+
+	return string(g2lutf16.Decode(s)), nil
+}
+
+// g2lAParseTagAndLength parses an ASN.1 tag and length pair from the given offset
+// into a byte slice. It returns the parsed data and the new offset. SET and
+// SET OF (tag 17) are mapped to SEQUENCE and SEQUENCE OF (tag 16) since we
+// don't distinguish between ordered and unordered objects in this code.
+func g2lAParseTagAndLength(bytes []byte, initOffset int) (ret g2lATagAndLength, offset int, err error) {
+	offset = initOffset
+	// g2lAParseTagAndLength should not be called without at least a single
+	// byte to read. Thus this check is for robustness:
+	if offset >= len(bytes) {
+		err = g2lerrors.New("asn1: internal error in g2lAParseTagAndLength")
+		return
+	}
+	b := bytes[offset]
+	offset++
+	ret.class = int(b >> 6)
+	ret.isCompound = b&0x20 == 0x20
+	ret.tag = int(b & 0x1f)
+
+	// If the bottom five bits are set, then the tag number is actually base 128
+	// encoded afterwards
+	if ret.tag == 0x1f {
+		ret.tag, offset, err = g2lAParseBase128Int(bytes, offset)
+		if err != nil {
+			return
+		}
+		// Tags should be encoded in minimal form.
+		if ret.tag < 0x1f {
+			err = g2lasn1.SyntaxError{Msg: "non-minimal tag"}
+			return
+		}
+	}
+	if offset >= len(bytes) {
+		err = g2lasn1.SyntaxError{Msg: "truncated tag or length"}
+		return
+	}
+	b = bytes[offset]
+	offset++
+	if b&0x80 == 0 {
+		// The length is encoded in the bottom 7 bits.
+		ret.length = int(b & 0x7f)
+	} else {
+		// Bottom 7 bits give the number of length bytes to follow.
+		numBytes := int(b & 0x7f)
+		if numBytes == 0 {
+			err = g2lasn1.SyntaxError{Msg: "indefinite length found (not DER)"}
+			return
+		}
+		ret.length = 0
+		for i := 0; i < numBytes; i++ {
+			if offset >= len(bytes) {
+				err = g2lasn1.SyntaxError{Msg: "truncated tag or length"}
+				return
+			}
+			b = bytes[offset]
+			offset++
+			if ret.length >= 1<<23 {
+				// We can't shift ret.length up without
+				// overflowing.
+				err = g2lasn1.StructuralError{Msg: "length too large"}
+				return
+			}
+			ret.length <<= 8
+			ret.length |= int(b)
+			if ret.length == 0 {
+				// DER requires that lengths be minimal.
+				err = g2lasn1.StructuralError{Msg: "superfluous leading zeros in length"}
+				return
+			}
+		}
+		// Short lengths must be encoded in short form.
+		if ret.length < 0x80 {
+			err = g2lasn1.StructuralError{Msg: "non-minimal length"}
+			return
+		}
+	}
+
+	return
+}
+
+// g2lAInvalidLength reports whether offset + length > sliceLength, or if the
+// addition would overflow.
+func g2lAInvalidLength(offset, length, sliceLength int) bool {
+	return offset+length < offset || offset+length > sliceLength
+}
