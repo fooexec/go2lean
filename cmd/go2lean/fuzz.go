@@ -42,7 +42,11 @@ func cmdFuzz(args []string) error {
 		fmt.Printf("  %-60s skipped: %s\n", s.Property, s.Reason)
 	}
 	for _, r := range results {
-		fmt.Printf("  %-60s %-8s %5.0fs %s execs\n", r.Property, r.Status, r.Seconds, r.Execs)
+		class := ""
+		if r.Class != "" {
+			class = "  [" + r.Class + "]"
+		}
+		fmt.Printf("  %-60s %-8s %5.0fs %s execs%s\n", r.Property, r.Status, r.Seconds, r.Execs, class)
 		if r.Status != "held" {
 			fmt.Printf("      %s\n", r.Message)
 		}

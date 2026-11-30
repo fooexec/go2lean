@@ -414,6 +414,7 @@ go2lean advisory [-o file] [-llm ...] <GHSA-id|CVE-id>   draft a catalog propert
 go2lean mine    [-o evidence.json] [-osv-package eco:name] [-similar p,...] [-github-repo o/n] [-github-json f] [-offline] [-max-commits n] [dir]   collect the evidence properties are drafted from (below)
 go2lean propose [-evidence evidence.json] [-o candidates.json] [-llm ...] [-kinds k,...] [-limit n] [-siblings] [dir]   candidate properties from the evidence (below)
 go2lean calibrate -spec <file> [-spec-before <file>] [-candidates candidates.json] [-o calibration.json] [-run-flags "..."] [module]   each spec violated before its candidate's fix, held after (above)
+go2lean fuzz    [-workspace out] [-fuzztime 30s] [-property id] [-spec-file f] <package>   the package's specs as go test -fuzz targets (below)
 go2lean symexec [-module dir] [-func names] [-unexported] [-replay=false] [-maxlen n] [-loop n] [-depth n] <package>   bounded symbolic execution (needs z3)
 go2lean zorya  run|replay [-dir zorya] [-ghidra dir] [-seed aaaa] [-results f.json] <binary>   concolic execution of a compiled program, reports replayed
 go2lean prove   [-workspace out] -goals goals.json | -func F -post P  [-llm claude-code|claude|mock:<path>]
@@ -538,6 +539,28 @@ writes runs only in [bubblewrap](https://github.com/containers/bubblewrap)
 certificates say so. `-out` saves the
 proofs that worked, which `prove -goals` checks again without the agent
 ([results](eval/proof-agent.md)).
+
+`fuzz` runs each spec of the package as a `go test -fuzz` target, on the
+real code. A failure does not end the spec's run (#355): it is reported
+with its class, and the target is fuzzed again for the time left with
+that class passing, up to 8 classes. The class is where the spec failed:
+`false@<line>`, the line of the spec's `return` that gave false (the spec
+file is built with each return wrapped, on the same line), or
+`panic@<function>:<line>`. A spec with one return can split its failures
+further with a `// go2lean:class <expr>` line in its doc comment, an
+expression of its variables whose value at the failing return joins the
+class (`false@12/46` for an RRSIG record):
+
+```go
+// go2lean:sequence Msg.Len
+// go2lean:class t
+func SeqLenTyped(sel uint8, rdata []byte) bool { t := types[int(sel)%len(types)]; ... }
+```
+
+Each class's input is in `<workspace>/fuzz/<property>.json`, then
+`<property>.2.json` and on. To rerun one of a later class, set
+`GO2LEAN_FUZZ_SEEN` to the classes before it, one per line, as the
+reproduce line shows.
 
 ## Symbolic execution
 

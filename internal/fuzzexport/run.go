@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -44,6 +45,10 @@ type Result struct {
 	Corpus string `json:"corpus,omitempty"`
 	// Reproduce says how to rerun it in the package.
 	Reproduce string `json:"reproduce,omitempty"`
+	// Class says where the spec failed: "false@<line>" (the line of the
+	// spec's return that gave false), "panic@<function>:<line>". A run
+	// goes on after a failure and reports each class once (#355).
+	Class string `json:"class,omitempty"`
 	// Seed is the seed corpus entry that failed ("seed#3"), when the spec
 	// was false before the fuzzer mutated anything; Input is then that
 	// entry's f.Add arguments. seed#0 is all zeros.
@@ -55,6 +60,7 @@ var (
 	seedRe    = regexp.MustCompile(`failure while testing seed corpus entry: \S+/(seed#(\d+))`)
 	reportRe  = regexp.MustCompile(`(go2lean: \S+ is false|panic: .*)`)
 	execsRe   = regexp.MustCompile(`execs: (\d+)`)
+	classRe   = regexp.MustCompile(`\[class ([^\]]+)\]`)
 )
 
 // Run exports the spec properties of pkg in the workspace as fuzz targets,
@@ -100,11 +106,14 @@ func Run(ws contract.Workspace, root, pkg string, opts Options) ([]Result, []Ski
 		overlay[filepath.Join(dir, name)] = b
 		files[name] = b
 	}
-	src, targets, skipped, err := Export(root, pkg, overlay, specs)
+	src, instrumented, targets, skipped, err := ExportAll(root, pkg, overlay, specs)
 	if err != nil || len(targets) == 0 {
 		return nil, skipped, err
 	}
 	files[FileName] = []byte(src)
+	for name, b := range instrumented {
+		files[name] = b
+	}
 	outDir := filepath.Join(ws.Root, "fuzz")
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return nil, skipped, err
@@ -126,51 +135,100 @@ func Run(ws contract.Workspace, root, pkg string, opts Options) ([]Result, []Ski
 	lim.CPUSeconds = int64(opts.FuzzTime.Seconds())*int64(runtime.NumCPU()+1) + 120
 	var results []Result
 	for _, t := range targets {
-		start := time.Now()
-		stdout, stderr, exit, got, err := sandbox.RunCollect(bin, dir, []string{
-			"-test.run=^$", "-test.fuzz=^" + t.Fuzz + "$", "-test.fuzztime=" + opts.FuzzTime.String(),
-			"-test.fuzzcachedir=go2lean-fuzzcache"}, nil, lim, "testdata/fuzz")
-		r := Result{Property: t.Property, Fuzz: t.Fuzz, Seconds: time.Since(start).Seconds()}
-		out := stdout + stderr
-		if m := execsRe.FindAllStringSubmatch(out, -1); len(m) > 0 {
-			r.Execs = m[len(m)-1][1]
-		}
-		sm := seedRe.FindStringSubmatch(out)
-		switch m := failingRe.FindStringSubmatch(out); {
-		case err != nil:
-			r.Status, r.Message = "error", err.Error()
-		case m == nil && sm != nil && reportRe.MatchString(out):
-			// A seed corpus entry (#290) made the spec false: Go reports
-			// it without writing a corpus file.
-			r.Status, r.Seed = "violated", sm[1]
-			n, _ := strconv.Atoi(sm[2])
-			r.Input = seedArgs(src, t.Fuzz, n)
-			r.Message = failureMessage(out)
-			r.Reproduce = fmt.Sprintf("copy %s into %s, then: go test -run='%s/%s' %s",
-				filepath.Join(ws.Root, "fuzz", FileName), dir, t.Fuzz, sm[1], pkg)
-		case m != nil:
-			r.Status = "violated"
-			rel := strings.TrimPrefix(m[1], "testdata/fuzz/")
-			r.Input = string(got[rel])
-			r.Corpus = filepath.Join("fuzz", "testdata", "fuzz", rel)
-			if err := os.MkdirAll(filepath.Dir(filepath.Join(ws.Root, r.Corpus)), 0o755); err == nil {
-				os.WriteFile(filepath.Join(ws.Root, r.Corpus), got[rel], 0o644)
+		// After a failure the target is fuzzed again for the time left,
+		// with the classes found so far passing, so that one class does not
+		// hide the others (#355).
+		var seen []string
+		left := opts.FuzzTime
+		for round := 0; round < maxClasses; round++ {
+			r := fuzzOnce(bin, dir, ws, src, pkg, t, left, seen, lim)
+			left -= time.Duration(r.Seconds * float64(time.Second))
+			if r.Status != "violated" || r.Class == "" || slices.Contains(seen, r.Class) {
+				if round == 0 || r.Status == "error" {
+					if err := writeResult(outDir, t.Property, round, r); err != nil {
+						return results, skipped, err
+					}
+					results = append(results, r)
+				}
+				break
 			}
-			r.Message = failureMessage(out)
-			r.Reproduce = fmt.Sprintf("copy %s and %s into %s, then: go test -run='%s/%s' %s",
-				filepath.Join(ws.Root, "fuzz", FileName), filepath.Join(ws.Root, r.Corpus), filepath.Join(dir, "testdata", "fuzz", t.Fuzz)+"/", t.Fuzz, filepath.Base(rel), pkg)
-		case exit == 0 || timedOut(out):
-			r.Status = "held"
-		default:
-			r.Status, r.Message = "error", lastLines(out, 6)
+			if err := writeResult(outDir, t.Property, round, r); err != nil {
+				return results, skipped, err
+			}
+			results = append(results, r)
+			seen = append(seen, r.Class)
+			if left < time.Second {
+				break
+			}
 		}
-		b, _ := json.MarshalIndent(r, "", "  ")
-		if err := os.WriteFile(filepath.Join(outDir, t.Property+".json"), b, 0o644); err != nil {
-			return results, skipped, err
-		}
-		results = append(results, r)
 	}
 	return results, skipped, nil
+}
+
+// maxClasses bounds the failure classes reported per spec.
+const maxClasses = 8
+
+func writeResult(outDir, prop string, round int, r Result) error {
+	name := prop + ".json"
+	if round > 0 {
+		name = fmt.Sprintf("%s.%d.json", prop, round+1)
+	}
+	b, _ := json.MarshalIndent(r, "", "  ")
+	return os.WriteFile(filepath.Join(outDir, name), b, 0o644)
+}
+
+// fuzzOnce fuzzes target t for d, the classes seen passing.
+func fuzzOnce(bin, dir string, ws contract.Workspace, src, pkg string, t Target, d time.Duration, seen []string, lim sandbox.Limits) Result {
+	start := time.Now()
+	var env []string
+	if len(seen) > 0 {
+		env = []string{"GO2LEAN_FUZZ_SEEN=" + strings.Join(seen, "\n")}
+	}
+	stdout, stderr, exit, got, err := sandbox.RunCollect(bin, dir, []string{
+		"-test.run=^$", "-test.fuzz=^" + t.Fuzz + "$", "-test.fuzztime=" + d.String(),
+		"-test.fuzzcachedir=go2lean-fuzzcache"}, env, lim, "testdata/fuzz")
+	r := Result{Property: t.Property, Fuzz: t.Fuzz, Seconds: time.Since(start).Seconds()}
+	out := stdout + stderr
+	if m := execsRe.FindAllStringSubmatch(out, -1); len(m) > 0 {
+		r.Execs = m[len(m)-1][1]
+	}
+	if m := classRe.FindStringSubmatch(out); m != nil {
+		r.Class = m[1]
+	}
+	seenEnv := ""
+	if len(seen) > 0 {
+		seenEnv = fmt.Sprintf("GO2LEAN_FUZZ_SEEN=%q ", strings.Join(seen, "\n"))
+	}
+	sm := seedRe.FindStringSubmatch(out)
+	switch m := failingRe.FindStringSubmatch(out); {
+	case err != nil:
+		r.Status, r.Message = "error", err.Error()
+	case m == nil && sm != nil && reportRe.MatchString(out):
+		// A seed corpus entry (#290) made the spec false: Go reports
+		// it without writing a corpus file.
+		r.Status, r.Seed = "violated", sm[1]
+		n, _ := strconv.Atoi(sm[2])
+		r.Input = seedArgs(src, t.Fuzz, n)
+		r.Message = failureMessage(out)
+		r.Reproduce = fmt.Sprintf("copy %s into %s, then: %sgo test -run='%s/%s' %s",
+			filepath.Join(ws.Root, "fuzz", FileName), dir, seenEnv, t.Fuzz, sm[1], pkg)
+	case m != nil:
+		r.Status = "violated"
+		rel := strings.TrimPrefix(m[1], "testdata/fuzz/")
+		r.Input = string(got[rel])
+		r.Corpus = filepath.Join("fuzz", "testdata", "fuzz", rel)
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(ws.Root, r.Corpus)), 0o755); err == nil {
+			os.WriteFile(filepath.Join(ws.Root, r.Corpus), got[rel], 0o644)
+		}
+		r.Message = failureMessage(out)
+		r.Reproduce = fmt.Sprintf("copy %s and %s into %s, then: go test -run='%s/%s' %s",
+			filepath.Join(ws.Root, "fuzz", FileName), filepath.Join(ws.Root, r.Corpus), filepath.Join(dir, "testdata", "fuzz", t.Fuzz)+"/", t.Fuzz, filepath.Base(rel), pkg)
+	case exit == 0 || timedOut(out):
+		r.Status = "held"
+	default:
+		r.Status, r.Message = "error", lastLines(out, 6)
+	}
+	return r
 }
 
 // timedOut says whether a run without a failing input ended with Go's
