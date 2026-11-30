@@ -755,7 +755,7 @@ func Hunt(ws contract.Workspace, root string, prop *contract.Property, opts Sear
 		case res.Found:
 			cx, err := writeCx(ws, prop, res, "exhaustive", opts)
 			return cx, fmt.Sprintf("exhaustive: found at input %d", res.Trial), err
-		case res.Prefix > 0:
+		case res.Prefix > 0 && res.Reason == "":
 			// Not the whole domain: no certificate is recorded.
 			summary = append(summary, fmt.Sprintf("exhaustive: domain %.3g > %d, so the first %d values of each input (small first): none of the %.0f inputs failed (%d out of fuel, %d moot; no certificate)%s",
 				res.FullDomain, max(opts.ExhaustLimit, limitOf(spec)), res.Prefix, res.Domain, res.OutOfFuel, res.Moot, exitNote(specExits, res.SpecExits)))
@@ -812,6 +812,8 @@ func Hunt(ws contract.Workspace, root string, prop *contract.Property, opts Sear
 				return nil, "", err
 			}
 			summary = append(summary, fmt.Sprintf("exhaustive: holds on %.0f inputs%s (recorded as %s)", res.Domain, exitNote(specExits, res.SpecExits), pr.Status))
+		case res.Reason == "budget" && res.Prefix > 0:
+			summary = append(summary, fmt.Sprintf("exhaustive: domain %.3g over the limit; prefixes of up to %d values of each input (small first) before the %ds budget, %d inputs, none failed (no certificate)", res.FullDomain, res.Prefix, opts.BudgetSeconds, res.Checked))
 		case res.Reason == "budget":
 			summary = append(summary, fmt.Sprintf("exhaustive: stopped by the %ds budget after %d of %.0f inputs", opts.BudgetSeconds, res.Checked, res.Domain))
 		case res.Reason == "signature too wide":

@@ -1531,19 +1531,27 @@ def exhaust (p : GoSSA.Prog) (prop : Property) (gens : List Gen) (extra : List N
       ("reason", "signature too wide"), ("domain", width), ("limit", 24)]).compress
     return
   let full := domainSize extra maxLen pool gens table allowNil
-  -- Over the limit, a prefix of each input's values, small values first,
-  -- the widest that fits (#354): a 13-way selector next to a byte slice
-  -- had a domain of 79 million and was skipped whole. No certificate.
-  let caps := [64, 48, 32, 24, 16, 12, 8, 6, 4, 3, 2]
-  let capK : Option Nat :=
-    if full ≤ limit then none
-    else caps.find? fun k => domainSize ((capBase + k) :: extra) maxLen pool gens table allowNil ≤ limit
-  if full > limit && capK.isNone then
+  -- Over the limit, prefixes of each input's values, small values first
+  -- (#354): k = 2, 3, 4, 6, ... values of each, each pass the whole
+  -- product, while it fits the limit and the budget. A 13-way selector
+  -- next to a byte slice had a domain of 79 million and was skipped
+  -- whole; now every selector value runs with the smallest data first.
+  -- No certificate.
+  let passes : List (Nat × List Nat) :=
+    if full ≤ limit then [(0, extra)]
+    else ([2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64].map fun k => (k, (capBase + k) :: extra)).filter
+      fun (_, ex) => domainSize ex maxLen pool gens table allowNil ≤ limit
+  if passes.isEmpty then
     IO.println (Json.mkObj [("found", false), ("exhaustive", false),
       ("reason", "domain too large"), ("domain", (min full (10 ^ 300) : Nat)), ("limit", limit)]).compress
     return
-  let enumExtra := match capK with | some k => (capBase + k) :: extra | none => extra
-  let n := domainSize enumExtra maxLen pool gens table allowNil
+  let prefixMode := full > limit
+  -- Where each pass ends in the enumeration, to say which one completed.
+  let ends : List (Nat × Nat) := (passes.foldl (fun (acc : List (Nat × Nat) × Nat) (k, ex) =>
+    let e := acc.2 + domainSize ex maxLen pool gens table allowNil
+    (acc.1 ++ [(k, e)], e)) ([], 0)).1
+  let doneK (i : Nat) : Nat := (ends.filter (·.2 ≤ i)).foldl (fun _ (k, _) => k) 0
+  let n := (ends.getLast?.map (·.2)).getD 0
   let h := havocOf 0 p.havocWidths
   let or := oracleOf .mixed extra 0
   let (heap0, initNote, initAssumed, p) := initHeap p extra fuel
@@ -1565,12 +1573,15 @@ def exhaust (p : GoSSA.Prog) (prop : Property) (gens : List Gen) (extra : List N
   let mut loopSites : List (String × Nat) := []
   let mut stepFuel : List (String × Nat) := []
   let start ← IO.monoMsNow
-  for build in enumArgs enumExtra maxLen pool gens table allowNil do
+  for build in passes.flatMap (fun (_, ex) => enumArgs ex maxLen pool gens table allowNil) do
     let (args, heap) := build base
     if budgetMs > 0 && (← IO.monoMsNow) - start > budgetMs then
       -- Out of time: no certificate, but say how far it got.
-      IO.println (Json.mkObj [("found", false), ("exhaustive", false), ("reason", "budget"),
-        ("domain", n), ("limit", limit), ("checked", (i : Nat))]).compress
+      let base : List (String × Json) := [("found", false), ("exhaustive", false), ("reason", "budget"),
+        ("domain", n), ("limit", limit), ("checked", (i : Nat))]
+      let more : List (String × Json) :=
+        if prefixMode then [("prefix", doneK i), ("full_domain", (min full (10 ^ 300) : Nat))] else []
+      IO.println (Json.mkObj (base ++ more)).compress
       return
     let alts := [havocOf 1 p.havocWidths, havocOf 2 p.havocWidths]
     let (o, s, ret, slow) ← timedCheck p or h prop args fuel heap alts snap
@@ -1638,10 +1649,9 @@ def exhaust (p : GoSSA.Prog) (prop : Property) (gens : List Gen) (extra : List N
   if let some j := fallback then
     IO.println (j.setObjVal! "havoc_dependent" true).compress
     return
-  let prefixFields : List (String × Json) := match capK with
-    | some k => [("prefix", k), ("full_domain", (min full (10 ^ 300) : Nat))]
-    | none => []
-  IO.println (Json.mkObj (([("found", false), ("exhaustive", capK.isNone && fuelOuts == 0 && moots == 0), ("domain", n),
+  let prefixFields : List (String × Json) :=
+    if prefixMode then [("prefix", doneK n), ("full_domain", (min full (10 ^ 300) : Nat))] else []
+  IO.println (Json.mkObj (([("found", false), ("exhaustive", !prefixMode && fuelOuts == 0 && moots == 0), ("domain", n),
     ("out_of_fuel", fuelOuts), ("moot", moots), ("max_len", maxLen),
     ("havoc_sites", p.havocWidths.size), ("havoc_read", havocRuns),
     ("schedules", schedRuns), ("schedules_sampled", schedSampled), ("setup_snapshot", snapNote)] : List (String × Json)) ++ initNote ++ ([

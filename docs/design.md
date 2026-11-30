@@ -487,12 +487,13 @@ concurrency (one goroutine, `sync` ignored); docs/limitations.md §7.
    cap. No counterexample yields a `ProofResult` of status `exhausted`, a
    weak but honest bounded certificate; havoc sites are not enumerated and
    the record says so. A domain over the cap is not skipped (#354): the
-   engine enumerates the first k values of each input, small values first
-   (0 to 16, then -1 to -8, then the rest), the widest k of 64, 48, ..., 2
-   that fits, and reports it as a prefix: a counterexample if one fails,
+   engine enumerates prefixes of each input's values, small values first
+   (0 to 16, then -1 to -8, then the rest), k = 2, 3, 4, 6, 8, 12, ... of
+   each, a pass per k, while the pass fits the cap and the budget lasts,
+   and reports the widest k it completed: a counterexample if one fails,
    no certificate if none does. A 13-way selector next to a byte slice
-   (79 million inputs with miekg/dns's mined constants) runs with its 16
-   smallest values instead of not at all.
+   (79 million inputs with miekg/dns's mined constants) runs every
+   selector value with its smallest data first instead of not at all.
 3. **Proof over all inputs** (built, 2026-10-22, `internal/prover`, `-prove`,
    on by default): when the exhaustive engine passed on a `no_panic`
    property of a function whose parameters are all integers or bools, the spec & search stage
