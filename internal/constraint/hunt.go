@@ -119,6 +119,8 @@ type searchResult struct {
 	Exhaustive   bool                       `json:"exhaustive"`
 	Domain       float64                    `json:"domain"` // may exceed int64 when the domain is too large
 	Reason       string                     `json:"reason"`
+	Prefix       int                        `json:"prefix"`      // over the limit: the first values of each input only (#354)
+	FullDomain   float64                    `json:"full_domain"` // the whole domain, when Prefix is set
 	MaxLen       int                        `json:"max_len"`
 	HavocSites   int                        `json:"havoc_sites"`
 	HavocRead    int                        `json:"havoc_read"`        // exhaustive inputs whose run read a havoc value
@@ -753,6 +755,10 @@ func Hunt(ws contract.Workspace, root string, prop *contract.Property, opts Sear
 		case res.Found:
 			cx, err := writeCx(ws, prop, res, "exhaustive", opts)
 			return cx, fmt.Sprintf("exhaustive: found at input %d", res.Trial), err
+		case res.Prefix > 0:
+			// Not the whole domain: no certificate is recorded.
+			summary = append(summary, fmt.Sprintf("exhaustive: domain %.3g > %d, so the first %d values of each input (small first): none of the %.0f inputs failed (%d out of fuel, %d moot; no certificate)%s",
+				res.FullDomain, max(opts.ExhaustLimit, limitOf(spec)), res.Prefix, res.Domain, res.OutOfFuel, res.Moot, exitNote(specExits, res.SpecExits)))
 		case res.Exhaustive:
 			domain := fmt.Sprintf("%.0f inputs: boundary values, mined literals and |v|<=8, slices up to length %d, strings of a named type limited to its constants, \"\" and \"a\"", res.Domain, res.MaxLen)
 			if prop.Kind == contract.KindSequence {
@@ -891,6 +897,14 @@ func mutationCheck(ws contract.Workspace, leanDir string, report *contract.Model
 // narrowMark is Search.lean's narrowMark (2^64 + 1): in the literal pool,
 // it selects the narrow integer domain of the exhaustive engine.
 const narrowMark = "18446744073709551617"
+
+// limitOf is the exhaustive engine's limit the search config carries.
+func limitOf(spec map[string]any) int {
+	if n, ok := spec["limit"].(int); ok {
+		return n
+	}
+	return 0
+}
 
 // seqExhaustLimit is the domain a sequence spec's exhaustive pass may
 // enumerate: its runs are short, and covering every sequence up to the

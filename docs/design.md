@@ -486,7 +486,13 @@ concurrency (one goroutine, `sync` ignored); docs/limitations.md §7.
    parameter and slice element, slices up to length 3, with a domain-size
    cap. No counterexample yields a `ProofResult` of status `exhausted`, a
    weak but honest bounded certificate; havoc sites are not enumerated and
-   the record says so.
+   the record says so. A domain over the cap is not skipped (#354): the
+   engine enumerates the first k values of each input, small values first
+   (0 to 16, then -1 to -8, then the rest), the widest k of 64, 48, ..., 2
+   that fits, and reports it as a prefix: a counterexample if one fails,
+   no certificate if none does. A 13-way selector next to a byte slice
+   (79 million inputs with miekg/dns's mined constants) runs with its 16
+   smallest values instead of not at all.
 3. **Proof over all inputs** (built, 2026-10-22, `internal/prover`, `-prove`,
    on by default): when the exhaustive engine passed on a `no_panic`
    property of a function whose parameters are all integers or bools, the spec & search stage

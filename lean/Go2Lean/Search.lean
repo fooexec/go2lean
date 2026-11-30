@@ -1236,22 +1236,38 @@ def narrowMark : Nat := 2 ^ 64 + 1
 /-- The value set the exhaustive engine enumerates for `w`-bit integers:
 boundary values, mined literals and their neighbours, and magnitudes up to 8
 (or the narrow domain, see `narrowMark`). -/
-def smallInts (w : Nat) (extra : List Nat) : List (BitVec w) :=
+def smallIntsAll (w : Nat) (extra : List Nat) : List (BitVec w) :=
   if extra.contains narrowMark then
     ([0#w, 1#w] ++ (mined w (extra.filter (· != narrowMark))).toList).eraseDups
   else
   ((specials w ++ mined w extra).toList ++
     (List.range 17).map fun n => BitVec.ofInt w (Int.ofNat n - 8)).eraseDups
 
+/-- In `extra`, `capBase + k` asks the exhaustive engine for a prefix of
+each input's values (#354): when the whole domain is over the limit, the
+first `k` of each, small values first (0 to 16, then -1 to -8, then the
+rest in their order), instead of nothing. Above 2^64 like `narrowMark`. -/
+def capBase : Nat := 2 ^ 64 + 1024
+
+def capOf (extra : List Nat) : Option Nat :=
+  (extra.find? (· ≥ capBase)).map (· - capBase)
+
+def stripCap (extra : List Nat) : List Nat := extra.filter (· < capBase)
+
+def smallInts (w : Nat) (extra : List Nat) : List (BitVec w) :=
+  match capOf extra with
+  | none => smallIntsAll w extra
+  | some k =>
+    (((List.range 17).map fun n => BitVec.ofNat w n) ++
+      ((List.range 8).map fun n => BitVec.ofInt w (-(Int.ofNat n) - 1)) ++
+      smallIntsAll w (stripCap extra)).eraseDups.take k
+
 /-- All length-`n` tuples over `xs`. -/
 def tuples (xs : List α) : Nat → List (List α)
   | 0 => [[]]
   | n + 1 => (tuples xs n).flatMap fun t => xs.map (· :: t)
 
-/-- The strings the exhaustive engine tries: the empty string, a space, one
-letter, one digit, the boundary numbers, and every pool literal with its
-neighbours and number suffixes. -/
-def smallStrs (extra : List Nat) (pool : List (List Nat)) : List (List Nat) :=
+def smallStrsAll (extra : List Nat) (pool : List (List Nat)) : List (List Nat) :=
   let numbers := numberStrs extra
   dedup ([[], [32], [97], [48]] ++ numbers ++
     pool.flatMap fun (b : List Nat) => [b, b.dropLast, b ++ [120]] ++ numbers.map (b ++ ·))
@@ -1263,6 +1279,14 @@ where
     let (_, out) := xs.foldl (init := ((∅ : Std.HashSet (List Nat)), (#[] : Array (List Nat))))
       fun (seen, out) x => if seen.contains x then (seen, out) else (seen.insert x, out.push x)
     out.toList
+
+/-- The strings the exhaustive engine tries: the empty string, a space, one
+letter, one digit, the boundary numbers, and every pool literal with its
+neighbours and number suffixes. -/
+def smallStrs (extra : List Nat) (pool : List (List Nat)) : List (List Nat) :=
+  match capOf extra with
+  | some k => (smallStrsAll (stripCap extra) pool).take k
+  | none => smallStrsAll extra pool
 
 /-- How many values of each dynamic type the exhaustive engine puts in an
 empty interface. -/
@@ -1506,11 +1530,20 @@ def exhaust (p : GoSSA.Prog) (prop : Property) (gens : List Gen) (extra : List N
     IO.println (Json.mkObj [("found", false), ("exhaustive", false),
       ("reason", "signature too wide"), ("domain", width), ("limit", 24)]).compress
     return
-  let n := domainSize extra maxLen pool gens table allowNil
-  if n > limit then
+  let full := domainSize extra maxLen pool gens table allowNil
+  -- Over the limit, a prefix of each input's values, small values first,
+  -- the widest that fits (#354): a 13-way selector next to a byte slice
+  -- had a domain of 79 million and was skipped whole. No certificate.
+  let caps := [64, 48, 32, 24, 16, 12, 8, 6, 4, 3, 2]
+  let capK : Option Nat :=
+    if full ≤ limit then none
+    else caps.find? fun k => domainSize ((capBase + k) :: extra) maxLen pool gens table allowNil ≤ limit
+  if full > limit && capK.isNone then
     IO.println (Json.mkObj [("found", false), ("exhaustive", false),
-      ("reason", "domain too large"), ("domain", (min n (10 ^ 300) : Nat)), ("limit", limit)]).compress
+      ("reason", "domain too large"), ("domain", (min full (10 ^ 300) : Nat)), ("limit", limit)]).compress
     return
+  let enumExtra := match capK with | some k => (capBase + k) :: extra | none => extra
+  let n := domainSize enumExtra maxLen pool gens table allowNil
   let h := havocOf 0 p.havocWidths
   let or := oracleOf .mixed extra 0
   let (heap0, initNote, initAssumed, p) := initHeap p extra fuel
@@ -1532,7 +1565,7 @@ def exhaust (p : GoSSA.Prog) (prop : Property) (gens : List Gen) (extra : List N
   let mut loopSites : List (String × Nat) := []
   let mut stepFuel : List (String × Nat) := []
   let start ← IO.monoMsNow
-  for build in enumArgs extra maxLen pool gens table allowNil do
+  for build in enumArgs enumExtra maxLen pool gens table allowNil do
     let (args, heap) := build base
     if budgetMs > 0 && (← IO.monoMsNow) - start > budgetMs then
       -- Out of time: no certificate, but say how far it got.
@@ -1605,12 +1638,15 @@ def exhaust (p : GoSSA.Prog) (prop : Property) (gens : List Gen) (extra : List N
   if let some j := fallback then
     IO.println (j.setObjVal! "havoc_dependent" true).compress
     return
-  IO.println (Json.mkObj (([("found", false), ("exhaustive", fuelOuts == 0 && moots == 0), ("domain", n),
+  let prefixFields : List (String × Json) := match capK with
+    | some k => [("prefix", k), ("full_domain", (min full (10 ^ 300) : Nat))]
+    | none => []
+  IO.println (Json.mkObj (([("found", false), ("exhaustive", capK.isNone && fuelOuts == 0 && moots == 0), ("domain", n),
     ("out_of_fuel", fuelOuts), ("moot", moots), ("max_len", maxLen),
     ("havoc_sites", p.havocWidths.size), ("havoc_read", havocRuns),
     ("schedules", schedRuns), ("schedules_sampled", schedSampled), ("setup_snapshot", snapNote)] : List (String × Json)) ++ initNote ++ ([
     ("assumptions", Json.arr (assumed.map Json.str)),
     ("spec_exits", Json.mkObj (exits.map fun (b, n) => (b, (n : Json))))] : List (String × Json)) ++
-    loopFields lassoChecked loops loopSites ++ stepFuelFields stepFuel)).compress
+    loopFields lassoChecked loops loopSites ++ stepFuelFields stepFuel ++ prefixFields)).compress
 
 end Go2Lean.Search
