@@ -1236,22 +1236,38 @@ def narrowMark : Nat := 2 ^ 64 + 1
 /-- The value set the exhaustive engine enumerates for `w`-bit integers:
 boundary values, mined literals and their neighbours, and magnitudes up to 8
 (or the narrow domain, see `narrowMark`). -/
-def smallInts (w : Nat) (extra : List Nat) : List (BitVec w) :=
+def smallIntsAll (w : Nat) (extra : List Nat) : List (BitVec w) :=
   if extra.contains narrowMark then
     ([0#w, 1#w] ++ (mined w (extra.filter (· != narrowMark))).toList).eraseDups
   else
   ((specials w ++ mined w extra).toList ++
     (List.range 17).map fun n => BitVec.ofInt w (Int.ofNat n - 8)).eraseDups
 
+/-- In `extra`, `capBase + k` asks the exhaustive engine for a prefix of
+each input's values (#354): when the whole domain is over the limit, the
+first `k` of each, small values first (0 to 16, then -1 to -8, then the
+rest in their order), instead of nothing. Above 2^64 like `narrowMark`. -/
+def capBase : Nat := 2 ^ 64 + 1024
+
+def capOf (extra : List Nat) : Option Nat :=
+  (extra.find? (· ≥ capBase)).map (· - capBase)
+
+def stripCap (extra : List Nat) : List Nat := extra.filter (· < capBase)
+
+def smallInts (w : Nat) (extra : List Nat) : List (BitVec w) :=
+  match capOf extra with
+  | none => smallIntsAll w extra
+  | some k =>
+    (((List.range 17).map fun n => BitVec.ofNat w n) ++
+      ((List.range 8).map fun n => BitVec.ofInt w (-(Int.ofNat n) - 1)) ++
+      smallIntsAll w (stripCap extra)).eraseDups.take k
+
 /-- All length-`n` tuples over `xs`. -/
 def tuples (xs : List α) : Nat → List (List α)
   | 0 => [[]]
   | n + 1 => (tuples xs n).flatMap fun t => xs.map (· :: t)
 
-/-- The strings the exhaustive engine tries: the empty string, a space, one
-letter, one digit, the boundary numbers, and every pool literal with its
-neighbours and number suffixes. -/
-def smallStrs (extra : List Nat) (pool : List (List Nat)) : List (List Nat) :=
+def smallStrsAll (extra : List Nat) (pool : List (List Nat)) : List (List Nat) :=
   let numbers := numberStrs extra
   dedup ([[], [32], [97], [48]] ++ numbers ++
     pool.flatMap fun (b : List Nat) => [b, b.dropLast, b ++ [120]] ++ numbers.map (b ++ ·))
@@ -1263,6 +1279,14 @@ where
     let (_, out) := xs.foldl (init := ((∅ : Std.HashSet (List Nat)), (#[] : Array (List Nat))))
       fun (seen, out) x => if seen.contains x then (seen, out) else (seen.insert x, out.push x)
     out.toList
+
+/-- The strings the exhaustive engine tries: the empty string, a space, one
+letter, one digit, the boundary numbers, and every pool literal with its
+neighbours and number suffixes. -/
+def smallStrs (extra : List Nat) (pool : List (List Nat)) : List (List Nat) :=
+  match capOf extra with
+  | some k => (smallStrsAll (stripCap extra) pool).take k
+  | none => smallStrsAll extra pool
 
 /-- How many values of each dynamic type the exhaustive engine puts in an
 empty interface. -/
@@ -1506,11 +1530,28 @@ def exhaust (p : GoSSA.Prog) (prop : Property) (gens : List Gen) (extra : List N
     IO.println (Json.mkObj [("found", false), ("exhaustive", false),
       ("reason", "signature too wide"), ("domain", width), ("limit", 24)]).compress
     return
-  let n := domainSize extra maxLen pool gens table allowNil
-  if n > limit then
+  let full := domainSize extra maxLen pool gens table allowNil
+  -- Over the limit, prefixes of each input's values, small values first
+  -- (#354): k = 2, 3, 4, 6, ... values of each, each pass the whole
+  -- product, while it fits the limit and the budget. A 13-way selector
+  -- next to a byte slice had a domain of 79 million and was skipped
+  -- whole; now every selector value runs with the smallest data first.
+  -- No certificate.
+  let passes : List (Nat × List Nat) :=
+    if full ≤ limit then [(0, extra)]
+    else ([2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64].map fun k => (k, (capBase + k) :: extra)).filter
+      fun (_, ex) => domainSize ex maxLen pool gens table allowNil ≤ limit
+  if passes.isEmpty then
     IO.println (Json.mkObj [("found", false), ("exhaustive", false),
-      ("reason", "domain too large"), ("domain", (min n (10 ^ 300) : Nat)), ("limit", limit)]).compress
+      ("reason", "domain too large"), ("domain", (min full (10 ^ 300) : Nat)), ("limit", limit)]).compress
     return
+  let prefixMode := full > limit
+  -- Where each pass ends in the enumeration, to say which one completed.
+  let ends : List (Nat × Nat) := (passes.foldl (fun (acc : List (Nat × Nat) × Nat) (k, ex) =>
+    let e := acc.2 + domainSize ex maxLen pool gens table allowNil
+    (acc.1 ++ [(k, e)], e)) ([], 0)).1
+  let doneK (i : Nat) : Nat := (ends.filter (·.2 ≤ i)).foldl (fun _ (k, _) => k) 0
+  let n := (ends.getLast?.map (·.2)).getD 0
   let h := havocOf 0 p.havocWidths
   let or := oracleOf .mixed extra 0
   let (heap0, initNote, initAssumed, p) := initHeap p extra fuel
@@ -1532,12 +1573,21 @@ def exhaust (p : GoSSA.Prog) (prop : Property) (gens : List Gen) (extra : List N
   let mut loopSites : List (String × Nat) := []
   let mut stepFuel : List (String × Nat) := []
   let start ← IO.monoMsNow
-  for build in enumArgs extra maxLen pool gens table allowNil do
+  for build in passes.flatMap (fun (_, ex) => enumArgs ex maxLen pool gens table allowNil) do
     let (args, heap) := build base
     if budgetMs > 0 && (← IO.monoMsNow) - start > budgetMs then
-      -- Out of time: no certificate, but say how far it got.
-      IO.println (Json.mkObj [("found", false), ("exhaustive", false), ("reason", "budget"),
-        ("domain", n), ("limit", limit), ("checked", (i : Nat))]).compress
+      -- Out of time. A counterexample that read havoc was kept for the
+      -- end, in case one without came later: report it now rather than
+      -- lose it (#354: the prefix run found none it could print).
+      if let some j := fallback then
+        IO.println (j.setObjVal! "havoc_dependent" true).compress
+        return
+      -- No certificate, but say how far it got.
+      let base : List (String × Json) := [("found", false), ("exhaustive", false), ("reason", "budget"),
+        ("domain", n), ("limit", limit), ("checked", (i : Nat))]
+      let more : List (String × Json) :=
+        if prefixMode then [("prefix", doneK i), ("full_domain", (min full (10 ^ 300) : Nat))] else []
+      IO.println (Json.mkObj (base ++ more)).compress
       return
     let alts := [havocOf 1 p.havocWidths, havocOf 2 p.havocWidths]
     let (o, s, ret, slow) ← timedCheck p or h prop args fuel heap alts snap
@@ -1605,12 +1655,14 @@ def exhaust (p : GoSSA.Prog) (prop : Property) (gens : List Gen) (extra : List N
   if let some j := fallback then
     IO.println (j.setObjVal! "havoc_dependent" true).compress
     return
-  IO.println (Json.mkObj (([("found", false), ("exhaustive", fuelOuts == 0 && moots == 0), ("domain", n),
+  let prefixFields : List (String × Json) :=
+    if prefixMode then [("prefix", doneK n), ("full_domain", (min full (10 ^ 300) : Nat))] else []
+  IO.println (Json.mkObj (([("found", false), ("exhaustive", !prefixMode && fuelOuts == 0 && moots == 0), ("domain", n),
     ("out_of_fuel", fuelOuts), ("moot", moots), ("max_len", maxLen),
     ("havoc_sites", p.havocWidths.size), ("havoc_read", havocRuns),
     ("schedules", schedRuns), ("schedules_sampled", schedSampled), ("setup_snapshot", snapNote)] : List (String × Json)) ++ initNote ++ ([
     ("assumptions", Json.arr (assumed.map Json.str)),
     ("spec_exits", Json.mkObj (exits.map fun (b, n) => (b, (n : Json))))] : List (String × Json)) ++
-    loopFields lassoChecked loops loopSites ++ stepFuelFields stepFuel)).compress
+    loopFields lassoChecked loops loopSites ++ stepFuelFields stepFuel ++ prefixFields)).compress
 
 end Go2Lean.Search
