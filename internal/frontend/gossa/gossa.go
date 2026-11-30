@@ -2728,7 +2728,9 @@ func reflectKindOf(t types.Type) int {
 
 // maxImplementers bounds the boxed types an interface assertion or a
 // method call on an interface considers; beyond it they stay unmodelled.
-const maxImplementers = 64
+// miekg/dns's RR has some 90 (#353): at 64 every call on a record was
+// unmodelled.
+const maxImplementers = 256
 
 // implementers returns the boxed types implementing iface, or false when
 // there are more than maxImplementers.
@@ -7739,19 +7741,37 @@ func withInitCallees(pkgPath string, fns []*ssa.Function, used map[*ssa.Global]b
 		return bs
 	}()...) {
 		for _, in := range b.Instrs {
-			c, ok := in.(*ssa.Call)
-			if !ok || !keep[in] {
+			if !keep[in] {
 				continue
 			}
-			fn := c.Call.StaticCallee()
-			if fn == nil || seen[fn] || len(fn.Blocks) == 0 || isInit(fn.Name()) {
-				continue
+			add := func(fn *ssa.Function) {
+				if fn == nil || seen[fn] || len(fn.Blocks) == 0 || isInit(fn.Name()) {
+					return
+				}
+				if o := fn.Origin(); fn.Pkg != initFn.Pkg && (o == nil || o.Pkg != initFn.Pkg) {
+					return
+				}
+				seen[fn] = true
+				fns = append(fns, fn)
 			}
-			if o := fn.Origin(); fn.Pkg != initFn.Pkg && (o == nil || o.Pkg != initFn.Pkg) {
-				continue
+			if c, ok := in.(*ssa.Call); ok {
+				add(c.Call.StaticCallee())
 			}
-			seen[fn] = true
-			fns = append(fns, fn)
+			// The func values the slice stores: a table of constructors
+			// (miekg/dns's var TypeToRR = map[uint16]func() RR{TypeA:
+			// func() RR { return new(A) }, ...}, #353) holds the
+			// initializer's anonymous functions, which a call through an
+			// entry then runs.
+			if mc, ok := in.(*ssa.MakeClosure); ok {
+				if fn, ok := mc.Fn.(*ssa.Function); ok {
+					add(fn)
+				}
+			}
+			for _, op := range in.Operands(nil) {
+				if fn, ok := (*op).(*ssa.Function); ok {
+					add(fn)
+				}
+			}
 		}
 	}
 	return fns

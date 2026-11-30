@@ -1,6 +1,7 @@
 package gossa
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/fooexec/go2lean/internal/ir"
@@ -77,5 +78,30 @@ func TestInitCellsDropUntranslatable(t *testing.T) {
 	}
 	if stores != 1 {
 		t.Errorf("the slice addresses %d cells, want 1 (reg)", stores)
+	}
+}
+
+// A package variable the initializer builds as a map of func literals
+// (miekg/dns's TypeToRR) gets those literals translated, so a call through
+// an entry runs the constructor instead of an unknown func value (#353).
+func TestInitCellsFuncTable(t *testing.T) {
+	progs, _, err := TranslateAllOpts("../../..", Options{}, "./testdata/funcmap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := progs[0]
+	names := map[string]string{}
+	for _, f := range p.Funcs {
+		names[f.Name] = string(f.Status)
+		for _, is := range f.Issues {
+			if strings.Contains(is, "is opaque") {
+				t.Errorf("%s: %s", f.Name, is)
+			}
+		}
+	}
+	for _, n := range []string{"init$1", "init$2"} {
+		if names[n] != "complete" {
+			t.Errorf("%s: status %q, want complete", n, names[n])
+		}
 	}
 }
