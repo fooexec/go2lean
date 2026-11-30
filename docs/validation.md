@@ -94,6 +94,12 @@ A [thirteenth run](../docs/eval/thirteenth-run.md), the agent on three
 retry libraries, confirmed six defects in Go, four unreported (among
 them go-retryablehttp's `WriteTo` panic on a request without a body and
 retry-go's `Unrecoverable` ignored with a custom `RetryIf`).
+A [retest of five known defects](../docs/eval/retest-known.md), each
+found earlier by hand and given to the model search as a spec, found two
+of five with the frozen build. The other three were held back by gaps,
+fixed since: function tables built by an initializer, the dispatch bound,
+`encoding/asn1` and `crypto/x509` (#353, #356). Since the fixes it finds
+all five.
 [Specs from security advisories](../docs/eval/cve-specs.md) turn a project's
 own CVE into a general property: the spec from one chi/echo advisory found
 the next, and casbin's `KeyMatch` over-grants a mid-pattern `*`.

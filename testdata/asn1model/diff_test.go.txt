@@ -1,0 +1,89 @@
+package asn1model
+
+import (
+	"encoding/asn1"
+	"math/big"
+	"math/rand"
+	"reflect"
+	"testing"
+	"time"
+)
+
+func check[T any](t *testing.T, in []byte, params string) bool {
+	var a, b T
+	ra, ea := asn1.UnmarshalWithParams(in, &a, params)
+	rb, eb := go2leanASN1UnmarshalWithParams(in, &b, params)
+	if (ea == nil) != (eb == nil) {
+		t.Fatalf("%T %q: on %x encoding/asn1 says %v, the generated decoder %v", a, params, in, ea, eb)
+	}
+	if ea == nil && (!reflect.DeepEqual(a, b) || !reflect.DeepEqual(ra, rb)) {
+		t.Fatalf("%T %q: on %x the values differ:\n%#v\n%#v", a, params, in, a, b)
+	}
+	return ea == nil
+}
+
+func TestGenerated(t *testing.T) {
+	when := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	in := Inner{N: -5, Small: 7, Big: big.NewInt(1 << 40), OK: true, Name: "abc", IA5: "a@b", UTF: "é",
+		Octets: []byte{1, 2}, OID: asn1.ObjectIdentifier{1, 2, 840}, Bits: asn1.BitString{Bytes: []byte{0xa0}, BitLength: 3},
+		Enum: 2, When: when, Gen: when, Version: 3, Flag: true, Any: int64(9)}
+	out := Outer{Inner: in, List: []Inner{in, in}, Names: []string{"x", "y"}, Set: IntSET{1, 2}, SetTag: []int{3},
+		Value: asn1.RawValue{Class: 0, Tag: 2, Bytes: []byte{5}}, App: 1, Priv: 2,
+		Exp: asn1.RawValue{Class: 0, Tag: 4, Bytes: []byte{6}}, Tail: []asn1.RawValue{{Class: 2, Tag: 9, Bytes: []byte{7}}}}
+	var seeds [][]byte
+	for _, v := range []any{out, in, 5, []byte{1, 2, 3}, Outer{Inner: Inner{When: when, Big: big.NewInt(0), OID: asn1.ObjectIdentifier{1, 2}, Any: "s"}}} {
+		b, err := asn1.Marshal(v)
+		if err != nil {
+			t.Fatalf("marshal %T: %v", v, err)
+		}
+		seeds = append(seeds, b)
+	}
+	for _, v := range []struct {
+		v      any
+		params string
+	}{{[]byte{1, 2}, "explicit,tag:0"}, {7, "tag:4"}} {
+		b, err := asn1.MarshalWithParams(v.v, v.params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seeds = append(seeds, b)
+	}
+	r := rand.New(rand.NewSource(1))
+	accepted := map[string]int{}
+	for i := 0; i < 60000; i++ {
+		x := append([]byte(nil), seeds[r.Intn(len(seeds))]...)
+		for k := r.Intn(4) - 1; k >= 0 && len(x) > 0; k-- {
+			switch r.Intn(4) {
+			case 0:
+				x[r.Intn(len(x))] = byte(r.Intn(256))
+			case 1:
+				x[r.Intn(len(x))] ^= 1 << r.Intn(8)
+			case 2:
+				j := r.Intn(len(x))
+				x = append(x[:j], x[j+1:]...)
+			default:
+				j := r.Intn(len(x) + 1)
+				x = append(x[:j], append([]byte{byte(r.Intn(256))}, x[j:]...)...)
+			}
+		}
+		if check[Outer](t, x, "") {
+			accepted["Outer"]++
+		}
+		if check[Inner](t, x, "") {
+			accepted["Inner"]++
+		}
+		check[hidden](t, x, "")
+		if check[int](t, x, "tag:4") {
+			accepted["int tag:4"]++
+		}
+		if check[[]byte](t, x, "explicit,tag:0") {
+			accepted["[]byte explicit"]++
+		}
+	}
+	for _, k := range []string{"Outer", "Inner", "int tag:4", "[]byte explicit"} {
+		if accepted[k] == 0 {
+			t.Errorf("no input decoded as %s: the comparison checked only rejections", k)
+		}
+	}
+	t.Logf("accepted: %v", accepted)
+}
