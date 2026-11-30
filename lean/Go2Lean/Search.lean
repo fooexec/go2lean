@@ -1576,7 +1576,13 @@ def exhaust (p : GoSSA.Prog) (prop : Property) (gens : List Gen) (extra : List N
   for build in passes.flatMap (fun (_, ex) => enumArgs ex maxLen pool gens table allowNil) do
     let (args, heap) := build base
     if budgetMs > 0 && (← IO.monoMsNow) - start > budgetMs then
-      -- Out of time: no certificate, but say how far it got.
+      -- Out of time. A counterexample that read havoc was kept for the
+      -- end, in case one without came later: report it now rather than
+      -- lose it (#354: the prefix run found none it could print).
+      if let some j := fallback then
+        IO.println (j.setObjVal! "havoc_dependent" true).compress
+        return
+      -- No certificate, but say how far it got.
       let base : List (String × Json) := [("found", false), ("exhaustive", false), ("reason", "budget"),
         ("domain", n), ("limit", limit), ("checked", (i : Nat))]
       let more : List (String × Json) :=
