@@ -52,14 +52,59 @@ blocks, it found the defect.
   translated; `time.Parse` is translated, since asn1's times round-trip
   through it.
 - #354: the exhaustive engine skipped a spec whose 13-way selector input
-  sat next to a byte slice. Open.
+  sat next to a byte slice. Fixed: over the limit it enumerates prefixes
+  of each input, small values first, and a counterexample held for the
+  end is reported when the budget stops the run.
 - #355: `go2lean fuzz` stops each spec at its first failure, so one spec
-  reported an older defect instead of the one sought. Open.
+  reported an older defect instead of the one sought. Fixed: it goes on
+  after a failure and reports one input per failure class.
 - A spec that is vacuous on every trial is reported as "no spec violated"
   (comment on #339), and a counterexample resting only on havoc is shown
   as an ordinary confirmed finding (comment on #84).
 
-## Next
+## Level B: the agent writes the specs (2026-12-01)
 
-The second level: give `go2lean agent` only the package and see whether
-it writes these properties itself.
+The second level removes the hand-written specs and gives `go2lean agent`
+only the package (`-llm claude-code`, no guidance). The question is whether
+the agent writes, blind, an oracle of the right class for each known
+defect. (The two public targets are named; the three unreported ones stay
+A, B and C, as above, and are described only by the oracle class, not the
+defect.)
+
+**It writes an oracle of the right class on four of the five targets:**
+
+- **miekg/dns:** `SeqMsgLenMatchesPack` (`Len` == `len(Pack)`) and
+  `SeqMsgPackUnpackRoundTrip` — the Level A oracle exactly.
+- **hpack:** `SeqSizeUpdateSignalsMinimum` (the dynamic-table-size-update
+  property) and `SeqEncodeDecodeRoundTrip`.
+- **A (a DNS parser):** a decode→re-encode round trip and a
+  decode-agrees-with-skip differential — the class the Level A spec used.
+- **B (an ASN.1 parser):** a parse round trip and a field-consistency
+  spec of the right class.
+- **C (an ASN.1 parser):** only structural invariants of the parser
+  (lengths, no trailing data, determinism), **not** the specific rule the
+  defect breaks. The one miss: good general oracles, not the one needed.
+
+**End to end, the blind run confirms the defect only on the smaller
+packages.** miekg/dns and hpack (and A) both wrote *and* reached their
+oracle: the search flagged the agent's round-trip / size-update specs. On
+the larger packages (B, with the generated `encoding/asn1` decoders of
+#356 as extra functions; and the record-per-type packages) the agent's
+semantic specs were crowded out — `go2lean agent` searches the `no_panic`
+template of every function alongside the agent's specs, and the templates
+filled the time budget before the round-trip and consistency specs were
+reached. The written specs are right; the run did not get to them.
+
+That is a go2lean issue, not an agent one: on a large package a blind run
+should search the agent's own specs first, or `-run`-filter to them,
+rather than let the per-function `no_panic` templates crowd them out
+(#361).
+
+## Conclusion
+
+Level A (spec given): the model search finds all five defects once #353,
+#354, #355 and #356 are in; before them it found two. Level B (agent
+blind): the agent writes an oracle of the right class on four of five
+targets (C is the miss), and on the smaller packages the blind run
+reaches that oracle; on the larger ones the written specs are not reached
+within the run's budget (#361).
