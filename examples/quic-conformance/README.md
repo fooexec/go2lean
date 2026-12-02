@@ -34,3 +34,28 @@ crashes, and its memory is printed before and after.
 To add a rule, add an entry to `rules()` (client attacks server) or
 `serverRules()` (server attacks client); build frames with the helpers
 (`stream`, `ack`, `newCID`, ...) or raw bytes.
+
+## Reusable oracle
+
+The decision this harness makes — *given what the endpoint did with the
+connection, did it conform?* — is protocol-agnostic. It lives, with its own
+tests, in [`internal/conform`](../../internal/conform/conform.go): a rule is a
+sentence that drives a connection into some state and injects one input, and
+an `Expectation` is one of three oracle shapes this table already uses:
+
+| this harness | `internal/conform` |
+|---|---|
+| a `rule` with an `expect` error code | `Close(Must, …)` / `CloseMatching` (the TLS-alert range) |
+| R29, "all valid" (`expect: alive`) | `StayAlive` |
+| the `FUZZ` oracle (never INTERNAL_ERROR / undefined / crash) | `Tolerate` |
+| `MAY` / `SHOULD` labels in `levels` | the rule's `Strength` |
+| `matches` + the report line | `Classify` + `RuleResult.Format` |
+
+`internal/conform` sends no bytes and holds no attacks of its own: the caller
+supplies the rules and a `Harness` (how to reach the endpoint, inject bytes,
+and observe how it closed). Because this example is a separate module built
+against an external quic-go checkout, it cannot import `internal/` directly;
+the engine carries the tested logic so a second protocol's harness need not
+re-derive the oracle. A crash or a close with a forbidden code is always a
+hard failure; a deviation from a `SHOULD`/`MAY` is reported but does not fail
+the run.

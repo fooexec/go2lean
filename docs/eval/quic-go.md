@@ -218,7 +218,11 @@ does: an attacking endpoint, built from a copy of quic-go with a method that
 queues raw frame bytes, completes a handshake with an unmodified quic-go
 and sends the frames of one RFC 9000 sentence; the table records the error
 the RFC requires and the harness compares it with the error the receiver
-closes with. 46 rules with the attacker as a client and 10 with the
+closes with. The comparison itself — the three oracle shapes (must close
+with a code, must stay up, tolerate anything but a crash or a forbidden
+close) and the MUST/SHOULD/MAY labels — is the protocol-agnostic engine in
+[`internal/conform`](../../internal/conform/conform.go), tested on its own.
+46 rules with the attacker as a client and 10 with the
 attacker as a server, on master `90eebba`:
 
 - **51 of 56 agree**: frame types and encodings, stream state and limits,
