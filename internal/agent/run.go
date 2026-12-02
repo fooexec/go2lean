@@ -370,6 +370,9 @@ func fuzzSummary(results []fuzzexport.Result, skipped []fuzzexport.Skipped, out 
 		fmt.Fprintf(&b, "- %s: %s after %.0fs", r.Property, r.Status, r.Seconds)
 		if r.Status == "violated" {
 			fmt.Fprintf(&b, ": %s; failing input %s", r.Message, strings.ReplaceAll(strings.TrimSpace(r.Input), "\n", " "))
+			if r.Class != "" {
+				fmt.Fprintf(&b, " (class %s)", r.Class)
+			}
 		}
 		b.WriteString("\n")
 	}

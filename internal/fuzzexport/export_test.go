@@ -151,7 +151,9 @@ func SeqEmpty(e go2leanEmpty) bool { return Before("a", "b") }
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(targets) != 1 || len(skipped) != 1 || strings.Contains(src, `"strings"`) {
+	// The skipped target's import ("strings" as go2leanI0_strings) is
+	// dropped; the generated file's own go2leanStrings stays.
+	if len(targets) != 1 || len(skipped) != 1 || strings.Contains(src, `_strings "strings"`) {
 		t.Fatalf("targets %v skipped %v\n%s", targets, skipped, src)
 	}
 	tmp := t.TempDir()
@@ -272,5 +274,116 @@ func TestSeedFailureParsing(t *testing.T) {
 	}
 	if seedArgs(src, "FuzzGo2Lean_SeqAckDelayScaling", 5) != "" || seedArgs(src, "FuzzGo2Lean_None", 0) != "" {
 		t.Error("absent seed not empty")
+	}
+}
+
+// A spec that fails two ways (#355): its failures carry the line of the
+// return that gave false, and with the first class passed in
+// GO2LEAN_FUZZ_SEEN the same seeds report the second. A panic carries its
+// site. The instrumented spec file keeps its lines.
+func TestExportFailureClasses(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs go test")
+	}
+	root, err := repo.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := []byte(`package strs
+
+// go2lean:sequence Before
+func SeqTwoWays(x uint8) bool {
+	if x == 0 {
+		return false
+	}
+	if x == 255 {
+		return Before("a", "b") == false
+	}
+	f := func() bool { return false }
+	_ = f
+	return true
+}
+
+// go2lean:sequence Before
+// go2lean:class func() int { if len(s.b) > 0 { return int(s.b[0]) }; return 0 }()
+func SeqNested(x uint8) bool {
+	s := struct{ b []byte }{b: []byte{x}}
+	return len(s.b) == 1
+}
+
+// go2lean:class k
+func SeqByKind(x uint8) bool {
+	if x == 1 {
+		return false
+	}
+	k := x % 2
+	return k == 1 || x == 4
+}
+
+// go2lean:sequence Before
+func SeqPanics(x uint8) bool {
+	var m map[string]int
+	if x == 0 {
+		m["a"] = 1
+	}
+	return true
+}
+`)
+	dir := filepath.Join(root, "examples", "strs")
+	overlay := map[string][]byte{filepath.Join(dir, "zz_classes_test.go"): extra}
+	src, files, targets, skipped, err := ExportAll(root, "github.com/fooexec/go2lean/examples/strs", overlay, []Spec{
+		{Property: "p_two", Kind: contract.KindSequence, Spec: "SeqTwoWays"},
+		{Property: "p_panic", Kind: contract.KindSequence, Spec: "SeqPanics"},
+		{Property: "p_kind", Kind: contract.KindSequence, Spec: "SeqByKind"},
+		{Property: "p_nested", Kind: contract.KindSequence, Spec: "SeqNested"},
+	})
+	if err != nil || len(targets) != 4 || len(skipped) != 0 {
+		t.Fatalf("err %v targets %v skipped %v", err, targets, skipped)
+	}
+	inst, ok := files["zz_classes_test.go"]
+	if !ok {
+		t.Fatalf("spec file not instrumented: %v", files)
+	}
+	if strings.Count(string(inst), "\n") != strings.Count(string(extra), "\n") ||
+		!strings.Contains(string(inst), "return go2leanRet(6, false)") ||
+		!strings.Contains(string(inst), `return go2leanRet(9, Before("a", "b") == false)`) ||
+		!strings.Contains(string(inst), "func() bool { return false }") ||
+		!strings.Contains(string(inst), "return go2leanRetC(20, func() int {") ||
+		!strings.Contains(string(inst), "return go2leanRet(26, false)") ||
+		!strings.Contains(string(inst), "return go2leanRetC(29, k, k == 1 || x == 4)") {
+		t.Fatalf("instrumented spec file:\n%s", inst)
+	}
+	tmp := t.TempDir()
+	if out, err := exec.Command("cp", "-r", dir, filepath.Join(tmp, "strs")).CombinedOutput(); err != nil {
+		t.Fatal(string(out))
+	}
+	os.WriteFile(filepath.Join(tmp, "go.mod"), []byte("module scratch\n\ngo 1.24\n"), 0o644)
+	sdir := filepath.Join(tmp, "strs")
+	os.WriteFile(filepath.Join(sdir, "zz_classes_test.go"), inst, 0o644)
+	os.WriteFile(filepath.Join(sdir, FileName), []byte(src), 0o644)
+	run := func(fuzz, seen string) string {
+		cmd := exec.Command("go", "test", "-run=^"+fuzz+"$", ".")
+		cmd.Dir = sdir
+		cmd.Env = append(os.Environ(), "GO2LEAN_FUZZ_SEEN="+seen)
+		out, _ := cmd.CombinedOutput()
+		return string(out)
+	}
+	if out := run("FuzzGo2Lean_SeqTwoWays", ""); classRe.FindStringSubmatch(out) == nil || classRe.FindStringSubmatch(out)[1] != "false@6" {
+		t.Errorf("first run: want class false@6\n%s", out)
+	}
+	if out := run("FuzzGo2Lean_SeqTwoWays", "false@6"); classRe.FindStringSubmatch(out) == nil || classRe.FindStringSubmatch(out)[1] != "false@9" {
+		t.Errorf("with false@6 seen: want class false@9\n%s", out)
+	}
+	if out := run("FuzzGo2Lean_SeqTwoWays", "false@6\nfalse@9"); !strings.Contains(out, "ok") {
+		t.Errorf("with both seen: want the seeds to pass\n%s", out)
+	}
+	// The class directive's k is not declared at the first return.
+	if out := run("FuzzGo2Lean_SeqByKind", "false@26"); classRe.FindStringSubmatch(out) == nil || classRe.FindStringSubmatch(out)[1] != "false@29/0" {
+		t.Errorf("class directive: want false@29/0\n%s", out)
+	}
+	out := run("FuzzGo2Lean_SeqPanics", "")
+	m := classRe.FindStringSubmatch(out)
+	if m == nil || !strings.HasPrefix(m[1], "panic@") || !strings.Contains(m[1], "SeqPanics:") || !reportRe.MatchString(out) {
+		t.Errorf("panic: want a panic@...SeqPanics:<line> class\n%s", out)
 	}
 }

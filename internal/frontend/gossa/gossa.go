@@ -16,6 +16,7 @@ import (
 	"go/token"
 	"go/types"
 	"hash/fnv"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -97,6 +98,9 @@ type Options struct {
 	// on its own t run their function only when the pattern matches the
 	// subtest's name (#48).
 	Subtest string
+	// asn1Loaded: the packages were loaded again with the generated
+	// asn1.Unmarshal decoders (asn1Overlay, #356).
+	asn1Loaded bool
 	// Models is a directory of user models (#204, addUserModels): Go
 	// functions that stand for the functions and methods they name.
 	Models string
@@ -175,6 +179,22 @@ func TranslateAllOpts(dir string, opts Options, patterns ...string) ([]*ir.Prog,
 	}
 	sprog, spkgs := build(pkgs, ssa.InstantiateGenerics)
 	sprog.Build()
+	if opts.Deps && !opts.asn1Loaded {
+		// asn1.Unmarshal's generated decoders (#356): load again with them.
+		if ov := asn1Overlay(sprog, loaded); len(ov) > 0 {
+			opts.asn1Loaded = true
+			merged := maps.Clone(opts.Overlay)
+			if merged == nil {
+				merged = map[string][]byte{}
+			}
+			maps.Copy(merged, ov)
+			opts.Overlay = merged
+			return TranslateAllOpts(dir, opts, patterns...)
+		}
+	}
+	if opts.asn1Loaded {
+		asn1Retarget(sprog)
+	}
 	programRecovers = callsRecover(sprog)
 	if stdAll {
 		stdImports = map[string][]string{}
@@ -1751,6 +1771,15 @@ var modelledStdlib = map[string]bool{
 	// Arbitrary precision (#171), its portable Go (math_big_pure_go):
 	// shopspring/decimal keeps a Decimal's value in a *big.Int.
 	"math/big": true,
+	// Certificate parsing (#356): ParseCertificate and the CRL and CSR
+	// parsers are byte code over the vendored cryptobyte. crypto/x509
+	// imports net, os and unsafe for other functions; the parsers reach
+	// them only through net.IP and url.Parse in the SAN extension, and
+	// the public keys' crypto/* constructors, which stay unmodelled.
+	"crypto/x509":                                true,
+	"crypto/x509/pkix":                           true,
+	"vendor/golang.org/x/crypto/cryptobyte":      true,
+	"vendor/golang.org/x/crypto/cryptobyte/asn1": true,
 }
 
 // modelledTime are the functions of package time translated from source
@@ -1784,6 +1813,22 @@ var modelledTime = map[string]bool{
 	"time.appendInt": true, "time.appendNano": true, "time.digitsLen": true, "time.fmtInt": true,
 	"time.nextStdChunk": true, "time.separator": true, "time.startsWithLowerCase": true,
 	"time.stdFracSecond": true, "time.isDigit[string]": true,
+	// Parsing (#356): encoding/asn1's UTCTime and GeneralizedTime go
+	// through Parse and check that Format gives the input back, so a
+	// havoc time rejected every certificate and OCSP response. A numeric
+	// offset other than Z looks up the local zone, whose loading stays
+	// unmodelled.
+	"time.Parse": true, "time.parse": true, "time.getnum": true, "time.getnum3": true,
+	"time.cutspace": true, "time.skip": true, "time.match": true, "time.lookup": true,
+	"time.parseTimeZone": true, "time.parseGMT": true, "time.parseSignedOffset": true,
+	"time.newParseError": true, "time.quote": true, "time.commaOrPeriod": true,
+	"time.daysIn": true, "time.isLeap": true, "time.daysBefore": true,
+	"time.FixedZone": true, "time.fixedZone": true, "(*time.Location).lookupName": true,
+	"time.parseNanoseconds[string]": true, "time.atoi[string]": true, "time.leadingInt[string]": true,
+	"time.parseRFC3339[string]": true, "time.parseStrictRFC3339[string]": true,
+	"time.get2[string]": true, "time.get4[string]": true,
+	"(time.Time).Year": true, "(time.Time).AddDate": true, "(time.Time).Date": true,
+	"(time.Time).Clock": true, "(time.Time).absSec": true, "(time.Time).abs": true,
 	// Duration accessors: a Duration is an int64 of nanoseconds, so these
 	// compute exactly on the value (quic-go's RTT estimator, RFC 9002 5/6.2,
 	// stores every reading through Nanoseconds; an unmodelled call made the
@@ -1844,7 +1889,17 @@ var modelledMath = map[string]bool{
 }
 
 func modelledFunc(name string) bool {
-	return modelledTime[name] || modelledNet[name] || modelledSort[name] || modelledMath[name]
+	return modelledTime[name] || modelledNet[name] || modelledSort[name] || modelledMath[name] || modelledASN1[name]
+}
+
+// modelledASN1 are the methods of encoding/asn1's types translated from
+// source: they do not use reflect, which keeps the package out (#356).
+// Its decoding goes through the generated decoders (asn1Overlay).
+var modelledASN1 = map[string]bool{
+	"(encoding/asn1.ObjectIdentifier).Equal":  true,
+	"(encoding/asn1.ObjectIdentifier).String": true,
+	"(encoding/asn1.BitString).At":            true,
+	"(encoding/asn1.BitString).RightAlign":    true,
 }
 
 func isStdlib(path string) bool {
@@ -2728,7 +2783,9 @@ func reflectKindOf(t types.Type) int {
 
 // maxImplementers bounds the boxed types an interface assertion or a
 // method call on an interface considers; beyond it they stay unmodelled.
-const maxImplementers = 64
+// miekg/dns's RR has some 90 (#353): at 64 every call on a record was
+// unmodelled.
+const maxImplementers = 256
 
 // implementers returns the boxed types implementing iface, or false when
 // there are more than maxImplementers.
@@ -7739,19 +7796,37 @@ func withInitCallees(pkgPath string, fns []*ssa.Function, used map[*ssa.Global]b
 		return bs
 	}()...) {
 		for _, in := range b.Instrs {
-			c, ok := in.(*ssa.Call)
-			if !ok || !keep[in] {
+			if !keep[in] {
 				continue
 			}
-			fn := c.Call.StaticCallee()
-			if fn == nil || seen[fn] || len(fn.Blocks) == 0 || isInit(fn.Name()) {
-				continue
+			add := func(fn *ssa.Function) {
+				if fn == nil || seen[fn] || len(fn.Blocks) == 0 || isInit(fn.Name()) {
+					return
+				}
+				if o := fn.Origin(); fn.Pkg != initFn.Pkg && (o == nil || o.Pkg != initFn.Pkg) {
+					return
+				}
+				seen[fn] = true
+				fns = append(fns, fn)
 			}
-			if o := fn.Origin(); fn.Pkg != initFn.Pkg && (o == nil || o.Pkg != initFn.Pkg) {
-				continue
+			if c, ok := in.(*ssa.Call); ok {
+				add(c.Call.StaticCallee())
 			}
-			seen[fn] = true
-			fns = append(fns, fn)
+			// The func values the slice stores: a table of constructors
+			// (miekg/dns's var TypeToRR = map[uint16]func() RR{TypeA:
+			// func() RR { return new(A) }, ...}, #353) holds the
+			// initializer's anonymous functions, which a call through an
+			// entry then runs.
+			if mc, ok := in.(*ssa.MakeClosure); ok {
+				if fn, ok := mc.Fn.(*ssa.Function); ok {
+					add(fn)
+				}
+			}
+			for _, op := range in.Operands(nil) {
+				if fn, ok := (*op).(*ssa.Function); ok {
+					add(fn)
+				}
+			}
 		}
 	}
 	return fns
@@ -7777,6 +7852,10 @@ func builtValue(v ssa.Value, spkg *ssa.Package) bool {
 	case *ssa.MakeMap, *ssa.MakeSlice, *ssa.MakeChan:
 		return true
 	case *ssa.Slice:
+		return builtValue(x.X, spkg)
+	case *ssa.ChangeType:
+		// A named slice of a literal: x/crypto/ocsp's var idPKIXOCSPBasic =
+		// asn1.ObjectIdentifier([]int{1, 3, 6, ...}) (#356).
 		return builtValue(x.X, spkg)
 	case *ssa.Call:
 		fn := x.Call.StaticCallee()

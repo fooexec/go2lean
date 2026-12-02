@@ -74,6 +74,12 @@ Read a function body only:
   the code. If the bug class needs inputs the code never mentions
   (multibyte text, a huge length, `math.MaxInt`), put them in the spec as
   literals so the search can combine them.
+- **Give each check its own return, or name the class.** `go2lean fuzz`
+  keeps going after a failure and reports one input per class: the line
+  of the `return` that gave false. A spec that checks one property over
+  several shapes (record types, opcodes) adds `// go2lean:class <expr>`
+  to its doc comment, an expression of its variables (`t`, the record
+  type), so each shape's failure is reported, not only the first.
 - **Watch the vacuity count.** Each hunt's summary ends with
   `spec checked N, vacuous M` (trials that left through a `return true`
   guard). A spec that is almost all vacuous has not been checked.
