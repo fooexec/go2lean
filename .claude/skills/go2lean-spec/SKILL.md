@@ -70,6 +70,25 @@ so a spec that only says "does not panic" misses most of them.
   `spec checked N, vacuous M`; when M dwarfs N, move the constraint into
   the input (derive it from a generated field) instead of filtering.
 
+## Specs that contradict the source's own comments
+
+A counterexample that "confirms" only shows the spec is false on the real
+code, not that the code is wrong. Before calling a state-machine
+counterexample a bug, read the comments around the code it exercises.
+
+- Do not assert the opposite of a trade-off the source declares (a comment
+  that says a response is dropped, an error takes precedence, or a value is
+  deliberately delayed). Encode the declared behaviour instead.
+- Do not assert what the RFC allows as a MAY, or what a peer may legally
+  repeat.
+- Model what the caller guarantees: a timer-driven invariant ("never later
+  than X") only holds if the sequence also fires the timer; a "timer always
+  set" invariant only holds after the first send.
+- Reduce the counterexample to its first failing prefix and run it on the
+  real code; most "found at trial 1" cases are spec over-reach.
+- A spec that is exact (a reference model) beats a one-sided bound: it
+  finds more and over-reaches less.
+
 ## Strength
 
 From weakest to strongest:
