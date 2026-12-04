@@ -202,6 +202,7 @@ func Run(ctx context.Context, ws contract.Workspace, env pipeline.Env, pattern s
 	if err != nil {
 		return err
 	}
+	weakSpecs(ws, res, out)
 	fuzzNote := ""
 	if opts.FuzzTime > 0 {
 		fmt.Fprintf(out, "== go test -fuzz (%s per spec)\n", opts.FuzzTime)
@@ -236,6 +237,30 @@ func Run(ctx context.Context, ws contract.Workspace, env pipeline.Env, pattern s
 		}
 	}
 	return nil
+}
+
+// weakSpecs prints, in the run's summary, the agent's specs that held but
+// failed under fewer than half of the mutants of the code under test: a spec
+// that survives most one-line bugs checks little of what it names (#365).
+func weakSpecs(ws contract.Workspace, res *pipeline.Result, out io.Writer) {
+	if res == nil {
+		return
+	}
+	header := false
+	for _, p := range res.Properties {
+		if p.Source != "agent" {
+			continue
+		}
+		m := ws.Mutation(p.ID)
+		if m == nil || m.Tried == 0 || m.Killed*2 >= m.Tried {
+			continue
+		}
+		if !header {
+			fmt.Fprintln(out, "== weak specs (held, but fewer than half of the mutants fail them)")
+			header = true
+		}
+		fmt.Fprintf(out, "  %-60s %d of %d mutants fail it\n", p.ID, m.Killed, m.Tried)
+	}
 }
 
 func runRest(ws contract.Workspace, env pipeline.Env, report *contract.ModelReport, spec string, so constraint.SearchOptions, specsOnly bool, out io.Writer) (*pipeline.Result, error) {

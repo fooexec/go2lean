@@ -38,8 +38,8 @@ func TestPropertyFilters(t *testing.T) {
 	}
 }
 
-// A run searches synchronising targets first; within each group, specs,
-// then test functions, then templates (#45).
+// A run searches specs first, then templates; within each group,
+// synchronising targets first, then test functions, then templates (#45, #365).
 func TestHuntOrder(t *testing.T) {
 	w := contract.Workspace{Root: t.TempDir()}
 	if err := w.Init(); err != nil {
@@ -68,7 +68,7 @@ func TestHuntOrder(t *testing.T) {
 	for _, i := range order {
 		got = append(got, props[i].ID)
 	}
-	if want := []string{"d", "c", "b", "a"}; !slices.Equal(got, want) {
+	if want := []string{"c", "d", "b", "a"}; !slices.Equal(got, want) {
 		t.Errorf("huntOrder = %v, want %v", got, want)
 	}
 }
