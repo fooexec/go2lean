@@ -348,6 +348,9 @@ to name the candidate a spec checks in its doc comment (`candidate c001`).
 The guidance a run was given (the candidates, with property, oracle and
 inputs) is kept in `<workspace>/agent-guidance.md`, next to the run's other
 output, so an evaluation can quote it without rerunning `propose`.
+A spec of the agent's that held but fails under fewer than half of the
+mutants of the code under test is listed in the run's summary under "weak
+specs".
 
 `go2lean calibrate` checks a spec written for a candidate drafted from a
 fix (#315 P3): it must be violated before the fix and hold after it. A
@@ -470,9 +473,11 @@ the name read as `_`, as in Go), in the search and in replay; one subtest
 level only. Only the `t.Run` calls the test makes on its own `t` are
 filtered: a helper's or a nested subtest's run as before (#48).
 
-`run` searches the properties whose target synchronises (goroutines,
-channels, locks) first, then, in each group, specs, test functions and
-the other templates. With `-run-budget s`, no property starts once the
+`run` searches specs first (the agent's and the project's own, so a few
+specs are not searched behind hundreds of `no_panic` templates, #365),
+then the other properties; in each group, the ones whose target
+synchronises (goroutines, channels, locks) come first, then test
+functions and the other templates. With `-run-budget s`, no property starts once the
 hunt stage has taken `s` seconds; the ones not searched are listed, and
 `-resume` searches them later (#45).
 With `-changed REV`, the properties whose target reaches (through the

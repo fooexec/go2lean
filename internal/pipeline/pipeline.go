@@ -496,9 +496,11 @@ func HuntAll(w contract.Workspace, env Env, props []*contract.Property, opts con
 
 // huntOrder is the order a run searches its properties in (#45): with
 // changed lines (-changed), those whose target reaches a function they
-// touch first, with how many there are; within that, those whose target
-// synchronises (goroutines, channels, locks) first; within each, specs,
-// then test functions, then the other templates; else the order given.
+// touch first, with how many there are; within that, specs (the agent's
+// and the project's own) before any template, so a handful of specs is not
+// searched behind hundreds of no_panic templates (#365, #361); within each
+// group, those whose target synchronises (goroutines, channels, locks)
+// first, then test functions, then the other templates; else the order given.
 func huntOrder(w contract.Workspace, props []*contract.Property, changed map[string][]lineRange) ([]int, int) {
 	reports := map[string]*contract.ModelReport{}
 	touched := map[string]map[string]bool{}
@@ -541,7 +543,11 @@ func huntOrder(w contract.Workspace, props []*contract.Property, changed map[str
 				}
 			}
 		}
-		rank[i] = change*6 + sync*3 + kind
+		spec := 1
+		if kind == 0 {
+			spec = 0
+		}
+		rank[i] = change*12 + spec*6 + sync*3 + kind
 		if change == 0 {
 			nTouched++
 		}

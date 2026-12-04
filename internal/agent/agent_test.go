@@ -12,6 +12,7 @@ import (
 
 	"github.com/fooexec/go2lean/internal/contract"
 	"github.com/fooexec/go2lean/internal/fuzzexport"
+	"github.com/fooexec/go2lean/internal/pipeline"
 )
 
 func TestExtractGo(t *testing.T) {
@@ -202,5 +203,30 @@ func TestSeedFailures(t *testing.T) {
 	p := seedRepairPrompt(bad[:1], "package x\n")
 	if !strings.Contains(p, "FuzzGo2Lean_A") || !strings.Contains(p, "Do not weaken the property") {
 		t.Fatalf("prompt %q", p)
+	}
+}
+
+func TestWeakSpecs(t *testing.T) {
+	w := contract.Workspace{Root: t.TempDir()}
+	if err := w.Init(); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []*contract.MutationResult{
+		{Property: "strong", Tried: 11, Killed: 9},
+		{Property: "weak", Tried: 11, Killed: 4},
+		{Property: "template", Tried: 10, Killed: 0},
+	} {
+		if err := w.WriteMutation(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := &pipeline.Result{Properties: []*contract.Property{
+		{ID: "strong", Source: "agent"}, {ID: "weak", Source: "agent"}, {ID: "template", Source: "template"}, {ID: "unmutated", Source: "agent"},
+	}}
+	var b strings.Builder
+	weakSpecs(w, res, &b)
+	got := b.String()
+	if !strings.Contains(got, "weak") || !strings.Contains(got, "4 of 11") || strings.Contains(got, "strong") || strings.Contains(got, "template") || strings.Contains(got, "unmutated") {
+		t.Errorf("weakSpecs:\n%s", got)
 	}
 }
