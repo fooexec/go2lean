@@ -345,6 +345,9 @@ open a stream past the advertised limit (from s2n-quic, on
 guidance: each with its harm, oracle and input classes. A candidate drafted from a fix carries the fix's diff, which the agent
 reads for the real formats and bounds instead of guessing them. The agent is asked
 to name the candidate a spec checks in its doc comment (`candidate c001`).
+The guidance a run was given (the candidates, with property, oracle and
+inputs) is kept in `<workspace>/agent-guidance.md`, next to the run's other
+output, so an evaluation can quote it without rerunning `propose`.
 
 `go2lean calibrate` checks a spec written for a candidate drafted from a
 fix (#315 P3): it must be violated before the fix and hold after it. A
