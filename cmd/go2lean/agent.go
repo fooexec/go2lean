@@ -71,6 +71,9 @@ func cmdAgent(args []string) error {
 		fmt.Printf("agent: %d candidate properties as guidance\n", n)
 		guidanceText = strings.TrimSpace(guidanceText+"\n\n"+g) + "\n"
 	}
+	if err := saveGuidance(*ws.workspace, guidanceText); err != nil {
+		return err
+	}
 	if strings.HasSuffix(fs.Arg(0), ".c") || (*lib != "" && strings.HasSuffix(fs.Arg(0), ".h")) {
 		var libFiles []string
 		for _, pat := range splitList(*lib) {
@@ -142,4 +145,17 @@ func candidateGuidance(path, pattern string, ids []string) (string, int, error) 
 	}
 	g, cs := p.Guidance(pkg, ids)
 	return g, len(cs), nil
+}
+
+// saveGuidance keeps the guidance an agent run was given (the candidates it
+// targeted, with their property, oracle and inputs) next to the run's other
+// output, so the run can be read without rerunning propose.
+func saveGuidance(workspace, text string) error {
+	if strings.TrimSpace(text) == "" {
+		return nil
+	}
+	if err := os.MkdirAll(workspace, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(workspace, "agent-guidance.md"), []byte(text), 0o644)
 }
