@@ -1,6 +1,7 @@
 package chain
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -10,15 +11,19 @@ import (
 // source and sink in the FFmpeg binding. This is the gate that keeps the
 // catalog, the binding and the evidence from drifting apart.
 func TestCommittedRecords(t *testing.T) {
-	cat, err := LoadCatalog(filepath.Join("..", "..", "docs", "chains", "catalog.json"))
+	root := os.Getenv("GO2LEAN_CHAINS")
+	if root == "" {
+		t.Skip("set GO2LEAN_CHAINS to the attack-chains/media checkout to validate its records")
+	}
+	cat, err := LoadCatalog(filepath.Join(root, "catalog.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := LoadBinding(filepath.Join("..", "..", "docs", "chains", "bindings", "ffmpeg.json"))
+	b, err := LoadBinding(filepath.Join(root, "bindings", "ffmpeg.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	in, err := LoadInstances(filepath.Join("..", "..", "docs", "chains", "instances", "ffmpeg.json"))
+	in, err := LoadInstances(filepath.Join(root, "instances", "ffmpeg.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

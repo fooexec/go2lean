@@ -11,7 +11,7 @@
 //
 // An instance records a known defect (a CVE, a fix commit, an issue) as a
 // chain, with OSV's range model: the commits or versions where it was
-// introduced and fixed. See docs/chains/versioning.md.
+// introduced and fixed. See the attack-chains repository's media/versioning.md.
 package chain
 
 import (

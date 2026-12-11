@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/fooexec/go2lean/internal/chain"
@@ -13,9 +14,18 @@ import (
 // source files for the instantiated source-to-sink paths.
 func cmdChain(args []string) error {
 	fs := flag.NewFlagSet("chain", flag.ExitOnError)
-	catalogPath := fs.String("catalog", "docs/chains/catalog.json", "the abstract chain catalog")
-	bindingPath := fs.String("binding", "docs/chains/bindings/ffmpeg.json", "the target's instantiation")
-	instancesPath := fs.String("instances", "docs/chains/instances/ffmpeg.json", "known defects and their version ranges (empty: none)")
+	// The records live in the attack-chains repository, not here. A
+	// checkout is named by GO2LEAN_CHAINS; the flags override it.
+	root := os.Getenv("GO2LEAN_CHAINS")
+	def := func(rel string) string {
+		if root == "" {
+			return ""
+		}
+		return filepath.Join(root, rel)
+	}
+	catalogPath := fs.String("catalog", def("catalog.json"), "the abstract chain catalog (default $GO2LEAN_CHAINS/catalog.json)")
+	bindingPath := fs.String("binding", def("bindings/ffmpeg.json"), "the target's instantiation (default $GO2LEAN_CHAINS/bindings/ffmpeg.json)")
+	instancesPath := fs.String("instances", def("instances/ffmpeg.json"), "known defects and their version ranges (empty: none; default $GO2LEAN_CHAINS/instances/ffmpeg.json)")
 	repo := fs.String("repo", "", "the target's git checkout, for version liveness")
 	at := fs.String("at", "HEAD", "target revision or release (a commit, tag or version)")
 	version := fs.String("version", "", "target version string for SEMVER/ECOSYSTEM ranges")
@@ -30,6 +40,9 @@ func cmdChain(args []string) error {
 	matrix := fs.Bool("matrix", false, "print each instance's state at each release tag, then exit")
 	tags := fs.String("tags", "", "matrix columns, comma-separated (default: release n<major>.<minor> tags)")
 	fs.Parse(args)
+	if *catalogPath == "" || *bindingPath == "" {
+		return fmt.Errorf("chain: -catalog and -binding are required, or set GO2LEAN_CHAINS to the attack-chains/media checkout")
+	}
 
 	cat, err := chain.LoadCatalog(*catalogPath)
 	if err != nil {

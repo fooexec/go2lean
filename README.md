@@ -47,8 +47,9 @@ under AddressSanitizer (C) is the judge.
   (FFmpeg first), with OSV's range model so a run can answer "is this
   defect still present at revision X, and where does its pattern meet in
   the code?". The scanner ranks source-to-sink sites in LLVM IR; the Lean
-  model checks whether they are connected ([attack chains](docs/chains/README.md),
-  [versioning](docs/chains/versioning.md)).
+  model checks whether they are connected
+  ([attack chains](https://github.com/fooexec/go2lean_findings/tree/main/attack-chains/media),
+  [versioning](https://github.com/fooexec/go2lean_findings/blob/main/attack-chains/media/versioning.md)).
 - **Executable Go models in Lean 4** — translate Go through SSA into a
   fuel-bounded semantic model, with unsupported behavior made explicit.
 - **Safety checks without handwritten specs** — automatically generate

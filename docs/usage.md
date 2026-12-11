@@ -630,22 +630,30 @@ issue #1924).
 
 An attack chain is the data-flow counterpart of a catalog property: attacker
 data enters at a **source**, is transformed, meets a **guard**, and reaches
-a **sink**. The catalog is repository-free ([docs/chains](chains/README.md));
+a **sink**. The catalog is repository-free
+([attack-chains corpus](https://github.com/fooexec/go2lean_findings/tree/main/attack-chains/media));
 a binding names one target's sources, sinks and guards
 ([FFmpeg](chains/bindings/ffmpeg.md)); an instance ties a known defect to a
-chain and to OSV-style ranges ([versioning](chains/versioning.md)).
+chain and to OSV-style ranges
+([versioning](https://github.com/fooexec/go2lean_findings/blob/main/attack-chains/media/versioning.md)).
+The records live in the `go2lean_findings` repository; set
+`GO2LEAN_CHAINS` to its `attack-chains/media` checkout (the `-catalog`,
+`-binding` and `-instances` flags override it).
 
 ```sh
+export GO2LEAN_CHAINS=/src/go2lean_findings/attack-chains/media
+F=/src/FFmpeg
 # Which known defects are still present at n7.1? (-fetch brings the fix
 # commits a shallow checkout does not have; it is the only write.)
-go2lean chain -repo /src/FFmpeg -at n7.1 -live -impact rce -fetch -list
+go2lean chain -repo "$F" -at n7.1 -live -impact rce -fetch -list
 
 # The same answer for every release line, one column per n<major>.<minor>.
-go2lean chain -repo /src/FFmpeg -matrix -tags n6.1,n7.1,n8.0
+go2lean chain -repo "$F" -matrix -tags n6.1,n7.1,n8.0
 
 # Rank the source-to-sink sites of the selected chains in these files.
-go2lean chain -repo /src/FFmpeg -at n7.1 -impact rce -cflags -I. \
-  libavcodec/exr.c libavcodec/vvc/vvc_ps.c
+go2lean chain -repo "$F" -at n7.1 -impact rce \
+  -cflags "-I$F,-DHAVE_AV_CONFIG_H" \
+  "$F/libavcodec/exr.c" "$F/libavcodec/vvc/ps.c"
 ```
 
 The run resolves the revision, evaluates each instance over the commit
