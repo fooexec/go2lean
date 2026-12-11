@@ -420,6 +420,7 @@ go2lean advisory [-o file] [-llm ...] <GHSA-id|CVE-id>   draft a catalog propert
 go2lean mine    [-o evidence.json] [-osv-package eco:name] [-similar p,...] [-github-repo o/n] [-github-json f] [-offline] [-max-commits n] [dir]   collect the evidence properties are drafted from (below)
 go2lean propose [-evidence evidence.json] [-o candidates.json] [-llm ...] [-kinds k,...] [-limit n] [-siblings] [dir]   candidate properties from the evidence (below)
 go2lean calibrate -spec <file> [-spec-before <file>] [-candidates candidates.json] [-o calibration.json] [-run-flags "..."] [module]   each spec violated before its candidate's fix, held after (above)
+go2lean chain   [-repo <checkout>] [-at <rev>] [-live] [-matrix] [-tags t,...] [-impact <kind>] [-chain id] [-fetch] [-cflags ...] [-out dir] <files...>   attack-chain liveness, version matrix and source-to-sink scan (below)
 go2lean fuzz    [-workspace out] [-fuzztime 30s] [-property id] [-spec-file f] <package>   the package's specs as go test -fuzz targets (below)
 go2lean symexec [-module dir] [-func names] [-unexported] [-replay=false] [-maxlen n] [-loop n] [-depth n] <package>   bounded symbolic execution (needs z3)
 go2lean zorya  run|replay [-dir zorya] [-ghidra dir] [-seed aaaa] [-results f.json] <binary>   concolic execution of a compiled program, reports replayed
@@ -624,6 +625,52 @@ Its first finding: a hand-written postcondition on
 tool_use ids of 43 to 51 characters reach the assistant `tool_calls[].id`
 untruncated while the tool-result side is truncated to 40 (tingly-box
 issue #1924).
+
+## Attack chains
+
+An attack chain is the data-flow counterpart of a catalog property: attacker
+data enters at a **source**, is transformed, meets a **guard**, and reaches
+a **sink**. The catalog is repository-free
+([attack-chains corpus](https://github.com/fooexec/go2lean_findings/tree/main/attack-chains/media));
+a binding names one target's sources, sinks and guards
+([FFmpeg](chains/bindings/ffmpeg.md)); an instance ties a known defect to a
+chain and to OSV-style ranges
+([versioning](https://github.com/fooexec/go2lean_findings/blob/main/attack-chains/media/versioning.md)).
+The records live in the `go2lean_findings` repository; set
+`GO2LEAN_CHAINS` to its `attack-chains/media` checkout (the `-catalog`,
+`-binding` and `-instances` flags override it).
+
+```sh
+export GO2LEAN_CHAINS=/src/go2lean_findings/attack-chains/media
+F=/src/FFmpeg
+# Which known defects are still present at n7.1? (-fetch brings the fix
+# commits a shallow checkout does not have; it is the only write.)
+go2lean chain -repo "$F" -at n7.1 -live -impact rce -fetch -list
+
+# The same answer for every release line, one column per n<major>.<minor>.
+go2lean chain -repo "$F" -matrix -tags n6.1,n7.1,n8.0
+
+# Rank the source-to-sink sites of the selected chains in these files.
+go2lean chain -repo "$F" -at n7.1 -impact rce \
+  -cflags "-I$F,-DHAVE_AV_CONFIG_H" \
+  "$F/libavcodec/exr.c" "$F/libavcodec/vvc/ps.c"
+```
+
+The run resolves the revision, evaluates each instance over the commit
+graph (`git merge-base --is-ancestor`: a fix is in when it is an ancestor
+of the target; `unknown` means a commit is missing, not that the target is
+safe), selects chains, compiles each file to LLVM IR, and writes
+`out/chains/candidates.json` and `out/chains/summary.md`. A candidate is a
+function, a source site, a sink site and a score; `-impact rce` selects
+memory writes, which are a precondition for code execution, not proof of
+it. The next step is a C spec over the same entry point and
+`go2lean llvm`, which searches the model for an input that connects the two.
+
+`-live` restricts the scan to chains whose instances are still in the
+target. Without it, every chain matching `-impact` is scanned, which is how
+a fix's pattern is turned onto the functions it did not reach (a sibling).
+The scanner is intraprocedural in this version; see
+[the limits](chains/bindings/ffmpeg.md#limits).
 
 ## C and LLVM IR
 

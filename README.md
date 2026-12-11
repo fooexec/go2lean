@@ -42,6 +42,14 @@ under AddressSanitizer (C) is the judge.
   specs written in C, runs libFuzzer where the model's search stops, and
   replays every finding as a C program under AddressSanitizer
   ([C and LLVM IR](docs/usage.md#c-and-llvm-ir), [C specs](docs/usage.md#specs-in-c)).
+- **Attack chains across versions** — a repository-free catalog of
+  source → transform → guard → sink patterns, instantiated per target
+  (FFmpeg first), with OSV's range model so a run can answer "is this
+  defect still present at revision X, and where does its pattern meet in
+  the code?". The scanner ranks source-to-sink sites in LLVM IR; the Lean
+  model checks whether they are connected
+  ([attack chains](https://github.com/fooexec/go2lean_findings/tree/main/attack-chains/media),
+  [versioning](https://github.com/fooexec/go2lean_findings/blob/main/attack-chains/media/versioning.md)).
 - **Executable Go models in Lean 4** — translate Go through SSA into a
   fuel-bounded semantic model, with unsupported behavior made explicit.
 - **Safety checks without handwritten specs** — automatically generate
