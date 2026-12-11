@@ -60,6 +60,8 @@ func main() {
 		err = cmdSummary(os.Args[2:])
 	case "llvm":
 		err = cmdLLVM(os.Args[2:])
+	case "chain":
+		err = cmdChain(os.Args[2:])
 	case "tinygo":
 		err = cmdTinyGo(os.Args[2:])
 	default:

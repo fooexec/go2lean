@@ -1,0 +1,558 @@
+{
+  "schema_version": "1",
+  "chains": [
+    {
+      "id": "media.declared-length-beyond-payload",
+      "title": "A declared length is trusted beyond the bytes actually present",
+      "layer": "format",
+      "applies_to": [
+        "C",
+        "C++",
+        "Rust"
+      ],
+      "impact": [
+        "oob-read",
+        "info-leak",
+        "crash"
+      ],
+      "cwe": [
+        "CWE-125",
+        "CWE-126"
+      ],
+      "harm": "A parser reads at or past the end of its input because a length, count or offset from the stream is larger than the payload that remains.",
+      "slots": {
+        "source": [
+          "declared-length"
+        ],
+        "transform": [
+          "length-to-offset",
+          "advance-pointer"
+        ],
+        "guard": [
+          "remaining-bytes-check"
+        ],
+        "sink": [
+          "copy-length",
+          "array-load",
+          "string-read"
+        ]
+      },
+      "threat_model": "The attacker controls every byte of the container, packet or bitstream, and the lengths, counts, indices and dimensions those bytes declare. It does not control the program's calls, its configuration or its allocation policy.",
+      "oracle": "A C spec builds an input of exactly the bytes it declares, calls the parse or decode entry point, and returns 1; the replay runs under AddressSanitizer. The Lean model then searches for an input on which the instantiated sink is reached with a value the source produced and the guard does not constrain.",
+      "spec_sketch": "size_t n = read_length(p);\nif (!n || n > remaining(p)) return -1;  /* the guard the chain needs */\nmemcpy(dst, p, n);",
+      "pitfalls": [
+        "A check on the declared length against a fixed maximum is not a check against the bytes that remain.",
+        "A NUL-terminated copy of the input hides the over-read; use a buffer of exactly len bytes.",
+        "The guard can be on one pointer while the sink advances another."
+      ]
+    },
+    {
+      "id": "media.count-times-stride-overflow",
+      "title": "Count times stride overflows before it sizes a buffer or a copy",
+      "layer": "format",
+      "applies_to": [
+        "C",
+        "C++",
+        "Rust"
+      ],
+      "impact": [
+        "oob-write",
+        "oob-read",
+        "crash"
+      ],
+      "cwe": [
+        "CWE-190",
+        "CWE-787",
+        "CWE-125"
+      ],
+      "harm": "A size computed as count times element size wraps in a fixed-width integer, so the allocation is smaller than the loop or copy that follows, or the copy length becomes huge.",
+      "slots": {
+        "source": [
+          "declared-count",
+          "declared-length"
+        ],
+        "transform": [
+          "multiply",
+          "add-offset",
+          "width-convert"
+        ],
+        "guard": [
+          "overflow-safe-multiply"
+        ],
+        "sink": [
+          "allocation-size",
+          "copy-length",
+          "array-store"
+        ]
+      },
+      "threat_model": "The attacker controls every byte of the container, packet or bitstream, and the lengths, counts, indices and dimensions those bytes declare. It does not control the program's calls, its configuration or its allocation policy.",
+      "oracle": "A C spec builds an input of exactly the bytes it declares, calls the parse or decode entry point, and returns 1; the replay runs under AddressSanitizer. The Lean model then searches for an input on which the instantiated sink is reached with a value the source produced and the guard does not constrain.",
+      "spec_sketch": "size_t need = (size_t)count * stride;  /* must be checked, or use av_size_mult/av_malloc_array */\np = av_malloc(need);\nfor (i = 0; i < count; i++) p[i] = ...;",
+      "pitfalls": [
+        "The check must be on the same width as the multiplication; a 32-bit product checked then widened still wraps.",
+        "A guard whose own arithmetic overflows (for example a subtraction that becomes negative) is not a guard.",
+        "Rounding the element size up and the count down, or the reverse, reintroduces the gap."
+      ]
+    },
+    {
+      "id": "media.dimension-vs-buffer",
+      "title": "Decoded dimensions do not match the sized destination",
+      "layer": "format",
+      "applies_to": [
+        "C",
+        "C++",
+        "Rust"
+      ],
+      "impact": [
+        "oob-write",
+        "oob-read",
+        "crash"
+      ],
+      "cwe": [
+        "CWE-787",
+        "CWE-125",
+        "CWE-131"
+      ],
+      "harm": "The destination is allocated or sized from one set of dimensions and written or indexed with another, so rows or planes cross the allocation.",
+      "slots": {
+        "source": [
+          "declared-dimension",
+          "declared-count"
+        ],
+        "transform": [
+          "multiply",
+          "unit-convert"
+        ],
+        "guard": [
+          "dimension-check"
+        ],
+        "sink": [
+          "allocation-size",
+          "array-store",
+          "copy-length"
+        ]
+      },
+      "threat_model": "The attacker controls every byte of the container, packet or bitstream, and the lengths, counts, indices and dimensions those bytes declare. It does not control the program's calls, its configuration or its allocation policy.",
+      "oracle": "A C spec builds an input of exactly the bytes it declares, calls the parse or decode entry point, and returns 1; the replay runs under AddressSanitizer. The Lean model then searches for an input on which the instantiated sink is reached with a value the source produced and the guard does not constrain.",
+      "spec_sketch": "int w = frame->width, h = frame->height;\nif (w != coded_w || h != coded_h) return AVERROR_INVALIDDATA;\nff_get_buffer(avctx, frame, 0);  /* one dimension must govern both */",
+      "pitfalls": [
+        "Container dimensions and in-band bitstream dimensions can disagree; check the one the sink uses.",
+        "A component or palette change after the initial header changes the effective plane count.",
+        "A low-resolution decode and a reduction factor are two dimension paths; compare the effective value."
+      ]
+    },
+    {
+      "id": "media.rounding-mismatch",
+      "title": "Allocation and iteration round in opposite directions",
+      "layer": "format",
+      "applies_to": [
+        "C",
+        "C++",
+        "Rust"
+      ],
+      "impact": [
+        "oob-write",
+        "oob-read",
+        "crash"
+      ],
+      "cwe": [
+        "CWE-193",
+        "CWE-787"
+      ],
+      "harm": "The buffer is sized with one rounding rule (floor, ceil or an alignment) and the loop or index uses another, leaving an off-by-one row, block or plane.",
+      "slots": {
+        "source": [
+          "declared-dimension"
+        ],
+        "transform": [
+          "round-up",
+          "round-down",
+          "unit-convert"
+        ],
+        "guard": [
+          "alignment-check"
+        ],
+        "sink": [
+          "array-store",
+          "copy-length",
+          "allocation-size"
+        ]
+      },
+      "threat_model": "The attacker controls every byte of the container, packet or bitstream, and the lengths, counts, indices and dimensions those bytes declare. It does not control the program's calls, its configuration or its allocation policy.",
+      "oracle": "A C spec builds an input of exactly the bytes it declares, calls the parse or decode entry point, and returns 1; the replay runs under AddressSanitizer. The Lean model then searches for an input on which the instantiated sink is reached with a value the source produced and the guard does not constrain.",
+      "spec_sketch": "int mb_h = AV_CEIL_RSHIFT(h, 1);      /* decide one rule ... */\np = av_malloc(mb_h * stride);\nfor (y = 0; y < (h + 1) / 2; y++) ...    /* ... and use it everywhere */",
+      "pitfalls": [
+        "Chroma planes are shifted differently from luma; round each plane with its own rule.",
+        "An alignment applied to the allocation but not to the loop hides one row of slack that a later path uses.",
+        "Odd widths with packed multi-sample stores can write one element past the last sample; the store width is part of the rounding."
+      ]
+    },
+    {
+      "id": "media.signed-length-underflow",
+      "title": "A length subtracts below zero and becomes a huge unsigned size",
+      "layer": "format",
+      "applies_to": [
+        "C",
+        "C++",
+        "Rust"
+      ],
+      "impact": [
+        "oob-write",
+        "oob-read",
+        "crash"
+      ],
+      "cwe": [
+        "CWE-191",
+        "CWE-787",
+        "CWE-125"
+      ],
+      "harm": "A subtraction or decrement of a header, offset or consumed count yields a negative signed value that is converted to size_t, so a copy or allocation uses a near-SIZE_MAX length.",
+      "slots": {
+        "source": [
+          "declared-length",
+          "declared-count"
+        ],
+        "transform": [
+          "subtract-header",
+          "sign-convert",
+          "width-convert"
+        ],
+        "guard": [
+          "range-check"
+        ],
+        "sink": [
+          "copy-length",
+          "allocation-size",
+          "array-store"
+        ]
+      },
+      "threat_model": "The attacker controls every byte of the container, packet or bitstream, and the lengths, counts, indices and dimensions those bytes declare. It does not control the program's calls, its configuration or its allocation policy.",
+      "oracle": "A C spec builds an input of exactly the bytes it declares, calls the parse or decode entry point, and returns 1; the replay runs under AddressSanitizer. The Lean model then searches for an input on which the instantiated sink is reached with a value the source produced and the guard does not constrain.",
+      "spec_sketch": "if (pkt_size < header) return AVERROR_INVALIDDATA;  /* before the subtraction */\nsize_t n = (size_t)(pkt_size - header);\nmemcpy(dst, src + header, n);",
+      "pitfalls": [
+        "A check before the subtraction must use the same signedness; a negative int compared to an unsigned bound is converted first.",
+        "Decrementing a running remaining counter in a loop reaches zero and then wraps.",
+        "A type narrowing after the check can reintroduce the wrap."
+      ]
+    },
+    {
+      "id": "media.index-from-stream",
+      "title": "A stream-supplied index selects an array or table slot unchecked",
+      "layer": "format",
+      "applies_to": [
+        "C",
+        "C++",
+        "Rust"
+      ],
+      "impact": [
+        "oob-write",
+        "oob-read",
+        "null-deref",
+        "crash"
+      ],
+      "cwe": [
+        "CWE-129",
+        "CWE-125",
+        "CWE-787"
+      ],
+      "harm": "An index, id or selector read from the stream addresses an array or a table without a range check, or selects a slot that may still be null.",
+      "slots": {
+        "source": [
+          "bitstream-index",
+          "declared-count"
+        ],
+        "transform": [
+          "element-index"
+        ],
+        "guard": [
+          "range-check",
+          "null-check"
+        ],
+        "sink": [
+          "array-store",
+          "array-load",
+          "index-deref"
+        ]
+      },
+      "threat_model": "The attacker controls every byte of the container, packet or bitstream, and the lengths, counts, indices and dimensions those bytes declare. It does not control the program's calls, its configuration or its allocation policy.",
+      "oracle": "A C spec builds an input of exactly the bytes it declares, calls the parse or decode entry point, and returns 1; the replay runs under AddressSanitizer. The Lean model then searches for an input on which the instantiated sink is reached with a value the source produced and the guard does not constrain.",
+      "spec_sketch": "unsigned id = read_index(p);\nif (id >= FF_ARRAY_ELEMS(table)) return AVERROR_INVALIDDATA;\nif (!table[id]) return AVERROR_INVALIDDATA;\nuse(table[id]);",
+      "pitfalls": [
+        "The array may be sized by a different field, such as the component count or the palette size.",
+        "A null slot is an out-of-bounds dereference too: the index can be in range while the object is absent.",
+        "A negative index on a signed type passes a test written for unsigned."
+      ]
+    },
+    {
+      "id": "media.stale-state-across-packets",
+      "title": "State from an earlier packet or frame outlives the buffer it describes",
+      "layer": "format",
+      "applies_to": [
+        "C",
+        "C++",
+        "Rust"
+      ],
+      "impact": [
+        "uaf",
+        "oob-write",
+        "oob-read",
+        "crash"
+      ],
+      "cwe": [
+        "CWE-416",
+        "CWE-787",
+        "CWE-908"
+      ],
+      "harm": "A decoder reuses a cached buffer, reference frame or parsed header across packets without resetting it, so a new packet's dimensions or lengths are applied to an object sized for the old ones.",
+      "slots": {
+        "source": [
+          "declared-dimension",
+          "declared-count"
+        ],
+        "transform": [
+          "advance-pointer"
+        ],
+        "guard": [
+          "reset-state"
+        ],
+        "sink": [
+          "array-store",
+          "copy-length",
+          "free"
+        ]
+      },
+      "threat_model": "The attacker controls every byte of the container, packet or bitstream, and the lengths, counts, indices and dimensions those bytes declare. It does not control the program's calls, its configuration or its allocation policy.",
+      "oracle": "A C spec builds an input of exactly the bytes it declares, calls the parse or decode entry point, and returns 1; the replay runs under AddressSanitizer. The Lean model then searches for an input on which the instantiated sink is reached with a value the source produced and the guard does not constrain.",
+      "spec_sketch": "if (frame->width != w || frame->height != h) av_frame_unref(frame);\n/* ... then size and write the frame once for the new packet */",
+      "pitfalls": [
+        "A dimension change in mid-stream is the trigger; a one-shot parser test never sees it.",
+        "A cache allocated only when a pointer is null is never resized.",
+        "A referenced object freed on one path and used on another is the same reuse class."
+      ]
+    },
+    {
+      "id": "media.unterminated-buffer-as-string",
+      "title": "Packet bytes reach a C string function without a terminator",
+      "layer": "format",
+      "applies_to": [
+        "C",
+        "C++",
+        "Rust"
+      ],
+      "impact": [
+        "oob-read",
+        "info-leak",
+        "crash"
+      ],
+      "cwe": [
+        "CWE-170",
+        "CWE-125"
+      ],
+      "harm": "A buffer with an explicit length but no NUL terminator is passed to a function that scans for a terminator, so the read continues past the packet.",
+      "slots": {
+        "source": [
+          "packet-bytes"
+        ],
+        "transform": [],
+        "guard": [
+          "terminator-check"
+        ],
+        "sink": [
+          "string-read"
+        ]
+      },
+      "threat_model": "The attacker controls every byte of the container, packet or bitstream, and the lengths, counts, indices and dimensions those bytes declare. It does not control the program's calls, its configuration or its allocation policy.",
+      "oracle": "A C spec builds an input of exactly the bytes it declares, calls the parse or decode entry point, and returns 1; the replay runs under AddressSanitizer. The Lean model then searches for an input on which the instantiated sink is reached with a value the source produced and the guard does not constrain.",
+      "spec_sketch": "char *s = av_strndup(pkt->data, pkt->size);  /* or copy into a buffer of size+1 */\nuse(s);",
+      "pitfalls": [
+        "A packet is not a C string; its size is the only bound.",
+        "A field that happens to be NUL-terminated in the sample format is not guaranteed to be.",
+        "strnlen with the packet size is the size-aware form of the oracle."
+      ]
+    },
+    {
+      "id": "media.unit-confusion",
+      "title": "One quantity is measured in one unit and used as another",
+      "layer": "format",
+      "applies_to": [
+        "C",
+        "C++",
+        "Rust"
+      ],
+      "impact": [
+        "oob-write",
+        "oob-read",
+        "crash"
+      ],
+      "cwe": [
+        "CWE-704",
+        "CWE-787",
+        "CWE-125"
+      ],
+      "harm": "A value is treated as bytes where the format declares pixels or samples (or the reverse), so a bounds check and the operation it guards do not cover the same extent.",
+      "slots": {
+        "source": [
+          "declared-length",
+          "declared-count",
+          "declared-dimension"
+        ],
+        "transform": [
+          "unit-convert",
+          "width-convert"
+        ],
+        "guard": [
+          "range-check"
+        ],
+        "sink": [
+          "array-load",
+          "array-store",
+          "copy-length"
+        ]
+      },
+      "threat_model": "The attacker controls every byte of the container, packet or bitstream, and the lengths, counts, indices and dimensions those bytes declare. It does not control the program's calls, its configuration or its allocation policy.",
+      "oracle": "A C spec builds an input of exactly the bytes it declares, calls the parse or decode entry point, and returns 1; the replay runs under AddressSanitizer. The Lean model then searches for an input on which the instantiated sink is reached with a value the source produced and the guard does not constrain.",
+      "spec_sketch": "size_t bytes = (size_t)pixels * bytes_per_pixel;\nif (offset > bytes || len > bytes - offset) return AVERROR_INVALIDDATA;\ncopy(dst, src + offset, len);",
+      "pitfalls": [
+        "A region validated in pixels and copied in bytes, or the reverse, passes the check and misses the copy.",
+        "Bits and bytes differ by eight; a length in bits passed where bytes are expected desynchronizes the reader.",
+        "Samples and frames differ by the channel count; a count of frames used as a count of samples is the same class."
+      ]
+    },
+    {
+      "id": "media.unchecked-size-return",
+      "title": "A size or allocation helper fails and its result is used anyway",
+      "layer": "format",
+      "applies_to": [
+        "C",
+        "C++",
+        "Rust"
+      ],
+      "impact": [
+        "oob-write",
+        "oob-read",
+        "crash",
+        "null-deref"
+      ],
+      "cwe": [
+        "CWE-252",
+        "CWE-787",
+        "CWE-476"
+      ],
+      "harm": "A helper that computes a size, allocates, or reads returns a negative error or null, and the caller uses the value without checking it, so a later copy or index uses an invalid size or destination.",
+      "slots": {
+        "source": [
+          "helper-size-return"
+        ],
+        "transform": [
+          "sign-convert"
+        ],
+        "guard": [
+          "return-value-check"
+        ],
+        "sink": [
+          "allocation-size",
+          "copy-length",
+          "array-store"
+        ]
+      },
+      "threat_model": "The attacker controls every byte of the container, packet or bitstream, and the lengths, counts, indices and dimensions those bytes declare. It does not control the program's calls, its configuration or its allocation policy.",
+      "oracle": "A C spec builds an input of exactly the bytes it declares, calls the parse or decode entry point, and returns 1; the replay runs under AddressSanitizer. The Lean model then searches for an input on which the instantiated sink is reached with a value the source produced and the guard does not constrain.",
+      "spec_sketch": "int n = av_image_get_buffer_size(fmt, w, h, 1);\nif (n < 0) return n;\np = av_malloc(n);",
+      "pitfalls": [
+        "A negative size becomes a huge size_t at the next call.",
+        "A null allocation passed to memcpy is a crash, but an unchecked size can be a write.",
+        "The helper's own contract may allow a negative result only for some formats."
+      ]
+    },
+    {
+      "id": "media.count-vs-destination-capacity",
+      "title": "A decoded count is checked against a loose maximum, not the destination's capacity",
+      "layer": "format",
+      "applies_to": [
+        "C",
+        "C++",
+        "Rust"
+      ],
+      "impact": [
+        "oob-write",
+        "oob-read",
+        "crash"
+      ],
+      "cwe": [
+        "CWE-787",
+        "CWE-125",
+        "CWE-1284"
+      ],
+      "harm": "A count from the stream bounds a loop or index into a destination that was sized for a different quantity, and the only check is a coarse upper limit rather than the exact capacity or expected relationship.",
+      "slots": {
+        "source": [
+          "declared-count"
+        ],
+        "transform": [
+          "element-index"
+        ],
+        "guard": [
+          "range-check"
+        ],
+        "sink": [
+          "array-store",
+          "array-load"
+        ]
+      },
+      "threat_model": "The attacker controls every byte of the container, packet or bitstream, and the lengths, counts, indices and dimensions those bytes declare. It does not control the program's calls, its configuration or its allocation policy.",
+      "oracle": "A C spec builds an input of exactly the bytes it declares, calls the parse or decode entry point, and returns 1; the replay runs under AddressSanitizer. The Lean model then searches for an input on which the instantiated sink is reached with a value the source produced and the guard does not constrain.",
+      "spec_sketch": "size_t capacity = dc_w * dc_h * 3;   /* the destination's real element count */\nif (dc_count > capacity) return AVERROR_INVALIDDATA;\nfor (i = 0; i < dc_count; i++) dst[i] = ...;",
+      "pitfalls": [
+        "A check that the count is below a format maximum does not check it against this block's destination.",
+        "The destination may be sized by a product of dimensions that the count is not compared with.",
+        "A count that is valid in one block size is not valid in another; the relation must be recomputed per block."
+      ]
+    },
+    {
+      "id": "media.leading-overread",
+      "title": "A read lands before the start of the buffer",
+      "layer": "format",
+      "applies_to": [
+        "C",
+        "C++",
+        "Rust"
+      ],
+      "impact": [
+        "oob-read",
+        "info-leak",
+        "crash"
+      ],
+      "cwe": [
+        "CWE-127",
+        "CWE-125"
+      ],
+      "harm": "A parser or filter reads before the first byte of its input because an offset, a prediction source or a block reference is subtracted without a lower-bound check.",
+      "slots": {
+        "source": [
+          "declared-length",
+          "declared-dimension",
+          "packet-bytes"
+        ],
+        "transform": [
+          "subtract-header",
+          "advance-pointer"
+        ],
+        "guard": [
+          "range-check"
+        ],
+        "sink": [
+          "array-load",
+          "copy-length"
+        ]
+      },
+      "threat_model": "The attacker controls the bytes and the offsets, dimensions and block layout they declare. It does not control the program's calls or its buffer allocation.",
+      "oracle": "A C spec builds an input of exactly the bytes it declares and calls the parser; the replay runs under AddressSanitizer, which reports a read to the left of the allocation as a heap-buffer-overflow.",
+      "spec_sketch": "if (row == 0) return 0;  /* no left neighbour on the first row */\nread(row - 1, col - bpp);  /* the lower bound the chain needs */",
+      "pitfalls": [
+        "A check on the high end of a range does not check the low end.",
+        "A filter's first row or first column has no predecessor; a prediction that subtracts one must test for it.",
+        "A pointer advanced by a signed delta can move before the object even when the delta is bounded above."
+      ]
+    }
+  ]
+}

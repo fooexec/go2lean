@@ -1,0 +1,514 @@
+{
+  "schema_version": "1",
+  "project": "FFmpeg/FFmpeg",
+  "repo": "https://github.com/FFmpeg/FFmpeg",
+  "instances": [
+    {
+      "id": "ffmpeg.exr-dc-count",
+      "chain": "media.count-vs-destination-capacity",
+      "defect": {
+        "ids": [
+          "CVE-2021-33815"
+        ],
+        "kind": "advisory",
+        "cwe": [
+          "CWE-787"
+        ],
+        "impact": [
+          "oob-write"
+        ],
+        "summary": "The EXR DWA decoder accepts a dc_count that is only loosely bounded; it bounds the decode loop and the destination index, which was sized from dc_w*dc_h*3.",
+        "references": [
+          "https://github.com/FFmpeg/FFmpeg/commit/26d3c81bc5ef2f8c3f09d45eaeacfb4b1139a777"
+        ]
+      },
+      "bindings": {
+        "source": "dc_count decoded from the DWAA/DWAB block header",
+        "transform": "dc_count bounds the per-block decode loop and the destination index",
+        "guard": "a coarse upper limit, not dc_w*dc_h*3",
+        "sink": "per-element store into the DWA output buffer"
+      },
+      "ranges": [
+        {
+          "type": "GIT",
+          "repo": "https://github.com/FFmpeg/FFmpeg",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "26d3c81bc5ef2f8c3f09d45eaeacfb4b1139a777"
+            }
+          ]
+        }
+      ],
+      "fix_refs": [
+        "26d3c81bc5ef2f8c3f09d45eaeacfb4b1139a777"
+      ],
+      "verification": {
+        "before": "26d3c81bc5ef2f8c3f09d45eaeacfb4b1139a777^",
+        "after": "26d3c81bc5ef2f8c3f09d45eaeacfb4b1139a777",
+        "note": "The scanner finds dc_count (the AV_RL64 at src+72) -> av_fast_padded_malloc in the pre-fix tree 48342aa (candidate at exr.c:1069, source line 1014). The reduced Lean spec docs/eval/ffmpeg/spec_exr_dc_count.c finds (dc_w=1, dc_h=1, dc_count=6): the loose guard accepts 6, the destination holds 3. The fixed guard rejects it. The sanitizer replay was refused on macOS (no bubblewrap), so this is a model verdict, not an ASan-confirmed one."
+      },
+      "provenance": {
+        "source": "FFmpeg pre-fix checkouts and upstream commits",
+        "fetched_at": "2026-12-11"
+      }
+    },
+    {
+      "id": "ffmpeg.dhav-ref-point",
+      "chain": "media.index-from-stream",
+      "defect": {
+        "ids": [
+          "CVE-2025-59729"
+        ],
+        "kind": "advisory",
+        "cwe": [
+          "CWE-125"
+        ],
+        "impact": [
+          "oob-read"
+        ],
+        "summary": "get_duration() derives end_pos from a trailing marker; a crafted seek_back makes it read duration data one byte before the allocated tail buffer.",
+        "references": [
+          "https://github.com/FFmpeg/FFmpeg/commit/33ae6cda71e6d34c9081a612abae00e2c7d39f72"
+        ]
+      },
+      "bindings": {
+        "source": "a reference point/seek-back value decoded from the DHAV container",
+        "transform": "end_pos is computed from the marker and the seek-back",
+        "guard": "the lower bound of the allocated tail buffer",
+        "sink": "duration read at end_pos"
+      },
+      "ranges": [
+        {
+          "type": "GIT",
+          "repo": "https://github.com/FFmpeg/FFmpeg",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "33ae6cda71e6d34c9081a612abae00e2c7d39f72"
+            }
+          ]
+        }
+      ],
+      "fix_refs": [
+        "33ae6cda71e6d34c9081a612abae00e2c7d39f72"
+      ],
+      "verification": {
+        "before": "33ae6cda71e6d34c9081a612abae00e2c7d39f72^",
+        "after": "33ae6cda71e6d34c9081a612abae00e2c7d39f72",
+        "note": "The pre-fix checkout is the parent of this fix; libavformat/dhav.c is the only file changed."
+      },
+      "provenance": {
+        "source": "FFmpeg pre-fix checkouts and upstream commits",
+        "fetched_at": "2026-12-11"
+      }
+    },
+    {
+      "id": "ffmpeg.rv60-slice-size",
+      "chain": "media.declared-length-beyond-payload",
+      "defect": {
+        "ids": [
+          "FFmpeg trac 11289"
+        ],
+        "kind": "issue",
+        "cwe": [
+          "CWE-125"
+        ],
+        "impact": [
+          "oob-read"
+        ],
+        "summary": "rv60_decode_frame advances the slice offset by each slice's declared size without checking that header_size+ofs stays inside the packet; decode_slice then initializes a bit reader with the unvalidated size.",
+        "references": []
+      },
+      "bindings": {
+        "source": "the per-slice size field in the RV60 frame header",
+        "transform": "ofs is advanced by each declared size",
+        "guard": "header_size + ofs against avpkt->size",
+        "sink": "init_get_bits8(slice.data, slice.size) and the reads that follow"
+      },
+      "ranges": [
+        {
+          "type": "GIT",
+          "repo": "https://github.com/FFmpeg/FFmpeg",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "4d4d171afb2a13219920cb9b30d4304bf9d0f122"
+            }
+          ]
+        }
+      ],
+      "fix_refs": [
+        "4d4d171afb2a13219920cb9b30d4304bf9d0f122"
+      ],
+      "verification": {
+        "before": "4d4d171afb2a13219920cb9b30d4304bf9d0f122^",
+        "after": "4d4d171afb2a13219920cb9b30d4304bf9d0f122",
+        "note": "The vulnerable tree is the parent of this fix."
+      },
+      "provenance": {
+        "source": "FFmpeg pre-fix checkouts and upstream commits",
+        "fetched_at": "2026-12-11"
+      }
+    },
+    {
+      "id": "ffmpeg.gif-parser-boundary",
+      "chain": "media.declared-length-beyond-payload",
+      "defect": {
+        "ids": [
+          "FFmpeg trac 1347"
+        ],
+        "kind": "issue",
+        "cwe": [
+          "CWE-125"
+        ],
+        "impact": [
+          "oob-read"
+        ],
+        "summary": "An image2pipe parser walks a raw byte stream and emits frame boundaries; a declared length or an unterminated block lets it read past the bytes it was given.",
+        "references": []
+      },
+      "bindings": {
+        "source": "the parser's declared image/block length",
+        "transform": "the parser advances to the next boundary",
+        "guard": "the bytes remaining in the stream",
+        "sink": "the parser's header or block read"
+      },
+      "ranges": [
+        {
+          "type": "GIT",
+          "repo": "https://github.com/FFmpeg/FFmpeg",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "8f66d46ce5f41be8084ad14061cec8f8e769d711"
+            }
+          ]
+        }
+      ],
+      "fix_refs": [
+        "8f66d46ce5f41be8084ad14061cec8f8e769d711"
+      ],
+      "verification": {
+        "before": "8f66d46ce5f41be8084ad14061cec8f8e769d711^",
+        "after": "8f66d46ce5f41be8084ad14061cec8f8e769d711",
+        "note": "The vulnerable tree is the parent of this fix."
+      },
+      "provenance": {
+        "source": "FFmpeg pre-fix checkouts and upstream commits",
+        "fetched_at": "2026-12-11"
+      }
+    },
+    {
+      "id": "ffmpeg.tta-index-entry",
+      "chain": "media.index-from-stream",
+      "defect": {
+        "ids": [
+          "FFmpeg trac 4294"
+        ],
+        "kind": "issue",
+        "cwe": [
+          "CWE-129"
+        ],
+        "impact": [
+          "oob-read"
+        ],
+        "summary": "The TTA demuxer builds a per-frame seek table from the container header and adds index entries without validating the declared frame count against the table and the stream.",
+        "references": []
+      },
+      "bindings": {
+        "source": "the per-frame seek-table fields",
+        "transform": "the frame index is used as a table entry",
+        "guard": "the declared count against the table and the stream length",
+        "sink": "the index entry read"
+      },
+      "ranges": [
+        {
+          "type": "GIT",
+          "repo": "https://github.com/FFmpeg/FFmpeg",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "6a0cd529a35190d9374b0b26504e71857cd67b83"
+            }
+          ]
+        }
+      ],
+      "fix_refs": [
+        "6a0cd529a35190d9374b0b26504e71857cd67b83"
+      ],
+      "verification": {
+        "before": "6a0cd529a35190d9374b0b26504e71857cd67b83^",
+        "after": "6a0cd529a35190d9374b0b26504e71857cd67b83",
+        "note": "The vulnerable tree is the parent of this fix."
+      },
+      "provenance": {
+        "source": "FFmpeg pre-fix checkouts and upstream commits",
+        "fetched_at": "2026-12-11"
+      }
+    },
+    {
+      "id": "ffmpeg.hevc-thread-context",
+      "chain": "media.stale-state-across-packets",
+      "defect": {
+        "ids": [
+          "FFmpeg trac 3458"
+        ],
+        "kind": "issue",
+        "cwe": [
+          "CWE-416",
+          "CWE-908"
+        ],
+        "impact": [
+          "uaf",
+          "oob-write"
+        ],
+        "summary": "hevc_update_thread_context() copies parser state from a warmer context into a destination thread context; state that describes the previous frame's buffers is reused after the frame-threading setup changed.",
+        "references": []
+      },
+      "bindings": {
+        "source": "the dimensions and state parsed for the current frame",
+        "transform": "the state is copied between frame-thread contexts",
+        "guard": "invalidate/reset the copied state when its buffer changes",
+        "sink": "the copy and the writes that use the stale state"
+      },
+      "ranges": [
+        {
+          "type": "GIT",
+          "repo": "https://github.com/FFmpeg/FFmpeg",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "880dbe43ca71982ecdfe1c73446137d6b2fd24d5"
+            }
+          ]
+        }
+      ],
+      "fix_refs": [
+        "880dbe43ca71982ecdfe1c73446137d6b2fd24d5"
+      ],
+      "verification": {
+        "before": "880dbe43ca71982ecdfe1c73446137d6b2fd24d5^",
+        "after": "880dbe43ca71982ecdfe1c73446137d6b2fd24d5",
+        "note": "The vulnerable tree is the parent of this fix."
+      },
+      "provenance": {
+        "source": "FFmpeg pre-fix checkouts and upstream commits",
+        "fetched_at": "2026-12-11"
+      }
+    },
+    {
+      "id": "ffmpeg.dv-frame-offset",
+      "chain": "media.dimension-vs-buffer",
+      "defect": {
+        "ids": [
+          "FFmpeg trac 4395"
+        ],
+        "kind": "issue",
+        "cwe": [
+          "CWE-125"
+        ],
+        "impact": [
+          "oob-read"
+        ],
+        "summary": "dv_frame_offset() looks up the DV frame size in the profile table using the codec's logical dimensions; a frame whose logical dimensions do not match the profile gets an offset outside the frame.",
+        "references": []
+      },
+      "bindings": {
+        "source": "the DV logical dimensions",
+        "transform": "the profile-table lookup and offset",
+        "guard": "the dimensions against the profile",
+        "sink": "the frame offset read"
+      },
+      "ranges": [
+        {
+          "type": "GIT",
+          "repo": "https://github.com/FFmpeg/FFmpeg",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "2139e584391b6db7ad315cf4f6443f87f7813d51"
+            }
+          ]
+        }
+      ],
+      "fix_refs": [
+        "2139e584391b6db7ad315cf4f6443f87f7813d51"
+      ],
+      "verification": {
+        "before": "2139e584391b6db7ad315cf4f6443f87f7813d51^",
+        "after": "2139e584391b6db7ad315cf4f6443f87f7813d51",
+        "note": "The vulnerable tree is the parent of this fix."
+      },
+      "provenance": {
+        "source": "FFmpeg pre-fix checkouts and upstream commits",
+        "fetched_at": "2026-12-11"
+      }
+    },
+    {
+      "id": "ffmpeg.png-sub-filter",
+      "chain": "media.leading-overread",
+      "defect": {
+        "ids": [
+          "FFmpeg trac 3387"
+        ],
+        "kind": "issue",
+        "cwe": [
+          "CWE-127"
+        ],
+        "impact": [
+          "oob-read"
+        ],
+        "summary": "png_filter_row() implements the Sub prediction filter by reading src-bpp; on the first row or a too-short row that source is before the start of the buffer.",
+        "references": []
+      },
+      "bindings": {
+        "source": "the row width and the bytes-per-pixel delta",
+        "transform": "src - bpp",
+        "guard": "the lower bound of the row buffer",
+        "sink": "the prediction read"
+      },
+      "ranges": [
+        {
+          "type": "GIT",
+          "repo": "https://github.com/FFmpeg/FFmpeg",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "57ec555e8ef3c5ef1d77d48dc7cc868e56ddadc9"
+            }
+          ]
+        }
+      ],
+      "fix_refs": [
+        "57ec555e8ef3c5ef1d77d48dc7cc868e56ddadc9"
+      ],
+      "verification": {
+        "before": "57ec555e8ef3c5ef1d77d48dc7cc868e56ddadc9^",
+        "after": "57ec555e8ef3c5ef1d77d48dc7cc868e56ddadc9",
+        "note": "The vulnerable tree is the parent of this fix."
+      },
+      "provenance": {
+        "source": "FFmpeg pre-fix checkouts and upstream commits",
+        "fetched_at": "2026-12-11"
+      }
+    },
+    {
+      "id": "ffmpeg.buffersink-realloc",
+      "chain": "media.unchecked-size-return",
+      "defect": {
+        "ids": [
+          "FFmpeg trac 11392"
+        ],
+        "kind": "issue",
+        "cwe": [
+          "CWE-476"
+        ],
+        "impact": [
+          "null-deref",
+          "oob-write"
+        ],
+        "summary": "buffersink's common_init() grows channel_layouts with av_realloc into a local pointer, never publishes it, then memsets through the still-null field.",
+        "references": []
+      },
+      "bindings": {
+        "source": "the channel-layout option list",
+        "transform": "av_realloc into a local pointer",
+        "guard": "publish the reallocated pointer and check it",
+        "sink": "memset through the unpublished field"
+      },
+      "ranges": [
+        {
+          "type": "GIT",
+          "repo": "https://github.com/FFmpeg/FFmpeg",
+          "events": [
+            {
+              "introduced": "b8bf2f4e1758a9f7f34160245b5f663d53159c2d"
+            },
+            {
+              "fixed": "041a6c36142f89addf2bc850f5bd27a089d900f5"
+            }
+          ]
+        }
+      ],
+      "fix_refs": [
+        "041a6c36142f89addf2bc850f5bd27a089d900f5"
+      ],
+      "verification": {
+        "before": "041a6c36142f89addf2bc850f5bd27a089d900f5^",
+        "after": "041a6c36142f89addf2bc850f5bd27a089d900f5",
+        "note": "The fix is this commit; the scripts check out its parent."
+      },
+      "provenance": {
+        "source": "FFmpeg pre-fix checkouts and upstream commits",
+        "fetched_at": "2026-12-11"
+      }
+    },
+    {
+      "id": "ffmpeg.openjpeg-component-count",
+      "chain": "media.dimension-vs-buffer",
+      "defect": {
+        "ids": [
+          "FFmpeg trac 10061"
+        ],
+        "kind": "issue",
+        "cwe": [
+          "CWE-787"
+        ],
+        "impact": [
+          "oob-write"
+        ],
+        "summary": "libopenjpegdec sizes the output frame from the component count at opj_read_header; the palette applied during opj_decode raises the effective component count, so the copy writes more bytes per pixel than the frame has.",
+        "references": []
+      },
+      "bindings": {
+        "source": "the component count and palette from the JP2 codestream",
+        "transform": "the palette changes the effective component count after the frame is sized",
+        "guard": "the effective component count against the allocated frame",
+        "sink": "libopenjpeg_copy_to_packed8's per-pixel write"
+      },
+      "ranges": [
+        {
+          "type": "GIT",
+          "repo": "https://github.com/FFmpeg/FFmpeg",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "60ccb3fe787be3bb10fc4545b3593cd1e0b769ed"
+            }
+          ]
+        }
+      ],
+      "fix_refs": [
+        "60ccb3fe787be3bb10fc4545b3593cd1e0b769ed"
+      ],
+      "verification": {
+        "before": "60ccb3fe787be3bb10fc4545b3593cd1e0b769ed^",
+        "after": "60ccb3fe787be3bb10fc4545b3593cd1e0b769ed",
+        "note": "The referenced fix removed the affected decoder; the vulnerable checkout is its parent, 35b8b4f2."
+      },
+      "provenance": {
+        "source": "FFmpeg pre-fix checkouts and upstream commits",
+        "fetched_at": "2026-12-11"
+      }
+    }
+  ]
+}

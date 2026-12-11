@@ -1,0 +1,879 @@
+package chain
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// ScanOptions configure one source file's scan.
+type ScanOptions struct {
+	Binding *Binding
+	Catalog *Catalog
+	// Chains limits the report to candidates that instantiate one of these
+	// chains. Empty means every chain the binding can instantiate.
+	Chains []string
+	CFlags []string
+	Clang  string
+	// IR reads this LLVM IR file instead of compiling the source. Tests
+	// use it; a caller can keep the IR of a costly build.
+	IR string
+}
+
+// ScanResult is one file's scan.
+type ScanResult struct {
+	File       string      `json:"file"`
+	Functions  int         `json:"functions"`
+	Candidates []Candidate `json:"candidates"`
+	Diagnostic string      `json:"diagnostic,omitempty"`
+}
+
+// Candidate is one source-to-sink site the instantiated features matched.
+type Candidate struct {
+	File        string   `json:"file"`
+	Function    string   `json:"function"`
+	Line        int      `json:"line"`
+	Chains      []string `json:"chains"`
+	Source      string   `json:"source"`
+	SourceClass string   `json:"source_class"`
+	SourceLine  int      `json:"source_line,omitempty"`
+	Sink        string   `json:"sink"`
+	SinkClass   string   `json:"sink_class"`
+	Effect      string   `json:"effect"`
+	Role        string   `json:"role"`
+	Arg         string   `json:"arg,omitempty"`
+	Score       int      `json:"score"`
+	Guarded     bool     `json:"guarded"`
+	Compared    bool     `json:"compared"`
+	Note        string   `json:"note,omitempty"`
+}
+
+// CompileError is a source that did not reach LLVM IR.
+type CompileError struct {
+	Cmd    []string
+	Output string
+}
+
+func (e *CompileError) Error() string {
+	return "clang: " + strings.Join(e.Cmd, " ") + ": " + e.Output
+}
+
+// ScanFile compiles a C file to LLVM IR (unless opts.IR is set) and looks
+// for instantiated source-to-sink paths in every function.
+func ScanFile(path string, opts ScanOptions) (ScanResult, error) {
+	if opts.Binding == nil {
+		return ScanResult{}, fmt.Errorf("chain: no binding")
+	}
+	res := ScanResult{File: path}
+	ir := opts.IR
+	if ir == "" {
+		var err error
+		ir, err = compileIR(path, opts)
+		if err != nil {
+			return res, err
+		}
+		defer os.Remove(ir)
+	}
+	data, err := os.ReadFile(ir)
+	if err != nil {
+		return res, err
+	}
+	fns := parseIR(string(data), path)
+	res.Functions = len(fns)
+	for _, fn := range fns {
+		for _, c := range scanFunction(fn, opts.Binding, opts.Catalog, chainSet(opts.Chains)) {
+			if opts.Catalog != nil && len(c.Chains) == 0 {
+				continue
+			}
+			res.Candidates = append(res.Candidates, c)
+		}
+	}
+	res.Candidates = dedupe(res.Candidates)
+	sortCandidates(res.Candidates)
+	return res, nil
+}
+
+func chainSet(ids []string) map[string]bool {
+	if len(ids) == 0 {
+		return nil
+	}
+	m := map[string]bool{}
+	for _, id := range ids {
+		m[id] = true
+	}
+	return m
+}
+
+func compileIR(path string, opts ScanOptions) (string, error) {
+	clang := opts.Clang
+	if clang == "" {
+		clang = "clang"
+	}
+	tmp, err := os.CreateTemp("", "go2lean-chain-*.ll")
+	if err != nil {
+		return "", err
+	}
+	tmp.Close()
+	args := []string{"-S", "-emit-llvm", "-O0", "-g", "-Xclang", "-disable-O0-optnone"}
+	args = append(args, opts.CFlags...)
+	args = append(args, "-o", tmp.Name(), path)
+	cmd := exec.Command(clang, args...)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Run(); err != nil {
+		os.Remove(tmp.Name())
+		return "", &CompileError{Cmd: append([]string{clang}, args...), Output: clip(out.String(), 4000)}
+	}
+	return tmp.Name(), nil
+}
+
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "\n[... cut]"
+}
+
+// ---- IR model ----
+
+type irFunc struct {
+	name   string
+	file   string
+	line   int
+	params map[string]string // SSA name -> LLVM type (ptr, i32, ...)
+	insts  []irInst
+}
+
+type irInst struct {
+	op     string
+	result string
+	rhs    string
+	line   int
+	file   string
+}
+
+// srcHit is what an SSA value carries: the source classes and the site
+// that produced it.
+type srcHit struct {
+	classes  []string
+	name     string
+	line     int
+	named    bool // a named reader; a field loaded through a pointer is not
+	compared bool // the value, or a value it came from, fed a comparison
+}
+
+func parseIR(text, sourcePath string) []*irFunc {
+	md := parseMetadata(text)
+	var fns []*irFunc
+	var cur *irFunc
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimRight(stripComment(raw), " \t\r")
+		if cur == nil {
+			m := defineRE.FindStringSubmatch(line)
+			if m == nil {
+				continue
+			}
+			cur = &irFunc{name: m[2], params: map[string]string{}}
+			if m[4] != "" {
+				cur.line, cur.file = md.loc(m[4])
+			}
+			if cur.file == "" {
+				cur.file = sourcePath
+			}
+			for _, p := range splitTop(m[3]) {
+				name, typ := parseParam(p)
+				if name != "" {
+					cur.params[name] = typ
+				}
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "}") {
+			fns = append(fns, cur)
+			cur = nil
+			continue
+		}
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasSuffix(line, ":") {
+			continue
+		}
+		result, rhs := "", line
+		if strings.HasPrefix(line, "%") {
+			if i := strings.Index(line, " = "); i > 0 {
+				result, rhs = strings.TrimSpace(line[:i]), strings.TrimSpace(line[i+3:])
+			}
+		}
+		op := firstWord(rhs)
+		for _, p := range []string{"tail", "musttail", "notail"} {
+			if op == p {
+				rhs = strings.TrimSpace(rhs[len(p):])
+				op = firstWord(rhs)
+				break
+			}
+		}
+		ln, file := cur.line, cur.file
+		if id := dbgID(line); id != "" {
+			if l, f := md.loc(id); l != 0 {
+				ln = l
+				if f != "" {
+					file = f
+				}
+			}
+		}
+		cur.insts = append(cur.insts, irInst{op: op, result: result, rhs: rhs, line: ln, file: file})
+	}
+	if cur != nil {
+		fns = append(fns, cur)
+	}
+	return fns
+}
+
+var defineRE = regexp.MustCompile(`^define\s+(.+?)\s+@([\w.$]+)\((.*?)\)\s*(?:#\d+\s*)?(?:!dbg\s+!(\d+))?\s*\{`)
+
+func parseParam(p string) (name, typ string) {
+	p = strings.TrimSpace(p)
+	i := strings.Index(p, "%")
+	if i < 0 {
+		return "", ""
+	}
+	name = ssaRE.FindString(p[i:])
+	head := strings.Fields(strings.TrimSpace(p[:i]))
+	// The type is the first token; the rest are attributes (noundef,
+	// signext, ptr, ...).
+	if len(head) > 0 {
+		typ = head[0]
+	}
+	if typ == "noundef" || typ == "signext" || typ == "zeroext" {
+		typ = head[len(head)-1]
+	}
+	return
+}
+
+var ssaRE = regexp.MustCompile(`%[A-Za-z0-9_.$-]+`)
+
+// loadType returns the loaded type in "load <ty>, ptr %p": "ptr", "i32",
+// or the first token of an aggregate.
+func loadType(rhs string) string {
+	rest := strings.TrimSpace(strings.TrimPrefix(rhs, "load"))
+	rest = strings.TrimSpace(strings.TrimPrefix(rest, "volatile"))
+	if i := strings.Index(rest, ","); i >= 0 {
+		rest = strings.TrimSpace(rest[:i])
+	}
+	return firstWord(rest)
+}
+
+func firstWord(s string) string {
+	if i := strings.IndexAny(s, " \t"); i >= 0 {
+		return s[:i]
+	}
+	return s
+}
+
+// ---- scan ----
+
+func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool) []Candidate {
+	taint := map[string]srcHit{}
+	gepIdx := map[string]srcHit{}
+	cmp := map[string]bool{}
+	// At -O0 a local is an alloca with a store and a load. Without opt's
+	// mem2reg, the scanner keeps a tiny memory model for allocas so a
+	// value carried through a local does not lose its taint.
+	allocas := map[string]bool{}
+	ptrBase := map[string]string{}
+	mem := map[string]srcHit{}
+	loadedFrom := map[string]string{}
+	// comparedOrigins records that some value with a source origin fed a
+	// comparison. The guard may come after the size was computed (the
+	// usual C order: dest_len = count * 2; if (count != expected) ...), so
+	// a forward flag alone would miss it.
+	comparedOrigins := map[string]bool{}
+	root := func(ptr string) string {
+		for i := 0; i < 8; i++ {
+			b, ok := ptrBase[ptr]
+			if !ok || b == ptr {
+				return ptr
+			}
+			ptr = b
+		}
+		return ptr
+	}
+	for name, typ := range fn.params {
+		if typ == "ptr" {
+			taint[name] = srcHit{classes: []string{"packet-bytes", "parameter-pointer"}, name: "parameter " + name, line: fn.line}
+		}
+	}
+	srcReg := b.SourceRegistry()
+	sinkReg := b.SinkRegistry()
+	guardReg := b.GuardRegistry()
+	guarded := false
+	var out []Candidate
+	for _, in := range fn.insts {
+		switch in.op {
+		case "call", "invoke":
+			callee, args, ok := parseCall(in.rhs)
+			if !ok {
+				continue
+			}
+			if len(lookupName(guardReg, callee)) > 0 {
+				guarded = true
+			}
+			if in.result != "" {
+				if classes := lookupName(srcReg, callee); len(classes) > 0 {
+					taint[in.result] = srcHit{classes: classes, name: callee, line: in.line, named: true}
+				}
+			}
+			for _, sf := range lookupName(sinkReg, callee) {
+				if hit, role, arg, ok := sinkArg(sf, args, taint); ok {
+					out = append(out, mkCandidate(fn, in.line, hit, callee, sf, role, arg, cat, only, guarded, false))
+				}
+			}
+		case "alloca":
+			if in.result != "" {
+				allocas[in.result] = true
+			}
+		case "load":
+			refs := ssaRE.FindAllString(in.rhs, -1)
+			if len(refs) == 0 || in.result == "" {
+				continue
+			}
+			ref := refs[len(refs)-1]
+			if r := root(ref); allocas[r] {
+				loadedFrom[in.result] = r
+				if h, ok := mem[r]; ok {
+					taint[in.result] = h
+				}
+				continue
+			}
+			if h, ok := taint[ref]; ok {
+				// A load of an integer through attacker memory is a field
+				// read: a length, count, dimension or index. A pointer
+				// load keeps the pointer classes so it can be followed.
+				typ := loadType(in.rhs)
+				if typ != "ptr" {
+					name := h.name
+					if !strings.HasPrefix(name, "field from ") {
+						name = "field from " + name
+					}
+					h = srcHit{classes: []string{"declared-length", "declared-count", "declared-dimension", "bitstream-index"}, name: name, line: in.line}
+				} else {
+					h.line = in.line
+				}
+				taint[in.result] = h
+			}
+		case "getelementptr":
+			refs := ssaRE.FindAllString(in.rhs, -1)
+			if len(refs) == 0 || in.result == "" {
+				continue
+			}
+			base := refs[0]
+			tainted := false
+			for _, r := range refs[1:] {
+				if h, ok := taint[r]; ok {
+					taint[in.result] = h
+					gepIdx[in.result] = h
+					tainted = true
+					break
+				}
+			}
+			br := root(base)
+			ptrBase[in.result] = br
+			if !tainted {
+				allocas[in.result] = allocas[br]
+				if h, ok := taint[base]; ok {
+					taint[in.result] = h
+				}
+			}
+		case "icmp", "fcmp":
+			for _, r := range ssaRE.FindAllString(in.rhs, -1) {
+				if h, ok := taint[r]; ok {
+					h.compared = true
+					comparedOrigins[originKey(h.name, h.line)] = true
+					taint[r] = h
+					if root, ok := loadedFrom[r]; ok {
+						if mh, ok := mem[root]; ok {
+							mh.compared = true
+							mem[root] = mh
+						}
+					}
+					if in.result != "" {
+						cmp[in.result] = true
+					}
+				}
+			}
+		case "store":
+			val, ptr, ok := parseStore(in.rhs)
+			if !ok {
+				continue
+			}
+			if r := root(ptr); allocas[r] {
+				if val != "" {
+					if h, ok := taint[val]; ok {
+						mem[r] = h
+						continue
+					}
+				}
+				delete(mem, r)
+				continue
+			}
+			// A store through an index read from the stream is the
+			// array-store sink; storing a tainted value into a local is
+			// not.
+			if h, ok := gepIdx[ptr]; ok {
+				sf := SinkFeature{Class: "array-store", Kind: "store", Effect: "write"}
+				out = append(out, mkCandidate(fn, in.line, h, "store", sf, "index", ptr, cat, only, guarded, false))
+			}
+		default:
+			if in.result == "" {
+				continue
+			}
+			for _, r := range ssaRE.FindAllString(in.rhs, -1) {
+				if h, ok := taint[r]; ok {
+					taint[in.result] = h
+					break
+				}
+			}
+		}
+	}
+	for i := range out {
+		out[i].Guarded = guarded
+		if comparedOrigins[originKey(out[i].Source, out[i].SourceLine)] {
+			out[i].Compared = true
+		}
+		out[i].Score = score(out[i])
+	}
+	return out
+}
+
+// sinkArg picks the configured argument and returns the taint reaching it.
+func sinkArg(sf SinkFeature, args []string, taint map[string]srcHit) (srcHit, string, string, bool) {
+	roles := []string{"size", "arg"}
+	for _, role := range roles {
+		idx, ok := sf.ArgIndex(role)
+		if !ok || idx < 0 || idx >= len(args) {
+			continue
+		}
+		if h, ok := argTaint(args[idx], taint); ok {
+			return h, role, args[idx], true
+		}
+	}
+	return srcHit{}, "", "", false
+}
+
+func argTaint(arg string, taint map[string]srcHit) (srcHit, bool) {
+	for _, r := range ssaRE.FindAllString(arg, -1) {
+		if h, ok := taint[r]; ok {
+			return h, true
+		}
+	}
+	return srcHit{}, false
+}
+
+func mkCandidate(fn *irFunc, line int, h srcHit, sink string, sf SinkFeature, role, arg string, cat *Catalog, only map[string]bool, guarded, compared bool) Candidate {
+	classes := h.classes
+	srcClass := pickClass(classes, role)
+	c := Candidate{
+		File:        fn.file,
+		Function:    fn.name,
+		Line:        line,
+		Source:      h.name,
+		SourceClass: srcClass,
+		SourceLine:  h.line,
+		Sink:        sink,
+		SinkClass:   sf.Class,
+		Effect:      sf.Effect,
+		Role:        role,
+		Arg:         arg,
+		Guarded:     guarded,
+		Compared:    h.compared,
+	}
+	if cat != nil {
+		c.Chains = matchingChains(cat, classes, sf.Class, only)
+		if len(c.Chains) == 0 {
+			return c
+		}
+	}
+	c.Score = score(c)
+	return c
+}
+
+// pickClass names the source class the way the sink's role reads it: a
+// size is a length, an index is a bitstream index, a string argument is
+// packet bytes.
+func pickClass(classes []string, role string) string {
+	prefs := map[string][]string{
+		"size":    {"declared-length", "declared-count", "helper-size-return", "declared-dimension"},
+		"index":   {"bitstream-index", "declared-count", "declared-dimension"},
+		"pointer": {"packet-bytes", "side-data-field"},
+		"value":   {"packet-bytes"},
+	}
+	for _, p := range prefs[role] {
+		if contains(classes, p) {
+			return p
+		}
+	}
+	if len(classes) > 0 {
+		return classes[0]
+	}
+	return ""
+}
+
+func matchingChains(cat *Catalog, srcClasses []string, sinkClass string, only map[string]bool) []string {
+	var ids []string
+	for _, ch := range cat.Chains {
+		if only != nil && !only[ch.ID] {
+			continue
+		}
+		if !intersects(ch.Slots.Source, srcClasses) {
+			continue
+		}
+		if !contains(ch.Slots.Sink, sinkClass) {
+			continue
+		}
+		ids = append(ids, ch.ID)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+func intersects(a, b []string) bool {
+	for _, x := range a {
+		for _, y := range b {
+			if x == y {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func contains(a []string, x string) bool {
+	for _, y := range a {
+		if y == x {
+			return true
+		}
+	}
+	return false
+}
+
+// originKey identifies a source site: the reader (or field) and its line.
+func originKey(name string, line int) string {
+	return name + "|" + strconv.Itoa(line)
+}
+
+func score(c Candidate) int {
+	s := 35
+	switch c.Role {
+	case "size", "index":
+		s += 30
+	case "pointer":
+		s += 10
+	case "value":
+		s += 3
+	}
+	switch c.Effect {
+	case "write":
+		s += 15
+	case "free":
+		s += 12
+	case "alloc":
+		s += 10
+	case "read":
+		s += 5
+	}
+	switch c.SourceClass {
+	case "declared-length", "declared-count", "declared-dimension", "bitstream-index", "helper-size-return":
+		s += 15
+	case "packet-bytes":
+		s += 5
+	}
+	if strings.HasPrefix(c.Source, "parameter ") || strings.HasPrefix(c.Source, "field from ") {
+		s -= 8
+	} else {
+		s += 8 // a named reader is the stronger evidence
+	}
+	if c.Guarded {
+		s -= 15
+	}
+	if c.Compared {
+		s -= 5
+	}
+	if s < 0 {
+		s = 0
+	}
+	if s > 100 {
+		s = 100
+	}
+	return s
+}
+
+func dedupe(cs []Candidate) []Candidate {
+	seen := map[string]bool{}
+	out := cs[:0]
+	for _, c := range cs {
+		key := fmt.Sprintf("%s|%s|%s|%d|%s|%s|%s", c.File, c.Function, c.Sink, c.Line, c.SourceClass, c.SinkClass, c.Role)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, c)
+	}
+	return out
+}
+
+func sortCandidates(cs []Candidate) {
+	sort.SliceStable(cs, func(i, j int) bool {
+		if cs[i].Score != cs[j].Score {
+			return cs[i].Score > cs[j].Score
+		}
+		if cs[i].File != cs[j].File {
+			return cs[i].File < cs[j].File
+		}
+		if cs[i].Function != cs[j].Function {
+			return cs[i].Function < cs[j].Function
+		}
+		return cs[i].Line < cs[j].Line
+	})
+}
+
+// lookupName is the generic feature lookup, by exact name and then by the
+// dot prefix LLVM puts on intrinsics.
+func lookupName[T any](m map[string][]T, name string) []T {
+	if v, ok := m[name]; ok {
+		return v
+	}
+	var out []T
+	for k, v := range m {
+		if NameMatches(name, k) {
+			out = append(out, v...)
+		}
+	}
+	return out
+}
+
+// ---- metadata ----
+
+type mdNode struct {
+	kind      string
+	line      int
+	scope     string
+	file      string
+	filename  string
+	directory string
+}
+
+type metadata struct {
+	nodes map[string]mdNode
+}
+
+var mdLineRE = regexp.MustCompile(`^!(\d+)\s*=\s*(?:distinct\s+)?!([A-Za-z0-9_]+)\((.*)\)\s*$`)
+var numFieldRE = regexp.MustCompile(`(?:^|,\s*)(line|scope|file):\s*!?(\d+)`)
+var strFieldRE = regexp.MustCompile(`(?:^|,\s*)(filename|directory):\s*"([^"]*)"`)
+
+func parseMetadata(text string) *metadata {
+	m := &metadata{nodes: map[string]mdNode{}}
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimSpace(raw)
+		mm := mdLineRE.FindStringSubmatch(line)
+		if mm == nil {
+			continue
+		}
+		n := mdNode{kind: mm[2]}
+		for _, f := range numFieldRE.FindAllStringSubmatch(mm[3], -1) {
+			v, _ := strconv.Atoi(f[2])
+			switch f[1] {
+			case "line":
+				n.line = v
+			case "scope":
+				n.scope = f[2]
+			case "file":
+				n.file = f[2]
+			}
+		}
+		for _, f := range strFieldRE.FindAllStringSubmatch(mm[3], -1) {
+			if f[1] == "filename" {
+				n.filename = f[2]
+			} else {
+				n.directory = f[2]
+			}
+		}
+		m.nodes[mm[1]] = n
+	}
+	return m
+}
+
+// loc resolves a DILocation id to a line and a file.
+func (m *metadata) loc(id string) (int, string) {
+	n, ok := m.nodes[id]
+	if !ok {
+		return 0, ""
+	}
+	return n.line, m.fileOf(n.scope)
+}
+
+func (m *metadata) fileOf(scope string) string {
+	for i := 0; i < 12 && scope != ""; i++ {
+		n, ok := m.nodes[scope]
+		if !ok {
+			return ""
+		}
+		if n.kind == "DIFile" {
+			return filepath.Join(n.directory, n.filename)
+		}
+		if n.file != "" {
+			if f, ok := m.nodes[n.file]; ok && f.kind == "DIFile" {
+				return filepath.Join(f.directory, f.filename)
+			}
+		}
+		scope = n.scope
+	}
+	return ""
+}
+
+func dbgID(line string) string {
+	i := strings.Index(line, "!dbg !")
+	if i < 0 {
+		return ""
+	}
+	j := i + len("!dbg !")
+	k := j
+	for k < len(line) && line[k] >= '0' && line[k] <= '9' {
+		k++
+	}
+	return line[j:k]
+}
+
+// ---- text helpers ----
+
+func stripComment(s string) string {
+	inStr := false
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '"':
+			inStr = !inStr
+		case ';':
+			if !inStr {
+				return s[:i]
+			}
+		}
+	}
+	return s
+}
+
+func splitTop(s string) []string {
+	var out []string
+	depth, start := 0, 0
+	inStr := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch c {
+		case '"':
+			inStr = !inStr
+		case '(', '[', '{', '<':
+			if !inStr {
+				depth++
+			}
+		case ')', ']', '}', '>':
+			if !inStr {
+				depth--
+			}
+		case ',':
+			if !inStr && depth == 0 {
+				out = append(out, strings.TrimSpace(s[start:i]))
+				start = i + 1
+			}
+		}
+	}
+	if rest := strings.TrimSpace(s[start:]); rest != "" {
+		out = append(out, rest)
+	}
+	return out
+}
+
+func parseCall(rhs string) (callee string, args []string, ok bool) {
+	s := rhs
+	switch {
+	case strings.HasPrefix(s, "invoke"):
+		s = strings.TrimSpace(s[len("invoke"):])
+	case strings.HasPrefix(s, "call"):
+		s = strings.TrimSpace(s[len("call"):])
+	default:
+		return "", nil, false
+	}
+	at := strings.Index(s, "@")
+	if at < 0 {
+		return "", nil, false
+	}
+	j := at + 1
+	if j < len(s) && s[j] == '"' {
+		k := strings.Index(s[j+1:], `"`)
+		if k < 0 {
+			return "", nil, false
+		}
+		callee = s[j+1 : j+1+k]
+		j = j + 1 + k + 1
+	} else {
+		start := j
+		for j < len(s) && isNameChar(s[j]) {
+			j++
+		}
+		callee = s[start:j]
+	}
+	if j >= len(s) || s[j] != '(' {
+		return "", nil, false
+	}
+	end := matching(s, j)
+	if end < 0 {
+		return "", nil, false
+	}
+	return callee, splitTop(s[j+1 : end]), true
+}
+
+// parseStore splits "store <ty> <val>, ptr <ptr>" into the value (empty for
+// a constant) and the destination.
+func parseStore(rhs string) (val, ptr string, ok bool) {
+	i := strings.LastIndex(rhs, ", ptr ")
+	if i < 0 {
+		return "", "", false
+	}
+	if refs := ssaRE.FindAllString(rhs[:i], -1); len(refs) > 0 {
+		val = refs[len(refs)-1]
+	}
+	refs := ssaRE.FindAllString(rhs[i:], -1)
+	if len(refs) == 0 {
+		return "", "", false
+	}
+	return val, refs[0], true
+}
+
+func isNameChar(c byte) bool {
+	return c == '.' || c == '$' || c == '-' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+func matching(s string, open int) int {
+	depth := 0
+	inStr := false
+	for i := open; i < len(s); i++ {
+		switch s[i] {
+		case '"':
+			inStr = !inStr
+		case '(':
+			if !inStr {
+				depth++
+			}
+		case ')':
+			if !inStr {
+				depth--
+				if depth == 0 {
+					return i
+				}
+			}
+		}
+	}
+	return -1
+}
