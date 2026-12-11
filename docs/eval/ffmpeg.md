@@ -124,7 +124,7 @@ ranking, with what reading the site says:
 | 93 | `pnm_encode_frame` | `pnmenc.c:49` | `av_image_get_buffer_size` → `ff_get_encode_buffer` | **guarded**: `if (size < 0) return size;` at HEAD; a false lead |
 | 87 | `ac_uncompress` | `exr.c:905` | a header field → indexed store | the EXR block decoder; the caller checks block sizes; needs a spec |
 | 87 | `b44_uncompress` | `exr.c:867`, `880` | a header field → store / `memcpy` | the destination is sized by the image, the source by `stay_to_uncompress`; needs a spec |
-| 87 | `deblock_set_strength` | `rv60dec.c:1945` | a context field → indexed store | the index is a frame coordinate; the array is allocated from the same dimensions; needs a spec |
+| 87 | `deblock_set_strength` | `rv60dec.c:1945` | a context field → indexed store | **spec held** under the caller's CU-fit invariant; the negative control is caught (below) |
 | 87 | `decode_cu_r` | `rv60dec.c:1684` | a context field → indexed store | same; the recursive split bounds the coordinates |
 | 87 | `progress_init` | `rv60dec.c:240` | a context field → `memset` size | a progress array sized from the frame; needs a spec |
 | 87 | `decode_pps`, `decode_sps` | `vvc/ps.c:744`, `307` | a PPS/SPS field → indexed store | VVC parameter sets parsed from the bitstream; the unguarded index needs a spec |
@@ -144,6 +144,46 @@ needs a property over the array bound or the read length, then
 `go2lean llvm` on the function with its context. The scanner's ranking is
 not a verdict; the `pnmenc` false lead is the example of why the site has
 to be read.
+
+### Spec check: rv60 `deblock_set_strength`
+
+The highest unguarded decoder candidate is an indexed store in
+`deblock_set_strength` (`rv60dec.c:1945`). The function itself checks
+nothing; the caller `deblock_cu_r` only enters a non-split coding unit
+when it fits the aligned frame (`xpos + size <= awidth`,
+`ypos + size <= aheight`), and `rv60_decode_init` allocates each array as
+`dblk_stride * (aheight >> 2)` bytes. The scanner cannot see that
+interprocedural invariant, so it reports the store as unguarded.
+
+[`spec_rv60_deblock.c`](ffmpeg/spec_rv60_deblock.c) encodes the contract
+and calls the real function with a real-sized allocation:
+
+```sh
+go2lean llvm -specs-only -memory -trials 5000 -engine random \
+  -cflags "-I$F,-DHAVE_AV_CONFIG_H" docs/eval/ffmpeg/spec_rv60_deblock.c
+```
+
+```text
+spec_rv60_deblock_caller_contract
+  no UB in 5000 trials (0 stuck, 0 out of fuel)
+```
+
+The negative control in the same file drops the CU-fit invariant and calls
+the function at `awidth = aheight = 16, xpos = 4, ypos = 12, size = 16`:
+
+```text
+spec_rv60_deblock_outside_contract
+  random: model index_out_of_range at @deblock_set_strength#2: Go2Lean.LLVM.Op.store
+  -> inconclusive
+```
+
+The model finds the out-of-bounds store when the contract is removed, so
+the hold above is not vacuous; the replay is refused on macOS, so the
+negative control is inconclusive rather than ASan-confirmed. The
+conclusion for this candidate is **not a bug under the caller's
+contract**. The next question is the caller: whether `deblock_cu_r`'s split
+logic can violate the fit invariant, which is a spec over `deblock_cu_r`
+and the CU tree, not over this store.
 
 ## Limits
 
