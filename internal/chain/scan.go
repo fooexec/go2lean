@@ -163,11 +163,41 @@ type srcHit struct {
 	line     int
 	named    bool // a named reader; a field loaded through a pointer is not
 	compared bool // the value, or a value it came from, fed a comparison
-	// fromParam means the value came from the function's parameter param.
+	// params are the function parameters the value came from, in order.
 	// Such a value is a summary input, not a candidate source; the caller's
-	// argument is what decides whether it becomes a candidate.
-	fromParam bool
-	param     int
+	// argument is what decides whether it becomes a candidate. A value
+	// mixed from several parameters (offset + size) carries all of them.
+	params []int
+}
+
+// mergeHits combines two taint origins. The name and line stay the first
+// one; classes and parameters are unioned; named and compared are ORed.
+func mergeHits(a, b srcHit) srcHit {
+	out := a
+	if out.name == "" {
+		out.name = b.name
+	}
+	if out.line == 0 {
+		out.line = b.line
+	}
+	out.named = out.named || b.named
+	out.compared = out.compared || b.compared
+	for _, c := range b.classes {
+		out.classes = appendUnique(out.classes, c)
+	}
+	for _, p := range b.params {
+		out.params = appendUniqueInt(out.params, p)
+	}
+	return out
+}
+
+func appendUniqueInt(xs []int, x int) []int {
+	for _, y := range xs {
+		if y == x {
+			return xs
+		}
+	}
+	return append(xs, x)
 }
 
 func parseIR(text, sourcePath string) []*irFunc {
@@ -316,7 +346,7 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 		}
 		// An integer parameter is a summary input: only a caller's
 		// argument decides whether it carries a source.
-		taint[name] = srcHit{classes: []string{"parameter"}, name: "parameter " + name, line: fn.line, fromParam: true, param: i}
+		taint[name] = srcHit{classes: []string{"parameter"}, name: "parameter " + name, line: fn.line, params: []int{i}}
 	}
 	srcReg := b.SourceRegistry()
 	sinkReg := b.SinkRegistry()
@@ -351,33 +381,50 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 						continue
 					}
 					for _, site := range cs.ParamSinks[i] {
-						if h.fromParam {
-							sum.addParamSink(h.param, site)
-						} else {
+						// A named source (or a pointer-param field) is
+						// a concrete candidate; every parameter origin
+						// is also a summary input.
+						if h.named || len(h.params) == 0 {
 							out = append(out, candidateFromSite(fn, in.line, h, site, cat, only, guarded))
+						}
+						for _, p := range h.params {
+							sum.addParamSink(p, site)
 						}
 					}
 				}
 				// The callee's return carries a named source, or the
 				// argument that feeds the returned parameter.
 				if in.result != "" && !named && cs.Return != nil {
-					if cs.Return.fromParam {
-						if i := cs.Return.param; i >= 0 && i < len(args) {
-							if h, ok := argTaint(args[i], taint); ok {
-								taint[in.result] = h
+					var h srcHit
+					found := false
+					if cs.Return.named || len(cs.Return.params) == 0 {
+						h, found = *cs.Return, true
+					}
+					for _, p := range cs.Return.params {
+						if p < 0 || p >= len(args) {
+							continue
+						}
+						if t, ok := argTaint(args[p], taint); ok {
+							if !found {
+								h, found = t, true
+							} else {
+								h = mergeHits(h, t)
 							}
 						}
-					} else {
-						taint[in.result] = *cs.Return
+					}
+					if found {
+						taint[in.result] = h
 					}
 				}
 			}
 			for _, sf := range lookupName(sinkReg, callee) {
 				if hit, role, arg, ok := sinkArg(sf, args, taint); ok {
-					if hit.fromParam {
-						sum.addParamSink(hit.param, sinkSite{Function: fn.name, Line: in.line, Sink: callee, Class: sf.Class, Effect: sf.Effect, Role: role, Arg: arg, Guarded: guarded, Compared: hit.compared})
-					} else {
+					site := sinkSite{Function: fn.name, Line: in.line, Sink: callee, Class: sf.Class, Effect: sf.Effect, Role: role, Arg: arg, Guarded: guarded, Compared: hit.compared}
+					if hit.named || len(hit.params) == 0 {
 						out = append(out, mkCandidate(fn, in.line, hit, callee, sf, role, arg, cat, only, guarded))
+					}
+					for _, p := range hit.params {
+						sum.addParamSink(p, site)
 					}
 				}
 			}
@@ -474,10 +521,12 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 			// not.
 			if h, ok := gepIdx[ptr]; ok {
 				sf := SinkFeature{Class: "array-store", Kind: "store", Effect: "write"}
-				if h.fromParam {
-					sum.addParamSink(h.param, sinkSite{Function: fn.name, Line: in.line, Sink: "store", Class: sf.Class, Effect: sf.Effect, Role: "index", Arg: ptr, Guarded: guarded, Compared: h.compared})
-				} else {
+				site := sinkSite{Function: fn.name, Line: in.line, Sink: "store", Class: sf.Class, Effect: sf.Effect, Role: "index", Arg: ptr, Guarded: guarded, Compared: h.compared}
+				if h.named || len(h.params) == 0 {
 					out = append(out, mkCandidate(fn, in.line, h, "store", sf, "index", ptr, cat, only, guarded))
+				}
+				for _, p := range h.params {
+					sum.addParamSink(p, site)
 				}
 			}
 		case "ret":
@@ -491,11 +540,19 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 			if in.result == "" {
 				continue
 			}
+			var h srcHit
+			found := false
 			for _, r := range ssaRE.FindAllString(in.rhs, -1) {
-				if h, ok := taint[r]; ok {
-					taint[in.result] = h
-					break
+				if t, ok := taint[r]; ok {
+					if !found {
+						h, found = t, true
+					} else {
+						h = mergeHits(h, t)
+					}
 				}
+			}
+			if found {
+				taint[in.result] = h
 			}
 		}
 	}
@@ -525,12 +582,18 @@ func sinkArg(sf SinkFeature, args []string, taint map[string]srcHit) (srcHit, st
 }
 
 func argTaint(arg string, taint map[string]srcHit) (srcHit, bool) {
+	var h srcHit
+	found := false
 	for _, r := range ssaRE.FindAllString(arg, -1) {
-		if h, ok := taint[r]; ok {
-			return h, true
+		if t, ok := taint[r]; ok {
+			if !found {
+				h, found = t, true
+			} else {
+				h = mergeHits(h, t)
+			}
 		}
 	}
-	return srcHit{}, false
+	return h, found
 }
 
 func mkCandidate(fn *irFunc, line int, h srcHit, sink string, sf SinkFeature, role, arg string, cat *Catalog, only map[string]bool, guarded bool) Candidate {

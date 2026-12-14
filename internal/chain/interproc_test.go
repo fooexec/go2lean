@@ -206,3 +206,32 @@ entry:
 		t.Errorf("callee comparison did not reach the call site: %+v", cs[0])
 	}
 }
+
+func TestInterprocMultiOrigin(t *testing.T) {
+	// The sink size is mixed from both parameters. The caller's source is
+	// the second one, so a single-origin taint (the first operand) would
+	// miss the call site.
+	ir := `
+define i32 @inner(i32 %a, i32 %b) {
+entry:
+  %sz = add i32 %a, %b
+  %c = sext i32 %sz to i64
+  %p = call ptr @av_malloc(i64 %c)
+  ret i32 %a
+}
+define i32 @outer(ptr %s) {
+entry:
+  %n = call i32 @avio_rl32(ptr %s)
+  %r = call i32 @inner(i32 1, i32 %n)
+  ret i32 %r
+}
+`
+	cs := scanInterproc(t, interprocIR(t, ir))
+	if len(cs) != 1 {
+		t.Fatalf("candidates = %+v, want one", cs)
+	}
+	c := cs[0]
+	if c.Function != "outer" || c.SinkFunction != "inner" || c.Sink != "av_malloc" || c.Source != "avio_rl32" {
+		t.Errorf("candidate = %+v", c)
+	}
+}
