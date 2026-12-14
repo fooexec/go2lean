@@ -225,6 +225,15 @@ func ProposeWith(ctx context.Context, llm Completer, r *Report, dir string, sibl
 		if (a.Kind == "security") != (b.Kind == "security") {
 			return a.Kind == "security"
 		}
+		// A candidate some of whose evidence is an open, unfixed issue
+		// (#371) ranks ahead of one that only rediscovers an old, fixed
+		// one: calibration already covers rediscovery (#315 D), and an
+		// open issue is a gap the project's own tracker names but nobody
+		// has closed yet — the Vero paper's "new requirement, no existing
+		// solution" is exactly this case, and its highest-value one.
+		if ai, bi := fromOpenIssue(a, byRef), fromOpenIssue(b, byRef); ai != bi {
+			return ai
+		}
 		return a.After != "" && b.After == ""
 	})
 	for i := range out.Candidates {
@@ -486,6 +495,17 @@ func evidenceRef(ref string, byRef map[string]Evidence) string {
 		}
 	}
 	return ref
+}
+
+// fromOpenIssue: some evidence of c is an open, unfixed issue (KindIssue,
+// from TrackerEvidence: no revisions, the defect may still be there).
+func fromOpenIssue(c Candidate, byRef map[string]Evidence) bool {
+	for _, ref := range c.Evidence {
+		if byRef[ref].Kind == KindIssue {
+			return true
+		}
+	}
+	return false
 }
 
 // systemFor states the prompt for the project's language: a C project's

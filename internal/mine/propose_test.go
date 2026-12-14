@@ -63,6 +63,36 @@ func TestPropose(t *testing.T) {
 	}
 }
 
+// TestProposeRanksOpenIssuesAboveFixes (#371): a candidate tied to an
+// open, unfixed issue ranks ahead of one only tied to an already-fixed
+// commit, at the same priority and kind.
+func TestProposeRanksOpenIssuesAboveFixes(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "go.mod", "module example.com/frame\n")
+	write(t, dir, "frame.go", pkgSrc)
+	r := &Report{Module: "example.com/frame", Evidence: []Evidence{
+		{Kind: KindCommit, Ref: "abc123", Title: "fix panic on an empty frame", Text: "diff", Paths: []string{"frame.go"}, Before: "p0", After: "abc123full"},
+		{Kind: KindIssue, Ref: "#9", Title: "Parse hangs on a truncated frame"},
+	}}
+	llm := &fakeLLM{answers: []string{"```json\n" + `[
+ {"property":"Parse never panics on an empty frame","kind":"security","priority":1,"targets":[{"package":".","func":"Parse"}],"evidence":["abc123"]},
+ {"property":"Parse never hangs on a truncated frame","kind":"security","priority":1,"targets":[{"package":".","func":"Parse"}],"evidence":["#9"]}
+]` + "\n```"}}
+	p, err := Propose(context.Background(), llm, r, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Candidates) != 2 {
+		t.Fatalf("want 2 candidates, got %+v", p.Candidates)
+	}
+	if !strings.Contains(p.Candidates[0].Property, "truncated") || p.Candidates[0].After != "" {
+		t.Errorf("first candidate should be the open-issue one, got %+v", p.Candidates[0])
+	}
+	if !strings.Contains(p.Candidates[1].Property, "empty frame") || p.Candidates[1].After == "" {
+		t.Errorf("second candidate should be the fixed one, got %+v", p.Candidates[1])
+	}
+}
+
 func TestProposeBadAnswer(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "go.mod", "module example.com/frame\n")
