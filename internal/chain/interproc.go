@@ -18,6 +18,11 @@ type sinkSite struct {
 	Effect   string `json:"effect"`
 	Role     string `json:"role"`
 	Arg      string `json:"arg,omitempty"`
+	// Guarded and Compared are the callee's signals on the parameter path:
+	// a named guard in the callee, and a comparison the parameter value
+	// fed. They travel with the summary to the caller's call site.
+	Guarded  bool `json:"guarded,omitempty"`
+	Compared bool `json:"compared,omitempty"`
 }
 
 // funcSummary is what a function does with its parameters and return:
@@ -32,10 +37,18 @@ func (s *funcSummary) addParamSink(param int, site sinkSite) bool {
 	if s.ParamSinks == nil {
 		s.ParamSinks = map[int][]sinkSite{}
 	}
-	for _, x := range s.ParamSinks[param] {
+	for i := range s.ParamSinks[param] {
+		x := &s.ParamSinks[param][i]
 		if x.Function == site.Function && x.Line == site.Line &&
 			x.Sink == site.Sink && x.Class == site.Class && x.Role == site.Role {
-			return false
+			changed := false
+			if site.Guarded && !x.Guarded {
+				x.Guarded, changed = true, true
+			}
+			if site.Compared && !x.Compared {
+				x.Compared, changed = true, true
+			}
+			return changed
 		}
 	}
 	s.ParamSinks[param] = append(s.ParamSinks[param], site)
@@ -66,6 +79,8 @@ func candidateFromSite(fn *irFunc, line int, h srcHit, site sinkSite, cat *Catal
 	c := mkCandidate(fn, line, h, site.Sink, sf, site.Role, site.Arg, cat, only, guarded)
 	c.SinkFunction = site.Function
 	c.SinkLine = site.Line
+	c.Guarded = c.Guarded || site.Guarded
+	c.Compared = c.Compared || site.Compared
 	c.Note = "callee " + site.Function
 	return c
 }

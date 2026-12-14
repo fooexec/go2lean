@@ -724,7 +724,11 @@ a fix's pattern is turned onto the functions it did not reach (a sibling).
 parameters and return. A caller's argument that reaches a callee's sink is
 reported at the call site, with the `site` column showing
 `caller:line → callee:line`; `-interproc` runs the same pass within one
-file. Without it, the scan stays one function at a time; see
+file. The summary carries the callee's direct named guard and the
+comparisons its parameters feed, so the guard column can come from the
+callee. A guard one call deeper is not carried yet, and a value mixed from
+several parameters is attributed to one of them (`makeRoom`'s
+`offset + size` is the current example). Without it, the scan stays one function at a time; see
 [the limits](chains/bindings/ffmpeg.md#limits).
 
 ## C and LLVM IR

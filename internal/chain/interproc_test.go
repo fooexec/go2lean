@@ -156,3 +156,53 @@ func TestIntraproceduralDoesNotCrossCalls(t *testing.T) {
 		t.Errorf("intraprocedural scan crossed a call: %+v", res.Candidates)
 	}
 }
+
+func TestInterprocCalleeGuardPropagates(t *testing.T) {
+	ir := `
+define i32 @inner(i32 %n) {
+entry:
+  %ok = call i32 @av_image_check_size(i32 %n, i32 1)
+  %sz = sext i32 %n to i64
+  %p = call ptr @av_malloc(i64 %sz)
+  ret i32 %n
+}
+define i32 @outer(ptr %s) {
+entry:
+  %n = call i32 @avio_rl32(ptr %s)
+  %r = call i32 @inner(i32 %n)
+  ret i32 %r
+}
+`
+	cs := scanInterproc(t, interprocIR(t, ir))
+	if len(cs) != 1 {
+		t.Fatalf("candidates = %+v, want one", cs)
+	}
+	if !cs[0].Guarded {
+		t.Errorf("callee guard did not reach the call site: %+v", cs[0])
+	}
+}
+
+func TestInterprocCalleeComparisonPropagates(t *testing.T) {
+	ir := `
+define i32 @inner(i32 %n) {
+entry:
+  %cmp = icmp slt i32 %n, 10
+  %sz = sext i32 %n to i64
+  %p = call ptr @av_malloc(i64 %sz)
+  ret i32 %n
+}
+define i32 @outer(ptr %s) {
+entry:
+  %n = call i32 @avio_rl32(ptr %s)
+  %r = call i32 @inner(i32 %n)
+  ret i32 %r
+}
+`
+	cs := scanInterproc(t, interprocIR(t, ir))
+	if len(cs) != 1 {
+		t.Fatalf("candidates = %+v, want one", cs)
+	}
+	if !cs[0].Compared {
+		t.Errorf("callee comparison did not reach the call site: %+v", cs[0])
+	}
+}
