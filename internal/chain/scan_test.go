@@ -270,3 +270,97 @@ entry:
 		t.Errorf("source = %q, want the fallback label", got)
 	}
 }
+
+const sameFieldIR = `
+define void @f(ptr %p, ptr %dst) {
+entry:
+  %g1 = getelementptr inbounds %struct.S, ptr %p, i32 0, i32 1
+  %n1 = load i32, ptr %g1
+  %cmp = icmp slt i32 %n1, 10
+  %g2 = getelementptr inbounds %struct.S, ptr %p, i32 0, i32 1
+  %n2 = load i32, ptr %g2
+  %c = sext i32 %n2 to i64
+  call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr %p, i64 %c, i1 false)
+  ret void
+}
+`
+
+func TestComparisonCoversLaterLoadOfSameField(t *testing.T) {
+	ir := writeTemp(t, "samefield.ll", sameFieldIR)
+	res, err := ScanFile("s.c", ScanOptions{Binding: testBinding(), Catalog: testCatalog(), IR: ir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *Candidate
+	for i := range res.Candidates {
+		if res.Candidates[i].SinkClass == "copy-length" {
+			got = &res.Candidates[i]
+		}
+	}
+	if got == nil {
+		t.Fatalf("no copy-length candidate: %+v", res.Candidates)
+	}
+	if !got.Compared {
+		t.Errorf("candidate should be compared: %+v", got)
+	}
+}
+
+func TestStoreClearsFieldComparison(t *testing.T) {
+	irText := strings.Replace(sameFieldIR,
+		"  %g2 = getelementptr",
+		"  store i32 5, ptr %g1\n  %g2 = getelementptr", 1)
+	ir := writeTemp(t, "storefield.ll", irText)
+	res, err := ScanFile("s.c", ScanOptions{Binding: testBinding(), Catalog: testCatalog(), IR: ir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *Candidate
+	for i := range res.Candidates {
+		if res.Candidates[i].SinkClass == "copy-length" {
+			got = &res.Candidates[i]
+		}
+	}
+	if got == nil {
+		t.Fatalf("no copy-length candidate: %+v", res.Candidates)
+	}
+	if got.Compared {
+		t.Errorf("a store between the compare and the load should clear it: %+v", got)
+	}
+}
+
+func TestComparisonCoversLoadThroughReloadedPointer(t *testing.T) {
+	irText := `
+define void @f(ptr %p, ptr %dst) {
+entry:
+  %pp = alloca ptr
+  store ptr %p, ptr %pp
+  %a = load ptr, ptr %pp
+  %g1 = getelementptr inbounds %struct.S, ptr %a, i32 0, i32 1
+  %n1 = load i32, ptr %g1
+  %cmp = icmp slt i32 %n1, 10
+  %b = load ptr, ptr %pp
+  %g2 = getelementptr inbounds %struct.S, ptr %b, i32 0, i32 1
+  %n2 = load i32, ptr %g2
+  %c = sext i32 %n2 to i64
+  call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr %p, i64 %c, i1 false)
+  ret void
+}
+`
+	ir := writeTemp(t, "reload.ll", irText)
+	res, err := ScanFile("s.c", ScanOptions{Binding: testBinding(), Catalog: testCatalog(), IR: ir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *Candidate
+	for i := range res.Candidates {
+		if res.Candidates[i].SinkClass == "copy-length" {
+			got = &res.Candidates[i]
+		}
+	}
+	if got == nil {
+		t.Fatalf("no copy-length candidate: %+v", res.Candidates)
+	}
+	if !got.Compared {
+		t.Errorf("the reloaded pointer names the same GEP; it should be compared: %+v", got)
+	}
+}

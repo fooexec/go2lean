@@ -732,6 +732,16 @@ guard on that value one call deeper reaches the caller too (libavif's
 feed the value is still not carried. Without it, the scan stays one function at a time; see
 [the limits](chains/bindings/ffmpeg.md#limits).
 
+Within one function a comparison on a field load guards a later load of the
+same location: the location is the base provenance plus the member name, or
+the normalized GEP when the member is unknown, and a store to it clears the
+comparison. This is what turns the usual
+`if (chan->num_subframes >= MAX) return; ...; chan->subframe_len[chan->num_subframes] = ...`
+from unguarded to `compared`, where the check and the use are two separate
+loads. It is a ranking signal, not a proof: a call between the check and
+the use is not treated as a store, and two objects of the same type reached
+through the same provenance name share a location.
+
 A load of an integer through a pointer parameter is a field read, and the
 compiler's `-g` metadata names the member: the source column reads
 `field extradata_size of parameter %0.fc.codecpar` rather than
