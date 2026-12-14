@@ -68,6 +68,9 @@ type Candidate struct {
 	Guarded      bool   `json:"guarded"`
 	Compared     bool   `json:"compared"`
 	Note         string `json:"note,omitempty"`
+	// loc is the source location key used to carry a comparison to later
+	// loads of the same field; it is internal and not reported.
+	loc string
 }
 
 // CompileError is a source that did not reach LLVM IR.
@@ -174,6 +177,11 @@ type srcHit struct {
 	// argument is what decides whether it becomes a candidate. A value
 	// mixed from several parameters (offset + size) carries all of them.
 	params []int
+	// loc identifies the memory location a field read came from: the base
+	// provenance and the member name (or the normalized GEP when the name
+	// is unknown). A comparison on one load guards a later load of the same
+	// location unless a store cleared it.
+	loc string
 }
 
 // mergeHits combines two taint origins. The name and line stay the first
@@ -185,6 +193,9 @@ func mergeHits(a, b srcHit) srcHit {
 	}
 	if out.line == 0 {
 		out.line = b.line
+	}
+	if out.loc == "" {
+		out.loc = b.loc
 	}
 	out.named = out.named || b.named
 	out.compared = out.compared || b.compared
@@ -204,6 +215,25 @@ func appendUniqueInt(xs []int, x int) []int {
 		}
 	}
 	return append(xs, x)
+}
+
+// gepKey normalizes a getelementptr's text so two GEPs of the same type
+// and member share a location key even when they are loaded through
+// different SSA base names.
+func gepKey(rhs string) string {
+	if i := strings.Index(rhs, ", !dbg"); i >= 0 {
+		rhs = rhs[:i]
+	}
+	rhs = strings.Join(strings.Fields(rhs), " ")
+	if i := strings.Index(rhs, ", ptr "); i >= 0 {
+		rest := rhs[i+len(", ptr "):]
+		end := 0
+		for end < len(rest) && rest[end] != ',' && rest[end] != ' ' {
+			end++
+		}
+		rhs = rhs[:i+len(", ptr ")] + "%base" + rest[end:]
+	}
+	return rhs
 }
 
 func parseIR(text, sourcePath string) []*irFunc {
@@ -322,6 +352,7 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 	taint := map[string]srcHit{}
 	gepIdx := map[string]srcHit{}
 	gepField := map[string]string{}
+	gepText := map[string]string{}
 	cmp := map[string]bool{}
 	// At -O0 a local is an alloca with a store and a load. Without opt's
 	// mem2reg, the scanner keeps a tiny memory model for allocas so a
@@ -459,6 +490,15 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 				// load keeps the pointer classes so it can be followed.
 				typ := loadType(in.rhs)
 				fld := gepField[ref]
+				loc := ""
+				if h.name != "" {
+					switch {
+					case fld != "":
+						loc = h.name + "|" + fld
+					case gepText[ref] != "":
+						loc = h.name + "|raw:" + gepText[ref]
+					}
+				}
 				if typ != "ptr" {
 					name := h.name
 					if fld != "" {
@@ -466,12 +506,19 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 					} else if !strings.HasPrefix(name, "field from ") {
 						name = "field from " + name
 					}
-					h = srcHit{classes: []string{"declared-length", "declared-count", "declared-dimension", "bitstream-index"}, name: name, line: in.line}
+					h = srcHit{classes: []string{"declared-length", "declared-count", "declared-dimension", "bitstream-index"}, name: name, line: in.line, loc: loc}
+					if loc != "" && comparedOrigins["loc|"+loc] {
+						h.compared = true
+					}
 				} else {
 					if fld != "" {
 						h.name += "." + fld
 					}
 					h.line = in.line
+					h.loc = loc
+					if loc != "" && comparedOrigins["loc|"+loc] {
+						h.compared = true
+					}
 				}
 				taint[in.result] = h
 			}
@@ -495,6 +542,7 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 			if in.field != "" {
 				gepField[in.result] = in.field
 			}
+			gepText[in.result] = gepKey(in.rhs)
 			if !tainted {
 				allocas[in.result] = allocas[br]
 				if h, ok := taint[base]; ok {
@@ -505,7 +553,11 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 			for _, r := range ssaRE.FindAllString(in.rhs, -1) {
 				if h, ok := taint[r]; ok {
 					h.compared = true
-					comparedOrigins[originKey(h.name, h.line)] = true
+					if h.loc != "" {
+						comparedOrigins["loc|"+h.loc] = true
+					} else {
+						comparedOrigins[originKey(h.name, h.line)] = true
+					}
 					taint[r] = h
 					if root, ok := loadedFrom[r]; ok {
 						if mh, ok := mem[root]; ok {
@@ -532,6 +584,19 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 				}
 				delete(mem, r)
 				continue
+			}
+			// A store to a field invalidates a comparison on an earlier load
+			// of that location.
+			if bh, ok := taint[ptr]; ok && bh.name != "" {
+				loc := ""
+				if fld := gepField[ptr]; fld != "" {
+					loc = bh.name + "|" + fld
+				} else if t := gepText[ptr]; t != "" {
+					loc = bh.name + "|raw:" + t
+				}
+				if loc != "" {
+					delete(comparedOrigins, "loc|"+loc)
+				}
 			}
 			// A store through an index read from the stream is the
 			// array-store sink; storing a tainted value into a local is
@@ -575,7 +640,8 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 	}
 	for i := range out {
 		out[i].Guarded = out[i].Guarded || guarded
-		if comparedOrigins[originKey(out[i].Source, out[i].SourceLine)] {
+		if comparedOrigins[originKey(out[i].Source, out[i].SourceLine)] ||
+			(out[i].loc != "" && comparedOrigins["loc|"+out[i].loc]) {
 			out[i].Compared = true
 		}
 		out[i].Score = score(out[i])
@@ -631,6 +697,7 @@ func mkCandidate(fn *irFunc, line int, h srcHit, sink string, sf SinkFeature, ro
 		Arg:         arg,
 		Guarded:     guarded,
 		Compared:    h.compared,
+		loc:         h.loc,
 	}
 	if cat != nil {
 		c.Chains = matchingChains(cat, classes, sf.Class, only)
