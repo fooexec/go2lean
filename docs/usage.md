@@ -732,6 +732,16 @@ guard on that value one call deeper reaches the caller too (libavif's
 feed the value is still not carried. Without it, the scan stays one function at a time; see
 [the limits](chains/bindings/ffmpeg.md#limits).
 
+A load of an integer through a pointer parameter is a field read, and the
+compiler's `-g` metadata names the member: the source column reads
+`field extradata_size of parameter %0.fc.codecpar` rather than
+`field from parameter %0`. The name is resolved from the debug
+`DICompositeType` member list only when its length matches the LLVM struct
+field count; a bitfield storage unit or a type without debug info keeps
+the older `field from parameter` label. The label is provenance, not a
+verdict: a field such as `nb_streams` often reaches a sink only through an
+index that the surrounding code has already checked.
+
 ## C and LLVM IR
 
 The LLVM line runs C (or any LLVM IR) through the same SSA core, with

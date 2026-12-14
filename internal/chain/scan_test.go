@@ -190,3 +190,83 @@ entry:
 		t.Fatalf("alloca-carried taint did not reach av_malloc: %+v", res.Candidates)
 	}
 }
+
+const fieldIR = `
+%struct.S = type { i32, i32, ptr }
+
+define i64 @f(ptr noundef %p) !dbg !10 {
+entry:
+  %g = getelementptr inbounds %struct.S, ptr %p, i32 0, i32 1, !dbg !11
+  %n = load i32, ptr %g, align 4, !dbg !11
+  %c = sext i32 %n to i64, !dbg !11
+  %m = call ptr @av_malloc(i64 noundef %c), !dbg !12
+  ret i64 %c, !dbg !13
+}
+
+!llvm.dbg.cu = !{!0}
+!0 = distinct !DICompileUnit(language: DW_LANG_C11, file: !1, producer: "clang")
+!1 = !DIFile(filename: "s.c", directory: "/src")
+!10 = distinct !DISubprogram(name: "f", scope: !1, file: !1, line: 1, type: !30, unit: !0)
+!11 = !DILocation(line: 3, column: 10, scope: !10)
+!12 = !DILocation(line: 5, column: 9, scope: !10)
+!13 = !DILocation(line: 6, column: 3, scope: !10)
+!20 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
+!21 = distinct !DICompositeType(tag: DW_TAG_structure_type, name: "S", file: !1, line: 1, size: 128, elements: !22)
+!22 = !{!23, !24, !25}
+!23 = !DIDerivedType(tag: DW_TAG_member, name: "kind", scope: !21, file: !1, line: 1, baseType: !20, size: 32, offset: 0)
+!24 = !DIDerivedType(tag: DW_TAG_member, name: "size", scope: !21, file: !1, line: 1, baseType: !20, size: 32, offset: 32)
+!25 = !DIDerivedType(tag: DW_TAG_member, name: "next", scope: !21, file: !1, line: 1, baseType: !40, size: 64, offset: 64)
+!30 = !DISubroutineType(types: !31)
+!31 = !{null}
+!40 = !DIDerivedType(tag: DW_TAG_pointer_type, size: 64)
+`
+
+func TestFieldNameFromDebugInfo(t *testing.T) {
+	ir := writeTemp(t, "field.ll", fieldIR)
+	res, err := ScanFile("s.c", ScanOptions{Binding: testBinding(), Catalog: testCatalog(), IR: ir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *Candidate
+	for i := range res.Candidates {
+		if res.Candidates[i].Sink == "av_malloc" && res.Candidates[i].Role == "size" {
+			got = &res.Candidates[i]
+		}
+	}
+	if got == nil {
+		t.Fatalf("no allocation candidate: %+v", res.Candidates)
+	}
+	if got.Source != "field size of parameter %p" {
+		t.Errorf("source = %q, want the member name", got.Source)
+	}
+	if got.SourceNamed {
+		t.Errorf("a field is not a named reader")
+	}
+	if got.SourceLine != 3 {
+		t.Errorf("source line = %d, want 3", got.SourceLine)
+	}
+}
+
+func TestFieldNameFallbackWithoutDebugInfo(t *testing.T) {
+	irText := `
+define i64 @g(ptr %p) {
+entry:
+  %g = getelementptr inbounds %struct.T, ptr %p, i32 0, i32 1
+  %n = load i32, ptr %g
+  %c = sext i32 %n to i64
+  %m = call ptr @av_malloc(i64 %c)
+  ret i64 %c
+}
+`
+	ir := writeTemp(t, "nofield.ll", irText)
+	res, err := ScanFile("t.c", ScanOptions{Binding: testBinding(), Catalog: testCatalog(), IR: ir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Candidates) == 0 {
+		t.Fatal("no candidates")
+	}
+	if got := res.Candidates[0].Source; got != "field from parameter %p" {
+		t.Errorf("source = %q, want the fallback label", got)
+	}
+}
