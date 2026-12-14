@@ -726,9 +726,10 @@ reported at the call site, with the `site` column showing
 `caller:line → callee:line`; `-interproc` runs the same pass within one
 file. The summary carries the callee's direct named guard and the
 comparisons its parameters feed, so the guard column can come from the
-callee. A guard one call deeper is not carried yet, and a value mixed from
-several parameters is attributed to one of them (`makeRoom`'s
-`offset + size` is the current example). Without it, the scan stays one function at a time; see
+callee. A value mixed from several parameters carries every origin, so a
+guard on that value one call deeper reaches the caller too (libavif's
+`makeRoom` `offset + size` is the worked example). A guard that does not
+feed the value is still not carried. Without it, the scan stays one function at a time; see
 [the limits](chains/bindings/ffmpeg.md#limits).
 
 ## C and LLVM IR
