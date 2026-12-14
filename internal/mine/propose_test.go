@@ -93,6 +93,48 @@ func TestProposeRanksOpenIssuesAboveFixes(t *testing.T) {
 	}
 }
 
+// TestProposePathNote (#371): a candidate whose target sits outside the
+// paths its own evidence (a commit) names gets a Note, not dropped; one
+// with no evidence paths to check (an advisory) or inside them does not;
+// -siblings turns the check off, since a sibling's target is deliberately
+// away from the fix's own files.
+func TestProposePathNote(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "go.mod", "module example.com/frame\n")
+	write(t, dir, "frame.go", pkgSrc)
+	write(t, dir, "wire/wire.go", "// Package wire encodes frames.\npackage wire\n\ntype Enc struct{}\n\nfunc (e *Enc) Put(b []byte) {}\n")
+	r := &Report{Module: "example.com/frame", Evidence: []Evidence{
+		{Kind: KindCommit, Ref: "abc123", Title: "fix panic on an empty frame", Text: "diff", Paths: []string{"frame.go"}, Before: "p0", After: "abc123full"},
+		{Kind: KindAdvisory, Ref: "GHSA-x", Title: "other impl crashes on short frames", Project: "crates.io:other"},
+	}}
+	answer := `[
+ {"property":"Parse never panics on an empty frame","kind":"security","priority":1,"targets":[{"package":".","func":"Parse"}],"evidence":["abc123"]},
+ {"property":"Put drifted onto the wrong package","kind":"security","priority":1,"targets":[{"package":"wire","func":"(*Enc).Put"}],"evidence":["abc123"]},
+ {"property":"an advisory-only candidate, nothing to check","kind":"security","priority":1,"targets":[{"package":"wire","func":"(*Enc).Put"}],"evidence":["GHSA-x"]}
+]`
+	llm := &fakeLLM{answers: []string{"```json\n" + answer + "\n```"}}
+	p, err := Propose(context.Background(), llm, r, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Candidates) != 3 {
+		t.Fatalf("want 3 candidates, got %+v", p.Candidates)
+	}
+	if len(p.Notes) != 1 || !strings.Contains(p.Notes[0], "wire Enc.Put") || !strings.Contains(p.Notes[0], "[frame.go]") {
+		t.Errorf("notes: %v", p.Notes)
+	}
+	// With -siblings, the same drifted target gets no note: it is meant
+	// to be away from the fix's own files.
+	llm = &fakeLLM{answers: []string{"```json\n" + answer + "\n```"}}
+	p, err = ProposeWith(context.Background(), llm, r, dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Notes) != 0 {
+		t.Errorf("notes with -siblings: %v, want none", p.Notes)
+	}
+}
+
 func TestProposeBadAnswer(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "go.mod", "module example.com/frame\n")

@@ -51,7 +51,10 @@ func cmdPropose(args []string) error {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "go2lean propose:", err, "(writing what was proposed so far)")
 	}
-	fmt.Fprintf(os.Stderr, "go2lean propose: %d evidence items, %d candidates, %d dropped\n", len(r.Evidence), len(p.Candidates), len(p.Dropped))
+	fmt.Fprintf(os.Stderr, "go2lean propose: %d evidence items, %d candidates, %d dropped, %d note(s)\n", len(r.Evidence), len(p.Candidates), len(p.Dropped), len(p.Notes))
+	for _, n := range p.Notes {
+		fmt.Fprintf(os.Stderr, "  note: %s\n", n)
+	}
 	enc, _ := json.MarshalIndent(p, "", "  ")
 	enc = append(enc, '\n')
 	if *out == "-" {

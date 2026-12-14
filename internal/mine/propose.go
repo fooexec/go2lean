@@ -53,6 +53,13 @@ type Proposal struct {
 	// Dropped are what the LLM proposed that did not survive validation,
 	// and why (an unknown target, no target, not checkable).
 	Dropped []string `json:"dropped,omitempty"`
+	// Notes flag a candidate kept in Candidates but worth a second look
+	// (#371): none of its targets sit under the paths its own evidence
+	// names, the mechanical half of the Vero paper's "cross-check the
+	// formalization against its Source pointer" — an agent repair, or a
+	// bad guess at an unfamiliar project's layout, can drift a target
+	// away from the file the harm was actually reported against.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // Functions lists the functions and methods of every package of the module
@@ -239,7 +246,49 @@ func ProposeWith(ctx context.Context, llm Completer, r *Report, dir string, sibl
 	for i := range out.Candidates {
 		out.Candidates[i].ID = fmt.Sprintf("c%03d", i+1)
 	}
+	if !siblings {
+		// With -siblings a target is deliberately away from the fix's own
+		// files (the point is the code the fix did not reach), so the
+		// check does not apply there.
+		for _, c := range out.Candidates {
+			if note := pathNote(c, byRef); note != "" {
+				out.Notes = append(out.Notes, note)
+			}
+		}
+	}
 	return out, nil
+}
+
+// pathNote (#371) is "" unless c's evidence names paths (a commit or pull
+// request's changed files; an advisory, RFC or doc item usually names
+// none, and there is nothing to check then) and none of c's targets sit
+// under one of them: a candidate whose target drifted from the file the
+// evidence is actually about.
+func pathNote(c Candidate, byRef map[string]Evidence) string {
+	var paths []string
+	for _, ref := range c.Evidence {
+		paths = append(paths, byRef[ref].Paths...)
+	}
+	if len(paths) == 0 {
+		return ""
+	}
+	for _, t := range c.Targets {
+		if targetUnderPaths(t, paths) {
+			return ""
+		}
+	}
+	return fmt.Sprintf("%s: target(s) %s not under its evidence's paths %v", c.ID, c.Targets, paths)
+}
+
+// targetUnderPaths: some path's directory is t's package (an approximate
+// match: the file the evidence changed sits where the target lives).
+func targetUnderPaths(t Target, paths []string) bool {
+	for _, p := range paths {
+		if d := filepath.Dir(filepath.ToSlash(p)); d == t.Package || (d == "." && t.Package == ".") {
+			return true
+		}
+	}
+	return false
 }
 
 // normTarget spells a target as Functions does: the package directory
