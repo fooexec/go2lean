@@ -35,6 +35,9 @@ func cmdChain(args []string) error {
 	only := fs.String("chain", "", "only this chain id")
 	cflags := fs.String("cflags", "", "extra compile flags, comma-separated")
 	clang := fs.String("clang", "clang", "the C compiler")
+	lib := fs.String("lib", "", "more C files linked into one module, comma-separated globs")
+	interproc := fs.Bool("interproc", false, "run the interprocedural summary pass (also enabled by -lib)")
+	llvmLink := fs.String("llvm-link", "llvm-link", "the llvm-link program")
 	out := fs.String("out", "out/chains", "output directory")
 	list := fs.Bool("list", false, "list the chains and instances this binding can check, then exit")
 	matrix := fs.Bool("matrix", false, "print each instance's state at each release tag, then exit")
@@ -123,9 +126,26 @@ func cmdChain(args []string) error {
 
 	flags := append(append([]string{}, b.CFlags...), splitList(*cflags)...)
 	for _, file := range fs.Args() {
-		res, err := chain.ScanFile(file, chain.ScanOptions{
+		opts := chain.ScanOptions{
 			Binding: b, Catalog: cat, Chains: rep.Chains, CFlags: flags, Clang: *clang,
-		})
+			Interprocedural: *interproc, LLVMLink: *llvmLink,
+		}
+		var res chain.ScanResult
+		var err error
+		if *lib != "" {
+			paths := []string{file}
+			for _, pat := range splitList(*lib) {
+				ms, gerr := filepath.Glob(pat)
+				if gerr != nil || len(ms) == 0 {
+					fmt.Fprintf(os.Stderr, "chain: -lib %s matches no file\n", pat)
+					continue
+				}
+				paths = append(paths, ms...)
+			}
+			res, err = chain.ScanFiles(paths, opts)
+		} else {
+			res, err = chain.ScanFile(file, opts)
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "chain: %s: %v\n", file, err)
 			rep.Files = append(rep.Files, chain.ScanResult{File: file, Diagnostic: err.Error()})

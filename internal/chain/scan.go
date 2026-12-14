@@ -24,6 +24,14 @@ type ScanOptions struct {
 	// IR reads this LLVM IR file instead of compiling the source. Tests
 	// use it; a caller can keep the IR of a costly build.
 	IR string
+	// Interprocedural runs the summary/fixed-point pass over all functions
+	// in the IR (and over Lib, when set). The default is the one-function
+	// scan that has been the v1 behavior.
+	Interprocedural bool
+	// Lib are more C files linked into one LLVM module before the scan.
+	Lib []string
+	// LLVMLink is the llvm-link program (default "llvm-link").
+	LLVMLink string
 }
 
 // ScanResult is one file's scan.
@@ -45,13 +53,18 @@ type Candidate struct {
 	SourceLine  int      `json:"source_line,omitempty"`
 	Sink        string   `json:"sink"`
 	SinkClass   string   `json:"sink_class"`
-	Effect      string   `json:"effect"`
-	Role        string   `json:"role"`
-	Arg         string   `json:"arg,omitempty"`
-	Score       int      `json:"score"`
-	Guarded     bool     `json:"guarded"`
-	Compared    bool     `json:"compared"`
-	Note        string   `json:"note,omitempty"`
+	// SinkFunction and SinkLine are set for an interprocedural candidate:
+	// Function/Line are then the caller's call site, and the sink is in
+	// SinkFunction.
+	SinkFunction string `json:"sink_function,omitempty"`
+	SinkLine     int    `json:"sink_line,omitempty"`
+	Effect       string `json:"effect"`
+	Role         string `json:"role"`
+	Arg          string `json:"arg,omitempty"`
+	Score        int    `json:"score"`
+	Guarded      bool   `json:"guarded"`
+	Compared     bool   `json:"compared"`
+	Note         string `json:"note,omitempty"`
 }
 
 // CompileError is a source that did not reach LLVM IR.
@@ -70,33 +83,16 @@ func ScanFile(path string, opts ScanOptions) (ScanResult, error) {
 	if opts.Binding == nil {
 		return ScanResult{}, fmt.Errorf("chain: no binding")
 	}
-	res := ScanResult{File: path}
 	ir := opts.IR
 	if ir == "" {
 		var err error
 		ir, err = compileIR(path, opts)
 		if err != nil {
-			return res, err
+			return ScanResult{File: path}, err
 		}
 		defer os.Remove(ir)
 	}
-	data, err := os.ReadFile(ir)
-	if err != nil {
-		return res, err
-	}
-	fns := parseIR(string(data), path)
-	res.Functions = len(fns)
-	for _, fn := range fns {
-		for _, c := range scanFunction(fn, opts.Binding, opts.Catalog, chainSet(opts.Chains)) {
-			if opts.Catalog != nil && len(c.Chains) == 0 {
-				continue
-			}
-			res.Candidates = append(res.Candidates, c)
-		}
-	}
-	res.Candidates = dedupe(res.Candidates)
-	sortCandidates(res.Candidates)
-	return res, nil
+	return ScanIR(ir, path, opts)
 }
 
 func chainSet(ids []string) map[string]bool {
@@ -143,11 +139,12 @@ func clip(s string, n int) string {
 // ---- IR model ----
 
 type irFunc struct {
-	name   string
-	file   string
-	line   int
-	params map[string]string // SSA name -> LLVM type (ptr, i32, ...)
-	insts  []irInst
+	name       string
+	file       string
+	line       int
+	params     map[string]string // SSA name -> LLVM type (ptr, i32, ...)
+	paramOrder []string          // parameter SSA names in call order
+	insts      []irInst
 }
 
 type irInst struct {
@@ -166,6 +163,11 @@ type srcHit struct {
 	line     int
 	named    bool // a named reader; a field loaded through a pointer is not
 	compared bool // the value, or a value it came from, fed a comparison
+	// fromParam means the value came from the function's parameter param.
+	// Such a value is a summary input, not a candidate source; the caller's
+	// argument is what decides whether it becomes a candidate.
+	fromParam bool
+	param     int
 }
 
 func parseIR(text, sourcePath string) []*irFunc {
@@ -190,6 +192,7 @@ func parseIR(text, sourcePath string) []*irFunc {
 				name, typ := parseParam(p)
 				if name != "" {
 					cur.params[name] = typ
+					cur.paramOrder = append(cur.paramOrder, name)
 				}
 			}
 			continue
@@ -277,7 +280,8 @@ func firstWord(s string) string {
 
 // ---- scan ----
 
-func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool) []Candidate {
+func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, callees map[string]*funcSummary) ([]Candidate, *funcSummary) {
+	sum := &funcSummary{ParamSinks: map[int][]sinkSite{}}
 	taint := map[string]srcHit{}
 	gepIdx := map[string]srcHit{}
 	cmp := map[string]bool{}
@@ -303,10 +307,16 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool) []
 		}
 		return ptr
 	}
-	for name, typ := range fn.params {
-		if typ == "ptr" {
+	for i, name := range fn.paramOrder {
+		if fn.params[name] == "ptr" {
+			// A pointer parameter is still a source in its own right
+			// (attacker memory), as in the intraprocedural scan.
 			taint[name] = srcHit{classes: []string{"packet-bytes", "parameter-pointer"}, name: "parameter " + name, line: fn.line}
+			continue
 		}
+		// An integer parameter is a summary input: only a caller's
+		// argument decides whether it carries a source.
+		taint[name] = srcHit{classes: []string{"parameter"}, name: "parameter " + name, line: fn.line, fromParam: true, param: i}
 	}
 	srcReg := b.SourceRegistry()
 	sinkReg := b.SinkRegistry()
@@ -323,14 +333,52 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool) []
 			if len(lookupName(guardReg, callee)) > 0 {
 				guarded = true
 			}
+			named := false
 			if in.result != "" {
 				if classes := lookupName(srcReg, callee); len(classes) > 0 {
 					taint[in.result] = srcHit{classes: classes, name: callee, line: in.line, named: true}
+					named = true
+				}
+			}
+			if cs := callees[callee]; cs != nil {
+				// A caller argument that reaches a callee parameter which
+				// reaches a sink is a candidate at this call site, or a
+				// sink of one of our own parameters when the argument is
+				// one of them.
+				for i, arg := range args {
+					h, ok := argTaint(arg, taint)
+					if !ok {
+						continue
+					}
+					for _, site := range cs.ParamSinks[i] {
+						if h.fromParam {
+							sum.addParamSink(h.param, site)
+						} else {
+							out = append(out, candidateFromSite(fn, in.line, h, site, cat, only, guarded))
+						}
+					}
+				}
+				// The callee's return carries a named source, or the
+				// argument that feeds the returned parameter.
+				if in.result != "" && !named && cs.Return != nil {
+					if cs.Return.fromParam {
+						if i := cs.Return.param; i >= 0 && i < len(args) {
+							if h, ok := argTaint(args[i], taint); ok {
+								taint[in.result] = h
+							}
+						}
+					} else {
+						taint[in.result] = *cs.Return
+					}
 				}
 			}
 			for _, sf := range lookupName(sinkReg, callee) {
 				if hit, role, arg, ok := sinkArg(sf, args, taint); ok {
-					out = append(out, mkCandidate(fn, in.line, hit, callee, sf, role, arg, cat, only, guarded, false))
+					if hit.fromParam {
+						sum.addParamSink(hit.param, sinkSite{Function: fn.name, Line: in.line, Sink: callee, Class: sf.Class, Effect: sf.Effect, Role: role, Arg: arg})
+					} else {
+						out = append(out, mkCandidate(fn, in.line, hit, callee, sf, role, arg, cat, only, guarded))
+					}
 				}
 			}
 		case "alloca":
@@ -426,7 +474,18 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool) []
 			// not.
 			if h, ok := gepIdx[ptr]; ok {
 				sf := SinkFeature{Class: "array-store", Kind: "store", Effect: "write"}
-				out = append(out, mkCandidate(fn, in.line, h, "store", sf, "index", ptr, cat, only, guarded, false))
+				if h.fromParam {
+					sum.addParamSink(h.param, sinkSite{Function: fn.name, Line: in.line, Sink: "store", Class: sf.Class, Effect: sf.Effect, Role: "index", Arg: ptr})
+				} else {
+					out = append(out, mkCandidate(fn, in.line, h, "store", sf, "index", ptr, cat, only, guarded))
+				}
+			}
+		case "ret":
+			if refs := ssaRE.FindAllString(in.rhs, -1); len(refs) > 0 {
+				if h, ok := taint[refs[len(refs)-1]]; ok {
+					hc := h
+					sum.Return = &hc
+				}
 			}
 		default:
 			if in.result == "" {
@@ -447,7 +506,7 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool) []
 		}
 		out[i].Score = score(out[i])
 	}
-	return out
+	return out, sum
 }
 
 // sinkArg picks the configured argument and returns the taint reaching it.
@@ -474,7 +533,7 @@ func argTaint(arg string, taint map[string]srcHit) (srcHit, bool) {
 	return srcHit{}, false
 }
 
-func mkCandidate(fn *irFunc, line int, h srcHit, sink string, sf SinkFeature, role, arg string, cat *Catalog, only map[string]bool, guarded, compared bool) Candidate {
+func mkCandidate(fn *irFunc, line int, h srcHit, sink string, sf SinkFeature, role, arg string, cat *Catalog, only map[string]bool, guarded bool) Candidate {
 	classes := h.classes
 	srcClass := pickClass(classes, role)
 	c := Candidate{

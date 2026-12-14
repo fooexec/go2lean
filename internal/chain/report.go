@@ -108,8 +108,12 @@ func (r Report) Markdown(dir string) string {
 			}
 			guard += "compared"
 		}
-		fmt.Fprintf(&b, "| %d | %s | `%s` | %s:%d | `%s` → `%s` | %s | %s |\n",
-			c.Score, strings.Join(c.Chains, ", "), c.Function, shortFile(c.File), c.Line, c.Source, c.Sink, c.Role, guard)
+		site := fmt.Sprintf("%s:%d", shortFile(c.File), c.Line)
+		if c.SinkFunction != "" {
+			site += fmt.Sprintf(" → %s:%d", c.SinkFunction, c.SinkLine)
+		}
+		fmt.Fprintf(&b, "| %d | %s | `%s` | %s | `%s` → `%s` | %s | %s |\n",
+			c.Score, strings.Join(c.Chains, ", "), c.Function, site, c.Source, c.Sink, c.Role, guard)
 	}
 	b.WriteString("\nScores are a ranking aid, not a verdict: read the site, then let the Lean model check the path (`go2lean llvm`).\n")
 	return b.String()
