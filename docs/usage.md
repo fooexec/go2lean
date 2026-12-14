@@ -328,8 +328,18 @@ gets one more call with those packages' functions listed, since a name
 guessed from another implementation's advisory is usually close
 (`connection` for `Conn`). A candidate keeps the revisions of the first
 evidence item that records a fix, for the calibration step. Duplicates are
-merged; the list is sorted by priority, security first. `candidates.json`
-also lists what was dropped and why.
+merged; the list is sorted by priority, security first, then a candidate
+tied to an open, unfixed issue (#371: a gap the project's own tracker
+already names but nobody has closed, over one that only rediscovers an
+old, fixed one — calibration already covers rediscovery), then one tied
+to a fix at all. `candidates.json` also lists what was dropped and why.
+A candidate kept, but whose target sits outside the paths its own
+evidence (a commit or pull request) names, gets a note instead (#371): a
+mechanical version of the Vero paper's "cross-check the formalization
+against its Source pointer" — an agent repair, or a bad guess at an
+unfamiliar project's layout, can drift a target away from the file the
+harm was actually about. The check does not apply with `-siblings`, whose
+targets are deliberately away from the fix's own files.
 
 On quic-go's 30 advisories (three calls and their repairs, about 3 minutes
 with `-llm claude-code`) it gave 22 candidates; for example, that the stream
