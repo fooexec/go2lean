@@ -375,7 +375,7 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 			for _, sf := range lookupName(sinkReg, callee) {
 				if hit, role, arg, ok := sinkArg(sf, args, taint); ok {
 					if hit.fromParam {
-						sum.addParamSink(hit.param, sinkSite{Function: fn.name, Line: in.line, Sink: callee, Class: sf.Class, Effect: sf.Effect, Role: role, Arg: arg})
+						sum.addParamSink(hit.param, sinkSite{Function: fn.name, Line: in.line, Sink: callee, Class: sf.Class, Effect: sf.Effect, Role: role, Arg: arg, Guarded: guarded, Compared: hit.compared})
 					} else {
 						out = append(out, mkCandidate(fn, in.line, hit, callee, sf, role, arg, cat, only, guarded))
 					}
@@ -475,7 +475,7 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 			if h, ok := gepIdx[ptr]; ok {
 				sf := SinkFeature{Class: "array-store", Kind: "store", Effect: "write"}
 				if h.fromParam {
-					sum.addParamSink(h.param, sinkSite{Function: fn.name, Line: in.line, Sink: "store", Class: sf.Class, Effect: sf.Effect, Role: "index", Arg: ptr})
+					sum.addParamSink(h.param, sinkSite{Function: fn.name, Line: in.line, Sink: "store", Class: sf.Class, Effect: sf.Effect, Role: "index", Arg: ptr, Guarded: guarded, Compared: h.compared})
 				} else {
 					out = append(out, mkCandidate(fn, in.line, h, "store", sf, "index", ptr, cat, only, guarded))
 				}
@@ -500,7 +500,7 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 		}
 	}
 	for i := range out {
-		out[i].Guarded = guarded
+		out[i].Guarded = out[i].Guarded || guarded
 		if comparedOrigins[originKey(out[i].Source, out[i].SourceLine)] {
 			out[i].Compared = true
 		}
