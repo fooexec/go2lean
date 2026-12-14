@@ -50,6 +50,8 @@ func main() {
 		err = cmdMine(os.Args[2:])
 	case "calibrate":
 		err = cmdCalibrate(os.Args[2:])
+	case "triage":
+		err = cmdTriage(os.Args[2:])
 	case "propose":
 		err = cmdPropose(os.Args[2:])
 	case "fuzz":
@@ -95,6 +97,7 @@ func usage() {
   go2lean mine [-o evidence.json] [-similar p,...] [-github-repo o/n] [-github-json f] [-offline] [dir]   collect the evidence specs are drafted from: advisories, fix commits and pull requests, open bug issues, cited RFC sections, doc contracts
   go2lean propose [-evidence evidence.json] [-o candidates.json] [-llm claude|claude-code|mock:<path>] [dir]   draft candidate properties from the evidence
   go2lean calibrate -spec <pkg>/<file>_test.go [-spec-before <file>] [-candidates candidates.json] [-o calibration.json] [module]   check each spec is violated before its candidate's fix and holds after
+  go2lean triage -spec <pkg>/<file>_test.go [-candidates candidates.json] [-fuzztime 30s] [-o triage.json] [module]   fuzz each candidate's specs before and after its fix, and label every failure class finding, noise or regression
   go2lean agent   [-workspace out] [-llm claude|mock:<file>] <package>
                                                   agent: propose spec-in-Go properties, run, report
   go2lean llvm    [-workspace out] <file.c|.ll|.bc> C / LLVM IR: model every function, search for UB,

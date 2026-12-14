@@ -404,6 +404,38 @@ random trial 5215 before the fix and the replay confirms it; after the fix
 the spec holds over 50000 trials. With run's default 2000 trials it held
 before the fix too, which is what calibration is for.
 
+`go2lean triage` is the version sweep calibrate's single verdict cannot
+give (#287, #363): `go test -fuzz` stops at the first failing input, and
+on chi's `RedirectSlashes` (docs/eval/advisory-transfer.md) that input was
+noise (a carriage return the spec read one way and `net/http` writes
+another) that also failed on the fix, hiding the backslash input that was
+the real transfer. `go2lean fuzz` now goes past a failure and reports one
+input per failure class (#355); `triage` replays each class at the
+revision before a candidate's fix and at the revision after it — the same
+two git worktrees `calibrate` uses, with `go2lean run -specs-only` run on
+each so the class can be re-exported there — and labels it:
+
+- **finding**: violated before the fix, holds after it — the transfer a
+  plain fuzz run can hide behind another class;
+- **noise**: violated at both revisions (the spec's own noise, or a
+  defect still present, for a person to read);
+- **regression**: holds before the fix, violated after it;
+- **unknown**: the replay could not be judged at one of the revisions
+  (most often a build failure: a signature the fix changed).
+
+```sh
+go2lean triage -candidates candidates.json -spec ./http2/zz_specs_test.go .
+```
+
+The results go to `triage.json`, one entry per candidate with every
+class it found at either revision. A spec triage found nothing to triage
+for (no failure class at either revision) is `"clean": true`; that is not
+the same as `calibrate`'s `Passed`, which also wants a spec violated
+before the fix. Like `calibrate`, triage assumes the same spec file
+builds, unchanged, at both revisions (no `-spec-before`); a spec whose
+target no longer exists or whose signature the fix changed replays as
+unknown there.
+
 ## Commands
 
 ```text
@@ -420,6 +452,7 @@ go2lean advisory [-o file] [-llm ...] <GHSA-id|CVE-id>   draft a catalog propert
 go2lean mine    [-o evidence.json] [-osv-package eco:name] [-similar p,...] [-github-repo o/n] [-github-json f] [-offline] [-max-commits n] [dir]   collect the evidence properties are drafted from (below)
 go2lean propose [-evidence evidence.json] [-o candidates.json] [-llm ...] [-kinds k,...] [-limit n] [-siblings] [dir]   candidate properties from the evidence (below)
 go2lean calibrate -spec <file> [-spec-before <file>] [-candidates candidates.json] [-o calibration.json] [-run-flags "..."] [module]   each spec violated before its candidate's fix, held after (above)
+go2lean triage  -spec <file> [-candidates candidates.json] [-fuzztime 30s] [-o triage.json] [module]   fuzz each candidate's specs before and after its fix; label every failure class finding, noise or regression (below)
 go2lean chain   [-repo <checkout>] [-at <rev>] [-live] [-matrix] [-tags t,...] [-impact <kind>] [-chain id] [-fetch] [-cflags ...] [-out dir] <files...>   attack-chain liveness, version matrix and source-to-sink scan (below)
 go2lean fuzz    [-workspace out] [-fuzztime 30s] [-property id] [-spec-file f] <package>   the package's specs as go test -fuzz targets (below)
 go2lean symexec [-module dir] [-func names] [-unexported] [-replay=false] [-maxlen n] [-loop n] [-depth n] <package>   bounded symbolic execution (needs z3)
