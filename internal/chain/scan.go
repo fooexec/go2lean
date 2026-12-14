@@ -50,9 +50,12 @@ type Candidate struct {
 	Chains      []string `json:"chains"`
 	Source      string   `json:"source"`
 	SourceClass string   `json:"source_class"`
-	SourceLine  int      `json:"source_line,omitempty"`
-	Sink        string   `json:"sink"`
-	SinkClass   string   `json:"sink_class"`
+	// SourceNamed is true when the source is a configured reader function;
+	// a field or a parameter is not named.
+	SourceNamed bool   `json:"source_named"`
+	SourceLine  int    `json:"source_line,omitempty"`
+	Sink        string `json:"sink"`
+	SinkClass   string `json:"sink_class"`
 	// SinkFunction and SinkLine are set for an interprocedural candidate:
 	// Function/Line are then the caller's call site, and the sink is in
 	// SinkFunction.
@@ -153,6 +156,9 @@ type irInst struct {
 	rhs    string
 	line   int
 	file   string
+	// field is the struct or union member a getelementptr addresses, resolved
+	// from the debug metadata when the field count matches the LLVM type.
+	field string
 }
 
 // srcHit is what an SSA value carries: the source classes and the site
@@ -202,6 +208,7 @@ func appendUniqueInt(xs []int, x int) []int {
 
 func parseIR(text, sourcePath string) []*irFunc {
 	md := parseMetadata(text)
+	llvmFields := llvmStructFieldCounts(text)
 	var fns []*irFunc
 	var cur *irFunc
 	for _, raw := range strings.Split(text, "\n") {
@@ -259,7 +266,7 @@ func parseIR(text, sourcePath string) []*irFunc {
 				}
 			}
 		}
-		cur.insts = append(cur.insts, irInst{op: op, result: result, rhs: rhs, line: ln, file: file})
+		cur.insts = append(cur.insts, irInst{op: op, result: result, rhs: rhs, line: ln, file: file, field: md.gepField(rhs, llvmFields)})
 	}
 	if cur != nil {
 		fns = append(fns, cur)
@@ -314,6 +321,7 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 	sum := &funcSummary{ParamSinks: map[int][]sinkSite{}}
 	taint := map[string]srcHit{}
 	gepIdx := map[string]srcHit{}
+	gepField := map[string]string{}
 	cmp := map[string]bool{}
 	// At -O0 a local is an alloca with a store and a load. Without opt's
 	// mem2reg, the scanner keeps a tiny memory model for allocas so a
@@ -450,13 +458,19 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 				// read: a length, count, dimension or index. A pointer
 				// load keeps the pointer classes so it can be followed.
 				typ := loadType(in.rhs)
+				fld := gepField[ref]
 				if typ != "ptr" {
 					name := h.name
-					if !strings.HasPrefix(name, "field from ") {
+					if fld != "" {
+						name = "field " + fld + " of " + name
+					} else if !strings.HasPrefix(name, "field from ") {
 						name = "field from " + name
 					}
 					h = srcHit{classes: []string{"declared-length", "declared-count", "declared-dimension", "bitstream-index"}, name: name, line: in.line}
 				} else {
+					if fld != "" {
+						h.name += "." + fld
+					}
 					h.line = in.line
 				}
 				taint[in.result] = h
@@ -478,6 +492,9 @@ func scanFunction(fn *irFunc, b *Binding, cat *Catalog, only map[string]bool, ca
 			}
 			br := root(base)
 			ptrBase[in.result] = br
+			if in.field != "" {
+				gepField[in.result] = in.field
+			}
 			if !tainted {
 				allocas[in.result] = allocas[br]
 				if h, ok := taint[base]; ok {
@@ -605,6 +622,7 @@ func mkCandidate(fn *irFunc, line int, h srcHit, sink string, sf SinkFeature, ro
 		Line:        line,
 		Source:      h.name,
 		SourceClass: srcClass,
+		SourceNamed: h.named,
 		SourceLine:  h.line,
 		Sink:        sink,
 		SinkClass:   sf.Class,
@@ -714,10 +732,10 @@ func score(c Candidate) int {
 	case "packet-bytes":
 		s += 5
 	}
-	if strings.HasPrefix(c.Source, "parameter ") || strings.HasPrefix(c.Source, "field from ") {
-		s -= 8
-	} else {
+	if c.SourceNamed {
 		s += 8 // a named reader is the stronger evidence
+	} else {
+		s -= 8
 	}
 	if c.Guarded {
 		s -= 15
@@ -782,6 +800,9 @@ func lookupName[T any](m map[string][]T, name string) []T {
 
 type mdNode struct {
 	kind      string
+	tag       string
+	name      string
+	elements  string
 	line      int
 	scope     string
 	file      string
@@ -791,16 +812,36 @@ type mdNode struct {
 
 type metadata struct {
 	nodes map[string]mdNode
+	lists map[string][]string
+	// members maps a DWARF composite type name to its member names in
+	// declaration order, the order LLVM's struct field indices follow.
+	members map[string][]string
 }
 
 var mdLineRE = regexp.MustCompile(`^!(\d+)\s*=\s*(?:distinct\s+)?!([A-Za-z0-9_]+)\((.*)\)\s*$`)
+var mdListRE = regexp.MustCompile(`^!(\d+)\s*=\s*!\{([^}]*)\}\s*$`)
 var numFieldRE = regexp.MustCompile(`(?:^|,\s*)(line|scope|file):\s*!?(\d+)`)
-var strFieldRE = regexp.MustCompile(`(?:^|,\s*)(filename|directory):\s*"([^"]*)"`)
+var strFieldRE = regexp.MustCompile(`(?:^|,\s*)(filename|directory|name):\s*"([^"]*)"`)
+var tagFieldRE = regexp.MustCompile(`(?:^|,\s*)tag:\s*(DW_TAG_\w+)`)
+var elementsFieldRE = regexp.MustCompile(`(?:^|,\s*)elements:\s*!(\d+)`)
+var gepIndexRE = regexp.MustCompile(`i32 (\d+)`)
 
 func parseMetadata(text string) *metadata {
-	m := &metadata{nodes: map[string]mdNode{}}
+	m := &metadata{nodes: map[string]mdNode{}, lists: map[string][]string{}, members: map[string][]string{}}
 	for _, raw := range strings.Split(text, "\n") {
 		line := strings.TrimSpace(raw)
+		if lm := mdListRE.FindStringSubmatch(line); lm != nil {
+			var ids []string
+			for _, part := range strings.Split(lm[2], ",") {
+				part = strings.TrimSpace(part)
+				if part == "" {
+					continue
+				}
+				ids = append(ids, strings.TrimPrefix(part, "!"))
+			}
+			m.lists[lm[1]] = ids
+			continue
+		}
 		mm := mdLineRE.FindStringSubmatch(line)
 		if mm == nil {
 			continue
@@ -818,15 +859,120 @@ func parseMetadata(text string) *metadata {
 			}
 		}
 		for _, f := range strFieldRE.FindAllStringSubmatch(mm[3], -1) {
-			if f[1] == "filename" {
+			switch f[1] {
+			case "filename":
 				n.filename = f[2]
-			} else {
+			case "directory":
 				n.directory = f[2]
+			case "name":
+				n.name = f[2]
+			case "tag":
+				n.tag = f[2]
 			}
+		}
+		if f := tagFieldRE.FindStringSubmatch(mm[3]); f != nil {
+			n.tag = f[1]
+		}
+		if f := elementsFieldRE.FindStringSubmatch(mm[3]); f != nil {
+			n.elements = f[1]
 		}
 		m.nodes[mm[1]] = n
 	}
+	for _, n := range m.nodes {
+		if n.kind != "DICompositeType" || n.name == "" {
+			continue
+		}
+		if n.tag != "DW_TAG_structure_type" && n.tag != "DW_TAG_union_type" &&
+			n.tag != "DW_TAG_class_type" {
+			continue
+		}
+		var names []string
+		for _, id := range m.lists[n.elements] {
+			e, ok := m.nodes[id]
+			if !ok {
+				names = append(names, "")
+				continue
+			}
+			if e.kind == "DIDerivedType" && e.tag == "DW_TAG_member" {
+				names = append(names, e.name)
+			} else {
+				// Keep positions aligned with the LLVM struct fields even
+				// when an element is not a plain member.
+				names = append(names, "")
+			}
+		}
+		if len(names) > 0 {
+			m.members[n.name] = names
+		}
+	}
 	return m
+}
+
+var typeDefRE = regexp.MustCompile(`^%([\w.$]+)\s*=\s*type\s+(.*)$`)
+var metaRefRE = regexp.MustCompile(`%((?:struct|union)\.[\w.$]+)`)
+
+// llvmStructFieldCounts counts the fields of every literal struct type. A
+// debug composite that does not line up with the LLVM field count (a
+// bitfield storage unit, for example) cannot be resolved by index.
+func llvmStructFieldCounts(text string) map[string]int {
+	out := map[string]int{}
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimRight(stripComment(raw), " \t\r")
+		m := typeDefRE.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		body := strings.TrimSpace(m[2])
+		switch {
+		case strings.HasPrefix(body, "<{"):
+			body = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(body, "<{"), "}>"))
+		case strings.HasPrefix(body, "{"):
+			body = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(body, "{"), "}"))
+		default:
+			continue // opaque type
+		}
+		n := 0
+		if body != "" {
+			n = len(splitTop(body))
+		}
+		out["%"+m[1]] = n
+	}
+	return out
+}
+
+// gepField resolves the member a getelementptr addresses. The base type is
+// the %struct or %union token before ", ptr", and the member is the second
+// constant index (the first is the zero offset into the pointer).
+func (m *metadata) gepField(rhs string, llvmFields map[string]int) string {
+	if !strings.HasPrefix(rhs, "getelementptr") {
+		return ""
+	}
+	ptr := strings.Index(rhs, ", ptr ")
+	if ptr < 0 {
+		return ""
+	}
+	tm := metaRefRE.FindStringSubmatch(rhs[:ptr])
+	if tm == nil {
+		return ""
+	}
+	typ := "%" + tm[1]
+	name := strings.TrimPrefix(strings.TrimPrefix(tm[1], "struct."), "union.")
+	names, ok := m.members[name]
+	if !ok {
+		return ""
+	}
+	if cnt, ok := llvmFields[typ]; !ok || cnt != len(names) {
+		return ""
+	}
+	var idxs []int
+	for _, im := range gepIndexRE.FindAllStringSubmatch(rhs[ptr:], -1) {
+		v, _ := strconv.Atoi(im[1])
+		idxs = append(idxs, v)
+	}
+	if len(idxs) < 2 || idxs[1] < 0 || idxs[1] >= len(names) {
+		return ""
+	}
+	return names[idxs[1]]
 }
 
 // loc resolves a DILocation id to a line and a file.
