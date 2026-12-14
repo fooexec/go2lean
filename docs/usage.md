@@ -463,7 +463,7 @@ go2lean mine    [-o evidence.json] [-osv-package eco:name] [-similar p,...] [-gi
 go2lean propose [-evidence evidence.json] [-o candidates.json] [-llm ...] [-kinds k,...] [-limit n] [-siblings] [dir]   candidate properties from the evidence (below)
 go2lean calibrate -spec <file> [-spec-before <file>] [-candidates candidates.json] [-o calibration.json] [-run-flags "..."] [module]   each spec violated before its candidate's fix, held after (above)
 go2lean triage  -spec <file> [-candidates candidates.json] [-fuzztime 30s] [-o triage.json] [module]   fuzz each candidate's specs before and after its fix; label every failure class finding, noise or regression (below)
-go2lean chain   [-repo <checkout>] [-at <rev>] [-live] [-matrix] [-tags t,...] [-impact <kind>] [-chain id] [-fetch] [-cflags ...] [-out dir] <files...>   attack-chain liveness, version matrix and source-to-sink scan (below)
+go2lean chain   [-repo <checkout>] [-at <rev>] [-live] [-matrix] [-tags t,...] [-impact <kind>] [-chain id] [-fetch] [-cflags ...] [-lib globs] [-interproc] [-llvm-link prog] [-out dir] <files...>   attack-chain liveness, version matrix and source-to-sink scan (below)
 go2lean fuzz    [-workspace out] [-fuzztime 30s] [-property id] [-spec-file f] <package>   the package's specs as go test -fuzz targets (below)
 go2lean symexec [-module dir] [-func names] [-unexported] [-replay=false] [-maxlen n] [-loop n] [-depth n] <package>   bounded symbolic execution (needs z3)
 go2lean zorya  run|replay [-dir zorya] [-ghidra dir] [-seed aaaa] [-results f.json] <binary>   concolic execution of a compiled program, reports replayed
@@ -697,6 +697,12 @@ go2lean chain -repo "$F" -matrix -tags n6.1,n7.1,n8.0
 go2lean chain -repo "$F" -at n7.1 -impact rce \
   -cflags "-I$F,-DHAVE_AV_CONFIG_H" \
   "$F/libavcodec/exr.c" "$F/libavcodec/vvc/ps.c"
+
+# A source and a sink can be in different functions. -lib compiles and
+# links more C files into one module; the summary pass then reports a
+# caller's argument that reaches a callee's sink at the call site.
+go2lean chain -cflags "-Isrc/include,-Isrc" \
+  -lib "src/read.c,src/obu.c,src/avif.c" src/stream.c
 ```
 
 The run resolves the revision, evaluates each instance over the commit
@@ -712,7 +718,13 @@ it. The next step is a C spec over the same entry point and
 `-live` restricts the scan to chains whose instances are still in the
 target. Without it, every chain matching `-impact` is scanned, which is how
 a fix's pattern is turned onto the functions it did not reach (a sibling).
-The scanner is intraprocedural in this version; see
+
+`-lib` links the named files with the target (`llvm-link`, override with
+`-llvm-link`), and the interprocedural pass summarizes each function's
+parameters and return. A caller's argument that reaches a callee's sink is
+reported at the call site, with the `site` column showing
+`caller:line → callee:line`; `-interproc` runs the same pass within one
+file. Without it, the scan stays one function at a time; see
 [the limits](chains/bindings/ffmpeg.md#limits).
 
 ## C and LLVM IR
