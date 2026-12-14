@@ -1,0 +1,315 @@
+package quic
+
+import (
+	"context"
+
+	"github.com/quic-go/quic-go/internal/ackhandler"
+	"github.com/quic-go/quic-go/internal/monotime"
+	"github.com/quic-go/quic-go/internal/protocol"
+	"github.com/quic-go/quic-go/internal/utils"
+	"github.com/quic-go/quic-go/internal/wire"
+)
+
+// go2lean:spec ConnectionIDFromBytes
+// SpecConnectionIDFromBytesRoundTrip: for b no longer than 20 bytes, the resulting
+// ConnectionID has the same length and the same bytes as b.
+func SpecConnectionIDFromBytesRoundTrip(b []byte, ret ConnectionID) bool {
+	if len(b) > 20 {
+		return true
+	}
+	if ret.Len() != len(b) {
+		return false
+	}
+	got := ret.Bytes()
+	if len(got) != len(b) {
+		return false
+	}
+	for i := range b {
+		if got[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// go2lean:spec Config.Clone
+// SpecConfigClonePreservesFields: Clone returns a copy whose fields equal the
+// original's. This checks every comparable field of Config (Clone is
+// currently a single `*c` struct copy, so a future field-by-field rewrite
+// that forgets one field is exactly the kind of one-line regression this is
+// meant to catch), plus nil-ness for the three function-valued fields
+// (functions are not comparable, so nil-ness is the strongest check
+// available for them).
+func SpecConfigClonePreservesFields(c *Config, ret *Config) bool {
+	if c == nil || ret == nil {
+		return true
+	}
+	if ret.HandshakeIdleTimeout != c.HandshakeIdleTimeout ||
+		ret.MaxIdleTimeout != c.MaxIdleTimeout ||
+		ret.KeepAlivePeriod != c.KeepAlivePeriod ||
+		ret.EnableDatagrams != c.EnableDatagrams ||
+		ret.InitialPacketSize != c.InitialPacketSize ||
+		ret.MaxIncomingStreams != c.MaxIncomingStreams ||
+		ret.MaxIncomingUniStreams != c.MaxIncomingUniStreams ||
+		ret.DisablePathMTUDiscovery != c.DisablePathMTUDiscovery ||
+		ret.Allow0RTT != c.Allow0RTT ||
+		ret.EnableStreamResetPartialDelivery != c.EnableStreamResetPartialDelivery ||
+		ret.RequireStreamCreditRelease != c.RequireStreamCreditRelease ||
+		ret.InitialStreamReceiveWindow != c.InitialStreamReceiveWindow ||
+		ret.MaxStreamReceiveWindow != c.MaxStreamReceiveWindow ||
+		ret.InitialConnectionReceiveWindow != c.InitialConnectionReceiveWindow ||
+		ret.MaxConnectionReceiveWindow != c.MaxConnectionReceiveWindow {
+		return false
+	}
+	if (ret.TokenStore == nil) != (c.TokenStore == nil) {
+		return false
+	}
+	if (ret.GetConfigForClient == nil) != (c.GetConfigForClient == nil) {
+		return false
+	}
+	if (ret.AllowConnectionWindowIncrease == nil) != (c.AllowConnectionWindowIncrease == nil) {
+		return false
+	}
+	if (ret.Tracer == nil) != (c.Tracer == nil) {
+		return false
+	}
+	if len(ret.Versions) != len(c.Versions) {
+		return false
+	}
+	for i := range c.Versions {
+		if ret.Versions[i] != c.Versions[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// sendStreamEvent drives one step of the SendStream reset/completion state
+// machine. Kind selects the operation (taken mod 12); Code is used as an
+// error code, and (for the data-writing event) to derive the payload, where
+// one is needed.
+type sendStreamEvent struct {
+	Kind uint8
+	Code uint8
+}
+
+// sendStreamCompletionSender is a minimal streamSender that only records how
+// many times onStreamCompleted fired for the stream under test.
+type sendStreamCompletionSender struct {
+	completed int
+}
+
+func (s *sendStreamCompletionSender) onHasConnectionData()                          {}
+func (s *sendStreamCompletionSender) onHasStreamData(protocol.StreamID, *SendStream) {}
+func (s *sendStreamCompletionSender) onHasStreamRetransmission(protocol.StreamID, *SendStream) {
+}
+func (s *sendStreamCompletionSender) onHasStreamControlFrame(protocol.StreamID, streamControlFrameGetter) {
+}
+func (s *sendStreamCompletionSender) updateStreamPriority(protocol.StreamID)                    {}
+func (s *sendStreamCompletionSender) recordStreamPriorityUpdated(protocol.StreamID, int8, bool) {}
+func (s *sendStreamCompletionSender) supportsResetStreamAt() bool                               { return true }
+func (s *sendStreamCompletionSender) onStreamCompleted(protocol.StreamID)                       { s.completed++ }
+func (s *sendStreamCompletionSender) onStreamCreditReleased(protocol.StreamID)                  {}
+
+// pendingFrame is a frame handed out by popStreamFrame/getControlFrame whose
+// OnAcked/OnLost callback has not fired yet. Modelling this delay (instead of
+// firing the callback in the same step it was produced) lets later events
+// replay the ack/loss that drives SendStream's own bookkeeping
+// (numOutstandingFrames, retransmissionQueue) and, through it,
+// isNewlyCompleted.
+type pendingFrame struct {
+	handler ackhandler.FrameHandler
+	frame   wire.Frame
+}
+
+// reliableBytesBefore sums, over nextFrame and retransmissionQueue, the
+// number of bytes each frame contributes to the half-open range [0, limit).
+// It is a test-only measuring stick, not a reimplementation of any package
+// logic: it lets the spec compare "how much of the data up to the reliable
+// offset is still buffered" before and after a CancelWrite call.
+func reliableBytesBefore(limit protocol.ByteCount, nextFrame *wire.StreamFrame, retransmissionQueue []*wire.StreamFrame) protocol.ByteCount {
+	var total protocol.ByteCount
+	add := func(offset, length protocol.ByteCount) {
+		end := offset + length
+		if end > limit {
+			end = limit
+		}
+		if end > offset {
+			total += end - offset
+		}
+	}
+	if nextFrame != nil {
+		add(nextFrame.Offset, nextFrame.DataLen())
+	}
+	for _, f := range retransmissionQueue {
+		add(f.Offset, f.DataLen())
+	}
+	return total
+}
+
+// go2lean:sequence SendStream.CancelWrite
+// SeqSendStreamCompletionRequiresDocumentedCondition: a SendStream never
+// reports completion (onStreamCompleted) unless the condition documented
+// directly above SendStream.isNewlyCompleted in send_stream.go holds:
+//
+//	"The stream is also completed if:
+//	 1. the application called CancelWrite, or
+//	 2. we received a STOP_SENDING, and
+//	    * the application consumed the error via Write, or
+//	    * the application called Close"
+//
+// (plus the always-available condition that the FIN was sent), AND none of
+// numOutstandingFrames, retransmissionQueue, or queuedResetStreamFrame (the
+// package's own bookkeeping of frames still awaiting their ack/loss
+// notification, read directly since this spec lives in the same package)
+// indicate unfinished business. The property deliberately does not require
+// completion to fire eventually (a liveness detail depending on pending
+// frames actually being acknowledged, not a correctness one): it only
+// checks that it is never reported too early, and never more than once.
+//
+// It additionally checks CancelWrite's reliable-boundary truncation
+// (exercised once the model has written and buffered real data, and
+// SetReliableBoundary has marked some of it reliable): once reset, buffered
+// data that is NOT a reservation made by TryWriteAll (in nextFrame or
+// retransmissionQueue) never extends past the reliable offset, and the
+// truncation performed by CancelWrite itself never drops bytes that were at
+// or before the reliable offset.
+//
+// Reserved data (nextFrameReserved) is exempt from the "never extends past
+// the reliable offset" half of the check: CancelWrite intentionally leaves
+// it buffered past the reliable offset (see the comment above the
+// nextFrameReserved check in SendStream.CancelWrite: "Reserved data counts
+// toward the Final Size. It is kept, but not sent."); what is actually
+// placed on the wire is clamped separately, by maxDataLen in
+// popNewStreamFrameForPacket. An earlier version of this spec checked
+// nextFrame unconditionally and was falsified by Go's fuzzer on real code
+// for exactly this documented, intentional case.
+func SeqSendStreamCompletionRequiresDocumentedCondition(events []sendStreamEvent) bool {
+	sid := protocol.StreamID(4)
+	rttStats := utils.NewRTTStats()
+	cfc := newConnectionFlowController(protocol.ByteCount(1<<30), protocol.ByteCount(1<<30), nil, rttStats, utils.DefaultLogger)
+	sfc := newStreamFlowController(sid, cfc, protocol.ByteCount(1<<30), protocol.ByteCount(1<<30), protocol.ByteCount(1<<30), rttStats, utils.DefaultLogger)
+	sender := &sendStreamCompletionSender{}
+	s := newSendStream(context.Background(), sid, sender, sfc)
+
+	var pending []pendingFrame
+
+	check := func() bool {
+		if sender.completed > 1 {
+			return false
+		}
+		if sender.completed > 0 {
+			predicate := s.finSent || (s.resetErr != nil && (s.cancellationFlagged || s.finishedWriting))
+			if !predicate {
+				return false
+			}
+			if s.numOutstandingFrames != 0 || len(s.retransmissionQueue) != 0 || s.queuedResetStreamFrame != nil {
+				return false
+			}
+		}
+		// Once reset with a reliable boundary set, unreserved buffered data
+		// must never extend past that boundary: nothing the stream still
+		// tries to send unprompted should lie strictly after the reliable
+		// offset. Reserved data (TryWriteAll) is exempt: see the doc comment
+		// above.
+		if s.resetErr != nil {
+			if ro := s.reliableOffset(); ro > 0 {
+				if s.nextFrame != nil && !s.nextFrameReserved && s.nextFrame.Offset+s.nextFrame.DataLen() > ro {
+					return false
+				}
+				for _, f := range s.retransmissionQueue {
+					if f.Offset+f.DataLen() > ro {
+						return false
+					}
+				}
+			}
+		}
+		return true
+	}
+
+	for _, ev := range events {
+		switch ev.Kind % 12 {
+		case 0:
+			_, _ = s.Write(nil)
+		case 1:
+			_ = s.Close()
+		case 2:
+			// Capture the pre-reset state when this is the call that
+			// actually performs the reset (resetErr was nil going in):
+			// that is the only call during which CancelWrite truncates
+			// buffered data against the reliable offset.
+			firstReset := s.resetErr == nil
+			var preReliable, preBytes protocol.ByteCount
+			if firstReset {
+				preReliable = s.reliableOffset()
+				preBytes = reliableBytesBefore(preReliable, s.nextFrame, s.retransmissionQueue)
+			}
+			s.CancelWrite(StreamErrorCode(ev.Code))
+			if firstReset && preReliable > 0 {
+				postReliable := s.reliableOffset()
+				if postReliable != preReliable {
+					return false
+				}
+				postBytes := reliableBytesBefore(postReliable, s.nextFrame, s.retransmissionQueue)
+				// No byte at or before the reliable offset should have been
+				// dropped by the truncation CancelWrite just performed.
+				if postBytes != preBytes {
+					return false
+				}
+			}
+		case 3:
+			s.SetReliableBoundary()
+		case 4:
+			s.handleStopSendingFrame(&wire.StopSendingFrame{StreamID: sid, ErrorCode: StreamErrorCode(ev.Code)})
+		case 5:
+			// Pop a frame to send. Once real data has been written (case
+			// 11), this can carry actual payload bytes, not just the FIN.
+			// Its ack/loss is deferred to a later event (cases 9/10)
+			// instead of firing immediately.
+			sf, blocked, _ := s.popStreamFrame(protocol.ByteCount(1200), Version1)
+			if sf.Frame != nil && sf.Handler != nil {
+				pending = append(pending, pendingFrame{handler: sf.Handler, frame: sf.Frame})
+			}
+			if blocked.Frame != nil && blocked.Handler != nil {
+				pending = append(pending, pendingFrame{handler: blocked.Handler, frame: blocked.Frame})
+			}
+		case 6:
+			cf, ok, _ := s.getControlFrame(monotime.Now())
+			if ok && cf.Handler != nil {
+				pending = append(pending, pendingFrame{handler: cf.Handler, frame: cf.Frame})
+			}
+		case 7:
+			_ = s.TryWriteAll(nil)
+		case 8:
+			_, _ = s.WriteWithLimit(nil, nil)
+		case 9:
+			// The oldest outstanding frame's ack arrives.
+			if len(pending) > 0 {
+				p := pending[0]
+				pending = pending[1:]
+				p.handler.OnAcked(p.frame)
+			}
+		case 10:
+			// The oldest outstanding frame is declared lost.
+			if len(pending) > 0 {
+				p := pending[0]
+				pending = pending[1:]
+				p.handler.OnLost(p.frame)
+			}
+		case 11:
+			// Write real, non-empty data, so later events (SetReliableBoundary,
+			// popStreamFrame, CancelWrite) have actual buffered bytes to act on
+			// instead of only ever producing/truncating an empty FIN frame.
+			n := int(ev.Code%7) + 1
+			payload := make([]byte, n)
+			for i := range payload {
+				payload[i] = byte(i) + ev.Code
+			}
+			_, _ = s.Write(payload)
+		}
+		if !check() {
+			return false
+		}
+	}
+	return true
+}

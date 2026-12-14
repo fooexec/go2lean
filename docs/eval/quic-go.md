@@ -398,6 +398,80 @@ on every path tried, and a strong state-machine spec is still hard to get
 right in one or two agent rounds — each round so far has debugged the spec,
 not the package.
 
+### The reset-path spec, finished (2026-12-14)
+
+The revision above was never committed; this reconstructs it (#374:
+strengthen agent-written sequence specs for protocol state machines),
+informed by
+the completion rule quoted directly from `send_stream.go`'s own doc comment
+above `isNewlyCompleted` (the strongest oracle available here: a documented
+contract, not a restatement of the body):
+
+> The stream is also completed if:
+> 1. the application called CancelWrite, or
+> 2. we received a STOP_SENDING, and
+>    * the application consumed the error via Write, or
+>    * the application called Close
+
+A git blame check against a fresh checkout (HEAD `1609d9a`) confirmed this
+exact rule predates the 2026-11-22 run (introduced 2026-11-10) and is
+unchanged since: the bug really was in the spec, as concluded above, not in
+quic-go. Two `go2lean agent -llm claude-code` rounds, guided with this quote
+and the prior round's prose, on the real root package:
+
+- **Round 1** (`SeqSendStreamCompletionRequiresDocumentedCondition`):
+  drives `Write`, `Close`, `CancelWrite`, `SetReliableBoundary`, a remote
+  STOP_SENDING, and the ack/loss of popped frames; checks the quoted rule
+  and "`onStreamCompleted` fires at most once, never while a popped frame
+  is still outstanding". Held (2.8M native-fuzzer execs, 90s). Mutation:
+  2 of 24 after the first write, 4 of 24 after one agent self-repair round
+  (the agent's own diagnosis: the three "reset" flags are sticky, so the
+  predicate is vacuously satisfied for the rest of any trace after the
+  first `CancelWrite`/`Close`, and the spec stops constraining anything
+  once that happens). Of the 24 mutants tried, only 5 are inside
+  `SendStream` itself; the rest are in dependency code (`Conn`,
+  `streamsMap`, other stream types) this sequence spec never calls through
+  — `-deps=true` pulls them into the mutation pool but they are not
+  informative about this spec's strength. A caution for any mutation score
+  read off a `-deps=true` run: the denominator is not scoped to what the
+  spec can reach.
+- **Round 2**, guided with the 5 in-scope survivors and a hypothesis to
+  check (the spec never writes real data, so `CancelWrite`'s
+  reliable-offset truncation of `nextFrame`/`retransmissionQueue` is never
+  reached): the agent confirmed it, rewrote the spec to write real bytes
+  and to read the package's own `numOutstandingFrames` /
+  `retransmissionQueue` / `queuedResetStreamFrame` directly (spec and
+  target share a package), and added a check on `CancelWrite`'s
+  reliable-boundary truncation. Its first version was too strong: Go's own
+  fuzzer, 5s, found `cx_..._random_s42` (`go test fuzz v1
+  []byte("11000000000000000A00000000000000090000000000000002")`), real
+  code, not the model. The agent traced it to `CancelWrite`'s own comment —
+  "Reserved data counts toward the Final Size. It is kept, but not sent" —
+  data reserved against flow control by `TryWriteAll` is deliberately left
+  past the reliable offset; only what is actually sent is clamped, by
+  `maxDataLen` in `popNewStreamFrameForPacket`. Restated with a
+  `nextFrameReserved` exemption, matching the real guard. **A spec wrong in
+  the stronger direction this time, and a real tool — the native fuzzer on
+  real code, not the model — caught it**, the case this project's whole
+  replay stage exists for.
+  The fix leaves one reproducible spurious counterexample (same seed,
+  `events_len:7`): `wire.GetStreamFrame`'s `sync.Pool` is modelled as
+  always calling `New` (#105's fix), never as returning an object `Put`
+  back, and the spec also crosses a call through a function value the
+  model does not know the effects of. Both are known, intentional
+  under-approximations (`gaps.go` against the run's workspace lists them as
+  the only two `assumption`-kind entries); recorded on #46 rather than
+  worked around in the spec. The run never reaches mutation testing for
+  this revision as a result (mutation only runs after a clean hold), so
+  there is no updated score for the finished spec — a case where a spec
+  getting more honest about the real state traded a number for a model
+  limitation instead of clearing it.
+
+The spec file is [`docs/eval/quic-go/sendstream_specs_test.go.txt`](quic-go/sendstream_specs_test.go.txt).
+No defect in quic-go either round; the send state machine, including the
+reset and reliable-boundary paths, agrees with the documented rule on
+everything both rounds drove it through.
+
 ### The receive side (2026-11-22)
 
 A spec for the receive stream (`SeqReceiveStreamRFC`, driving
