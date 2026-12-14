@@ -99,7 +99,7 @@ type sendStreamCompletionSender struct {
 	completed int
 }
 
-func (s *sendStreamCompletionSender) onHasConnectionData()                          {}
+func (s *sendStreamCompletionSender) onHasConnectionData()                           {}
 func (s *sendStreamCompletionSender) onHasStreamData(protocol.StreamID, *SendStream) {}
 func (s *sendStreamCompletionSender) onHasStreamRetransmission(protocol.StreamID, *SendStream) {
 }
@@ -158,14 +158,25 @@ func reliableBytesBefore(limit protocol.ByteCount, nextFrame *wire.StreamFrame, 
 //	    * the application consumed the error via Write, or
 //	    * the application called Close"
 //
-// (plus the always-available condition that the FIN was sent), AND none of
-// numOutstandingFrames, retransmissionQueue, or queuedResetStreamFrame (the
-// package's own bookkeeping of frames still awaiting their ack/loss
-// notification, read directly since this spec lives in the same package)
-// indicate unfinished business. The property deliberately does not require
-// completion to fire eventually (a liveness detail depending on pending
-// frames actually being acknowledged, not a correctness one): it only
-// checks that it is never reported too early, and never more than once.
+// (plus the always-available condition that the FIN was sent), AND neither
+// numOutstandingFrames nor retransmissionQueue (the package's own
+// bookkeeping of frames still awaiting their ack/loss notification, read
+// directly since this spec lives in the same package) indicates unfinished
+// business. The property deliberately does not require completion to fire
+// eventually (a liveness detail depending on pending frames actually being
+// acknowledged, not a correctness one): it only checks that it is never
+// reported too early, and never more than once.
+//
+// queuedResetStreamFrame is deliberately NOT included in that check:
+// CancelWrite's own doc comment says "When called after [Close], it aborts
+// reliable delivery of outstanding stream data. Note that there is no
+// guarantee if the peer will receive the FIN or the cancellation error
+// first" -- so calling CancelWrite again after the stream already reported
+// completion (FIN sent and acked) is documented, legitimate, and queues a
+// fresh RESET_STREAM frame that has not been sent yet. An earlier version
+// of this spec required queuedResetStreamFrame to be nil once completed and
+// was falsified by Go's fuzzer on real code for exactly this documented,
+// intentional race.
 //
 // It additionally checks CancelWrite's reliable-boundary truncation
 // (exercised once the model has written and buffered real data, and
@@ -203,7 +214,7 @@ func SeqSendStreamCompletionRequiresDocumentedCondition(events []sendStreamEvent
 			if !predicate {
 				return false
 			}
-			if s.numOutstandingFrames != 0 || len(s.retransmissionQueue) != 0 || s.queuedResetStreamFrame != nil {
+			if s.numOutstandingFrames != 0 || len(s.retransmissionQueue) != 0 {
 				return false
 			}
 		}
