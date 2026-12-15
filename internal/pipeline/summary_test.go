@@ -2,6 +2,9 @@ package pipeline
 
 import (
 	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -78,6 +81,94 @@ func TestWriteBriefRuntimeErrorsFirst(t *testing.T) {
 	}
 	if strings.Count(got, "an explicit panic of the package") != 1 {
 		t.Errorf("the explicit panic is not labelled once:\n%s", got)
+	}
+}
+
+// writeFuzzResult drops a go2lean-fuzz round-0 result file where
+// internal/fuzzexport.Run would, so Summarize can read it back.
+func writeFuzzResult(t *testing.T, root, property, status, message string) {
+	t.Helper()
+	dir := filepath.Join(root, "fuzz")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(map[string]string{"property": property, "status": status, "message": message})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, property+".json"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A model-confirmed violation that go2lean fuzz holds on is exactly the
+// case #317 lost in a hand-written write-up: Summarize must flag it
+// itself, from each engine's own record.
+func TestSummarizeFlagsConfirmedButFuzzHeld(t *testing.T) {
+	w := contract.Workspace{Root: t.TempDir()}
+	if err := w.WriteProperty(&contract.Property{ID: "p1", Target: "t1", Kind: contract.KindNoPanic, Frontend: "gossa"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.WriteCounterexample(&contract.Counterexample{ID: "cx1", Property: "p1", Frontend: "gossa", Engine: "random", Inputs: map[string]string{}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.WriteVerdict(&contract.Verdict{Counterexample: "cx1", Status: contract.VerdictConfirmed}); err != nil {
+		t.Fatal(err)
+	}
+	writeFuzzResult(t, w.Root, "p1", "held", "")
+
+	s, err := Summarize(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Disagreements) != 1 || s.Disagreements[0].Property != "p1" || s.Disagreements[0].Model != "confirmed" || s.Disagreements[0].Fuzz != "held" {
+		t.Fatalf("want one confirmed/held disagreement on p1, got %+v", s.Disagreements)
+	}
+	var out bytes.Buffer
+	s.WriteMarkdown(&out)
+	if got := out.String(); !strings.Contains(got, "Engine disagreements (1)") || !strings.Contains(got, "`p1`") {
+		t.Errorf("markdown does not report the disagreement:\n%s", got)
+	}
+	out.Reset()
+	s.WriteBrief(&out, "out/summary.md")
+	if got := out.String(); !strings.Contains(got, "1 disagreement between the model and go2lean fuzz") {
+		t.Errorf("brief does not report the disagreement:\n%s", got)
+	}
+}
+
+// go2lean fuzz violating a property the model searched but never confirmed
+// is the symmetric case (it could equally be a spurious model verdict, or
+// a real bug the model's own search missed): also flagged.
+func TestSummarizeFlagsFuzzViolatedButModelDidNot(t *testing.T) {
+	w := contract.Workspace{Root: t.TempDir()}
+	if err := w.WriteProperty(&contract.Property{ID: "p2", Target: "t2", Kind: contract.KindNoPanic, Frontend: "gossa"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.WriteHuntRecord(&contract.HuntRecord{Property: "p2", Summary: "held"}); err != nil {
+		t.Fatal(err)
+	}
+	writeFuzzResult(t, w.Root, "p2", "violated", "go2lean: SpecP2 is false")
+
+	s, err := Summarize(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Disagreements) != 1 || s.Disagreements[0].Property != "p2" || s.Disagreements[0].Model != "no counterexample" || s.Disagreements[0].Fuzz != "violated" {
+		t.Fatalf("want one no-counterexample/violated disagreement on p2, got %+v", s.Disagreements)
+	}
+
+	// A property the model never even searched is not a disagreement.
+	w2 := contract.Workspace{Root: t.TempDir()}
+	if err := w2.WriteProperty(&contract.Property{ID: "p3", Target: "t3", Kind: contract.KindNoPanic, Frontend: "gossa"}); err != nil {
+		t.Fatal(err)
+	}
+	writeFuzzResult(t, w2.Root, "p3", "violated", "go2lean: SpecP3 is false")
+	s2, err := Summarize(w2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s2.Disagreements) != 0 {
+		t.Errorf("an unsearched property should not be a disagreement, got %+v", s2.Disagreements)
 	}
 }
 

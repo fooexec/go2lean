@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -15,11 +16,68 @@ import (
 // Summary aggregates a workspace: every verdict grouped by status and every
 // proof result, so a sweep over many packages can be read in one place.
 type Summary struct {
-	Confirmed    []Finding
-	Spurious     []Finding
-	Inconclusive []Finding
-	Proofs       map[contract.ProofStatus]int
-	Properties   int
+	Confirmed     []Finding
+	Spurious      []Finding
+	Inconclusive  []Finding
+	Proofs        map[contract.ProofStatus]int
+	Properties    int
+	Disagreements []Disagreement
+}
+
+// Disagreement is one property where the Lean model's search and Go's
+// fuzzer (go2lean fuzz, internal/fuzzexport) do not agree, read from each
+// engine's own record rather than from a log (#317: a confirmed model
+// counterexample was written up as "held" because the fuzzer, on an
+// unseeded target, happened to miss it). It is always worth a human
+// reading: the model's own claim is not always the right one either.
+type Disagreement struct {
+	Property string
+	// Model is the model's status for Property: "confirmed", "spurious",
+	// "inconclusive", or "no counterexample" (searched, nothing found).
+	Model string
+	// Fuzz is the recorded fuzzexport.Result.Status: "violated" or "held"
+	// (never "error": that is an infrastructure failure, not a verdict).
+	Fuzz string
+	// Message is the fuzzer's failure message, when Fuzz is "violated".
+	Message string
+}
+
+// fuzzResult is the subset of fuzzexport.Result's JSON this package reads;
+// kept local instead of importing fuzzexport, which already depends on
+// this package's sibling contract.
+type fuzzResult struct {
+	Status  string `json:"status"`
+	Message string `json:"message,omitempty"`
+}
+
+// fuzzRoundSuffix marks a later failure class of the same property
+// (fuzzexport.writeResult, round>0, #355): the round-0 file alongside it,
+// named after the property with no suffix, already reflects whether the
+// property was ultimately held or violated, so only that one is read.
+var fuzzRoundSuffix = regexp.MustCompile(`\.\d+\.json$`)
+
+// readFuzzResults reads every property's round-0 go2lean-fuzz result from
+// <root>/fuzz/ (internal/fuzzexport.Run), keyed by property id. A property
+// go2lean fuzz never ran is simply absent.
+func readFuzzResults(root string) map[string]fuzzResult {
+	matches, _ := filepath.Glob(filepath.Join(root, "fuzz", "*.json"))
+	out := map[string]fuzzResult{}
+	for _, m := range matches {
+		base := filepath.Base(m)
+		if fuzzRoundSuffix.MatchString(base) {
+			continue
+		}
+		b, err := os.ReadFile(m)
+		if err != nil {
+			continue
+		}
+		var r fuzzResult
+		if json.Unmarshal(b, &r) != nil {
+			continue
+		}
+		out[strings.TrimSuffix(base, ".json")] = r
+	}
+	return out
 }
 
 // Finding is one verdict with the records it points at.
@@ -94,7 +152,61 @@ func Summarize(w contract.Workspace) (*Summary, error) {
 			s.Inconclusive = append(s.Inconclusive, f)
 		}
 	}
+	s.Disagreements = buildDisagreements(w, props, s)
 	return s, nil
+}
+
+// buildDisagreements compares the model's own verdicts against go2lean
+// fuzz's persisted results (#317) for every property either engine has an
+// opinion on. A property confirmed by the model is a finding whatever the
+// fuzzer says, so only two shapes are worth a human's attention: the model
+// confirmed it and the fuzzer, given the same time, did not; or the
+// fuzzer violated it and the model did not confirm it (no counterexample,
+// or one that did not hold up to replay).
+func buildDisagreements(w contract.Workspace, props []*contract.Property, s *Summary) []Disagreement {
+	modelStatus := map[string]contract.VerdictStatus{}
+	for _, f := range s.Confirmed {
+		if f.Property != nil {
+			modelStatus[f.Property.ID] = contract.VerdictConfirmed
+		}
+	}
+	for _, f := range s.Spurious {
+		if f.Property != nil && modelStatus[f.Property.ID] != contract.VerdictConfirmed {
+			modelStatus[f.Property.ID] = contract.VerdictSpurious
+		}
+	}
+	for _, f := range s.Inconclusive {
+		if f.Property == nil {
+			continue
+		}
+		if _, ok := modelStatus[f.Property.ID]; !ok {
+			modelStatus[f.Property.ID] = contract.VerdictInconclusive
+		}
+	}
+	fuzzResults := readFuzzResults(w.Root)
+	var out []Disagreement
+	for _, p := range props {
+		fr, fuzzed := fuzzResults[p.ID]
+		if !fuzzed {
+			continue
+		}
+		status, hasModelVerdict := modelStatus[p.ID]
+		switch {
+		case status == contract.VerdictConfirmed && fr.Status == "held":
+			out = append(out, Disagreement{Property: p.ID, Model: "confirmed", Fuzz: "held"})
+		case fr.Status == "violated" && status != contract.VerdictConfirmed:
+			if !hasModelVerdict && w.HuntRecord(p.ID) == nil {
+				continue // the model never searched this property
+			}
+			modelLabel := "no counterexample"
+			if hasModelVerdict {
+				modelLabel = string(status)
+			}
+			out = append(out, Disagreement{Property: p.ID, Model: modelLabel, Fuzz: "violated", Message: fr.Message})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Property < out[j].Property })
+	return out
 }
 
 // tierTitles head the confirmed findings by rank (internal/poc/rank.go);
@@ -121,9 +233,31 @@ func (s *Summary) WriteMarkdown(out io.Writer) {
 	for _, f := range s.Confirmed {
 		byTier[tier(f)] = append(byTier[tier(f)], f)
 	}
-	fmt.Fprintf(out, "# go2lean summary\n\n%d properties; %d confirmed (%d at tier 1, %d at tier 2, %d at tier 3, %d at tier 4, %d unranked), %d spurious, %d inconclusive; proofs: %v\n\n",
+	fmt.Fprintf(out, "# go2lean summary\n\n%d properties; %d confirmed (%d at tier 1, %d at tier 2, %d at tier 3, %d at tier 4, %d unranked), %d spurious, %d inconclusive; proofs: %v",
 		s.Properties, len(s.Confirmed), len(byTier[1]), len(byTier[2]), len(byTier[3]), len(byTier[4]), len(byTier[0]),
 		len(s.Spurious), len(s.Inconclusive), s.Proofs)
+	if n := len(s.Disagreements); n > 0 {
+		fmt.Fprintf(out, "; %s between the model and go2lean fuzz", plural(n, "disagreement"))
+	}
+	fmt.Fprintln(out)
+	fmt.Fprintln(out)
+	if len(s.Disagreements) > 0 {
+		fmt.Fprintf(out, "## Engine disagreements (%d)\n\n", len(s.Disagreements))
+		fmt.Fprintf(out, "Read each of these by hand (#317): the model's own verdict is not always the right one either.\n\n")
+		for _, d := range s.Disagreements {
+			switch {
+			case d.Model == "confirmed":
+				fmt.Fprintf(out, "- `%s`: the model confirmed a violation, but go2lean fuzz held — check the fuzz target's seeds and reach before trusting either verdict alone.\n", d.Property)
+			default:
+				fmt.Fprintf(out, "- `%s`: go2lean fuzz violated it (model: %s)", d.Property, d.Model)
+				if d.Message != "" {
+					fmt.Fprintf(out, " — %s", d.Message)
+				}
+				fmt.Fprintln(out)
+			}
+		}
+		fmt.Fprintln(out)
+	}
 	section := func(title string, fs []Finding) {
 		if len(fs) == 0 {
 			return
@@ -269,6 +403,9 @@ func (s *Summary) WriteBrief(out io.Writer, path string) {
 		fmt.Fprintf(out, "  %d more confirmed that depend on what callers pass or on package state (unexported functions, nil arguments, forged state): ranked in %s\n", n, path)
 	}
 	fmt.Fprintf(out, "  %d spurious, %d inconclusive\n", len(s.Spurious), len(s.Inconclusive))
+	if n := len(s.Disagreements); n > 0 {
+		fmt.Fprintf(out, "  %s between the model and go2lean fuzz: read them by hand in %s (#317)\n", plural(n, "disagreement"), path)
+	}
 	fmt.Fprintf(out, "  full summary: %s\n", path)
 }
 
