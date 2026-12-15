@@ -127,6 +127,12 @@ inductive Op where
   | loadPtr
   /-- `store v, p`: args `[v, p]`. -/
   | store
+  /-- A sequentially consistent atomic load of a `w`-bit integer (C's
+  `atomic_load`): an acquire of the location, and an atomic read. -/
+  | atomicLoad (w : Nat)
+  /-- A sequentially consistent atomic store of `v`: args `[v, p]`. A
+  release of the location, and an atomic write. -/
+  | atomicStore (w : Nat)
   /-- `getelementptr`: args `p :: idxs`; the address is `p + offset +
   Σ idx * stride` with each index signed. -/
   | gep (offset : Int) (strides : List Int)
@@ -709,6 +715,10 @@ def denote (_ : Unit) (heap : Heap Val) : Op → List Val → Res (Val × Heap V
       | .poison => .poison
       | .val x => .val (if x == 1#1 then 1#8 else 0#8))) p
   | .store, [v, .ptr p] => storeAt heap v p
+  | .atomicLoad w, [.ptr p] => loadIntAt heap w p
+  | .atomicStore w, [.int w' v, .ptr p] =>
+    if h : w' = w then storeAt heap (.int w (v.cast h)) p else .panic .modelStuck
+  | .atomicStore _, _ => .panic .modelStuck
   | .gep offset strides, .ptr p :: idxs =>
     match p with
     | .poison => .ok (.ptr .poison, heap)
@@ -904,8 +914,47 @@ structure GlobalInit where
   bytes : List Nat
   relocs : List (Nat × Nat × Int)
 
+/-- The bytes a value occupies in memory (as `storeAt` writes them). -/
+def sizeOf : Val → Nat
+  | .int w _ => max 1 (w / 8)
+  | .ptr _ => 8
+  | _ => 0
+
+/-- The natural number a value is, 0 for anything else. -/
+def natOf : Val → Nat
+  | .int _ (.val x) => x.toNat
+  | _ => 0
+
+/-- The most bytes one operation's accesses list (its `memcpy` length, say). -/
+def maxAccessBytes : Nat := 4096
+
+/-- The one-byte locations starting at `p` (the concurrent machine's race
+detector works byte by byte; `size` is capped at `maxAccessBytes`). -/
+def bytePtrs (p : LPtr) (size : Nat) : List Val :=
+  match p with
+  | .val q => (List.range (min size maxAccessBytes)).map fun k =>
+      .ptr (.val ⟨q.object, q.address + k.toUInt64⟩)
+  | .poison => []
+
+/-- The heap accesses of an op, for the concurrent machine's race detector:
+reads (0), writes (1), an acquire (2) or release (3) of a location, and
+atomic reads (4) and writes (5). -/
+def accesses : Op → List Val → List (Val × Nat)
+  | .load w, [.ptr p] => (bytePtrs p (max 1 (w / 8))).map (·, 0)
+  | .loadPtr, [.ptr p] => (bytePtrs p 8).map (·, 0)
+  | .store, [v, .ptr p] => (bytePtrs p (sizeOf v)).map (·, 1)
+  | .memcpy _, [.ptr d, .ptr s, .int _ n] =>
+    (bytePtrs d (natOf (.int _ n))).map (·, 1) ++ (bytePtrs s (natOf (.int _ n))).map (·, 0)
+  | .memset, [.ptr d, _, .int _ n] => (bytePtrs d (natOf (.int _ n))).map (·, 1)
+  | .atomicLoad w, [.ptr p] =>
+    (bytePtrs p (max 1 (w / 8))).map (·, 4) ++ (bytePtrs p 1).map (·, 2)
+  | .atomicStore w, [_, .ptr p] =>
+    (bytePtrs p (max 1 (w / 8))).map (·, 5) ++ (bytePtrs p 1).map (·, 3)
+  | _, _ => []
+
 instance : Dialect Op Val Unit where
   denote := denote
+  accesses := accesses
   toBool
     | .int 1 (.val b) => some (b == 1#1)
     | _ => none

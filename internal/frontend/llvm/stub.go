@@ -31,16 +31,18 @@ type Func struct {
 	Issues []string
 	// Consts are the integer constants of the function, which the search
 	// tries as values (a magic number guarding a branch).
-	Consts   []int64
-	Internal bool
-	Builtin  bool
-	Spec     bool
+	Consts     []int64
+	Internal   bool
+	Builtin    bool
+	Spec       bool
+	Concurrent bool
 }
 
 // Model is a lowered module.
 type Model struct {
-	Funcs []Func
-	Lean  string
+	Funcs      []Func
+	Lean       string
+	Concurrent bool
 }
 
 func Compile(src, dir string, flags ...string) (string, error) { return "", errNoLLVM }

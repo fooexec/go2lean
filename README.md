@@ -40,8 +40,12 @@ under AddressSanitizer (C) is the judge.
   multi-file library (heap, strings, `ctype`, `strtod`, floats), builds
   inputs from its C types, searches for memory errors and for violations of
   specs written in C, runs libFuzzer where the model's search stops, and
-  replays every finding as a C program under AddressSanitizer
-  ([C and LLVM IR](docs/usage.md#c-and-llvm-ir), [C specs](docs/usage.md#specs-in-c)).
+  replays every finding as a C program under AddressSanitizer. A program
+  written against its small threading shim (`examples/llvm/race/g2l.h`)
+  runs in a concurrent machine whose thread schedules are searched for
+  data races, each racing access reported at its C source line from the
+  debug information of a `-g` build and confirmed under ThreadSanitizer
+  ([C and LLVM IR](docs/usage.md#c-and-llvm-ir), [races](docs/usage.md#threads-and-data-races), [C specs](docs/usage.md#specs-in-c)).
 - **Attack chains across versions** — a repository-free catalog of
   source → transform → guard → sink patterns, instantiated per target
   (FFmpeg first), with OSV's range model so a run can answer "is this

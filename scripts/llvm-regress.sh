@@ -1,6 +1,8 @@
 #!/bin/bash
 # Ground-truth regression for the LLVM line (#268): runs `go2lean llvm` on
-# every C example in examples/llvm and compares each function's outcome
+# every C example in examples/llvm (a library is its directory's spec.c,
+# a concurrency example a program of its own under race/) and compares each
+# function's outcome
 # with testdata/regress/llvm.golden. An outcome is the replay's verdict
 # (confirmed, spurious, ...) for a function where the search found
 # undefined behaviour, "exhausted" when the exhaustive engine found none
@@ -8,15 +10,19 @@
 # Needs LLVM 18's development files and sanitizer runtime (llvm-18-dev,
 # libclang-rt-18-dev) and the Lean toolchain.
 # usage: scripts/llvm-regress.sh <workspace> [-update]
+# GO2LEAN_LLVM_TAGS overrides the build tags of go2lean (llvm18): set it to
+# "byollvm llvm18" with CGO flags for a static LLVM install that is not
+# /usr/lib/llvm-18.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 WS=${1:?workspace}
 rm -rf "$WS"; mkdir -p "$WS"
-go build -tags llvm18 -o "$WS/g2l" ./cmd/go2lean
-for src in examples/llvm/*.c examples/llvm/*/spec.c; do
+go build -tags "${GO2LEAN_LLVM_TAGS:-llvm18}" -o "$WS/g2l" ./cmd/go2lean
+for src in examples/llvm/*.c examples/llvm/race/*.c examples/llvm/*/spec.c; do
   name=$(basename "$src" .c)
-  # A library of several files is a directory with a spec.c.
-  [ "$(dirname "$src")" = examples/llvm ] || name=$(basename "$(dirname "$src")")
+  # A library of several files is a directory with a spec.c: name it after
+  # the directory. A concurrency example under race/ keeps its file name.
+  [ "$(basename "$src")" = spec.c ] && name=$(basename "$(dirname "$src")")
   # An example may ask for flags on its first line (the fuzzer's budget).
   flags=$(sed -n '1s|^// go2lean-llvm-flags: ||p' "$src")
   # shellcheck disable=SC2086
@@ -37,7 +43,7 @@ for log in sorted(glob.glob(os.path.join(ws, "*.log"))):
         if fn is not None:
             out.append(f"{seen or 'none'} {name}.{fn}")
     for line in open(log):
-        m = re.match(r"^  (\S+)$", line.rstrip("\n"))
+        m = re.match(r"^  (\S+)( \(concurrent\))?$", line.rstrip("\n"))
         if m:
             flush()
             fn, seen = m.group(1), None
@@ -52,6 +58,8 @@ for log in sorted(glob.glob(os.path.join(ws, "*.log"))):
             continue
         if line.startswith("    no UB in ") and fn is not None and seen is None:
             seen = "exhausted" if "exhaustive: no UB on all" in line else "held"
+        if line.startswith("    no race in ") and fn is not None and seen is None:
+            seen = "held"
     flush()
 print("\n".join(out))
 PY

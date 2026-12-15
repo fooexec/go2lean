@@ -227,6 +227,14 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 	if out, err := lake(leanDir, "build", "go2lean-llvm-search"); err != nil {
 		return fmt.Errorf("lake build: %v\n%s", err, out)
 	}
+	// A concurrent program (it calls the concurrency shim) first runs in
+	// the concurrent machine: schedules of its threads are searched for a
+	// data race, and a race replays under ThreadSanitizer.
+	if model.Concurrent {
+		if err := raceSearch(ws, src, key, leanDir, model, opts, log); err != nil {
+			return err
+		}
+	}
 	skipped := 0
 	for _, fn := range model.Funcs {
 		if fn.Builtin || opts.SpecsOnly && !fn.Spec {
@@ -234,6 +242,12 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 		}
 		if fn.Internal && !opts.Internal && !fn.Spec {
 			skipped++
+			continue
+		}
+		if model.Concurrent && (fn.Name == "main" || fn.Concurrent) {
+			// The concurrent search above ran main's threads; a function
+			// that synchronises itself has no sequential behaviour, it
+			// only stops at its first thread operation.
 			continue
 		}
 		fmt.Fprintf(log, "  %s\n", fn.Name)
@@ -354,6 +368,205 @@ func fuzzLog(ws contract.Workspace, src, key string, fn llvmfe.Func, opts Option
 		fmt.Fprintf(log, "    -> %s %s%s\n", r.Verdict.Status, memTag(r.Verdict), firstLine(r.Verdict.Evidence.PanicMsg))
 	}
 	return nil
+}
+
+// concResult is the JSON line the concurrent search driver prints.
+type concResult struct {
+	Found       bool     `json:"found"`
+	Engine      string   `json:"engine"`
+	Trial       int      `json:"trial"`
+	Seed        int      `json:"seed"`
+	PanicAt     string   `json:"panic_at"`
+	Schedule    []RaceOp `json:"schedule"`
+	Assumptions []string `json:"assumptions"`
+	// HavocDependent: the race needs an unmodelled call's value.
+	HavocDependent bool           `json:"havoc_dependent"`
+	Trials         int            `json:"trials"`
+	Deadlocks      int            `json:"deadlocks"`
+	Stuck          int            `json:"stuck"`
+	OutOfFuel      int            `json:"out_of_fuel"`
+	StuckSites     map[string]int `json:"stuck_sites"`
+}
+
+// RaceOp is one step of the schedule that led to the race: the thread that
+// ran, and the operation it stopped at.
+type RaceOp struct {
+	Thread int    `json:"thread"`
+	Op     string `json:"op"`
+}
+
+// raceSearch searches schedules of a concurrent model's threads for a data
+// race, and replays the schedule under ThreadSanitizer.
+func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.Model, opts Options, log io.Writer) error {
+	mainIdx := -1
+	for _, fn := range model.Funcs {
+		if fn.Name == "main" {
+			mainIdx = fn.Index
+			break
+		}
+	}
+	if mainIdx < 0 {
+		fmt.Fprintf(log, "  concurrent program without main: no race search\n")
+		return nil
+	}
+	trials, fuel := opts.Trials, opts.Fuel
+	if trials == 0 {
+		trials = 200
+	}
+	if fuel == 0 {
+		fuel = 100000
+	}
+	spec := map[string]any{
+		"model": key, "conc": true, "func": mainIdx,
+		"trials": trials, "seed": opts.Seed, "fuel": fuel,
+	}
+	b, err := json.Marshal(spec)
+	if err != nil {
+		return err
+	}
+	specFile := filepath.Join(leanDir, "Search", key+"_race.json")
+	if err := os.MkdirAll(filepath.Dir(specFile), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(specFile, b, 0o644); err != nil {
+		return err
+	}
+	fmt.Fprintf(log, "  main (concurrent)\n")
+	out, err := exec.Command(filepath.Join(leanDir, ".lake", "build", "bin", "go2lean-llvm-search"), specFile).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("race search: %v\n%s", err, tail(string(out)))
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	var res concResult
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &res); err != nil {
+		return fmt.Errorf("race search: %v\n%s", err, tail(string(out)))
+	}
+	prop := fmt.Sprintf("p_llvm_%s_race", key)
+	if !res.Found {
+		if res.HavocDependent {
+			fmt.Fprintf(log, "    no race in %d schedules, but every candidate rests on unmodelled code\n", res.Trials)
+		} else {
+			fmt.Fprintf(log, "    no race in %d schedules (%d deadlocks, %d stuck, %d out of fuel)\n",
+				res.Trials, res.Deadlocks, res.Stuck, res.OutOfFuel)
+		}
+		sites := make([]string, 0, len(res.StuckSites))
+		for site := range res.StuckSites {
+			sites = append(sites, site)
+		}
+		sort.Slice(sites, func(i, j int) bool { return res.StuckSites[sites[i]] > res.StuckSites[sites[j]] })
+		for _, site := range sites {
+			fmt.Fprintf(log, "      stuck %d× at %s\n", res.StuckSites[site], site)
+		}
+		ws.WriteHuntRecord(&contract.HuntRecord{
+			Property: prop,
+			Summary: fmt.Sprintf("no race in %d schedules (%d deadlocks, %d stuck, %d out of fuel)",
+				res.Trials, res.Deadlocks, res.Stuck, res.OutOfFuel),
+		})
+		return nil
+	}
+	// The schedule as the counterexample's input: the replay cannot
+	// reproduce it (a real execution runs one interleaving), so what it
+	// says is whether the program races at all, which is the property.
+	var trace []string
+	for _, st := range res.Schedule {
+		trace = append(trace, fmt.Sprintf("t%d %s", st.Thread, st.Op))
+	}
+	cx := &contract.Counterexample{
+		ID:                fmt.Sprintf("cx_llvm_%s_race_conc_s%d", key, res.Seed),
+		Property:          prop,
+		Frontend:          "llvm",
+		Engine:            "conc",
+		Fuel:              fuel,
+		Inputs:            map[string]string{"schedule": strings.Join(trace, "\n")},
+		ModelOutput:       &contract.ModelOutput{Res: "panic", Panic: contract.PanicDataRace},
+		RevalidatedInLean: true,
+		PanicAt:           res.PanicAt,
+	}
+	if err := ws.WriteCounterexample(cx); err != nil {
+		return err
+	}
+	fmt.Fprintf(log, "    conc: model data race at trial %d, %s\n", res.Trial, res.PanicAt)
+	for _, a := range res.Assumptions {
+		fmt.Fprintf(log, "      rests on: %s\n", a)
+	}
+	if res.HavocDependent {
+		fmt.Fprintf(log, "      rests on: unmodelled code (every candidate did)\n")
+	}
+	v, err := replayRace(ws, src, cx, opts)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(log, "    -> %s %s\n", v.Status, firstLine(v.Evidence.PanicMsg))
+	return nil
+}
+
+// tsanReport is the line ThreadSanitizer prints when it finds a race.
+const tsanReport = "WARNING: ThreadSanitizer: data race"
+
+// replayRace builds the program as the real one (the shim forwards to
+// pthreads and C11 atomics, -DG2L_REPLAY) under ThreadSanitizer and runs
+// it: a race there is the program's, not the schedule the model picked.
+func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, opts Options) (*contract.Verdict, error) {
+	dir := ws.PocDir(cx.ID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	bin := filepath.Join(dir, "poc")
+	v := &contract.Verdict{Counterexample: cx.ID, PocDir: dir}
+	args := []string{"-g", "-O1", "-fsanitize=thread", "-DG2L_REPLAY", "-fno-omit-frame-pointer", "-w"}
+	args = append(args, opts.CFlags...)
+	args = append(args, src)
+	args = append(args, opts.Lib...)
+	args = append(args, "-o", bin, "-lm", "-lpthread")
+	args = append(args, opts.LDFlags...)
+	build := exec.Command("clang", args...)
+	if out, err := build.CombinedOutput(); err != nil {
+		v.Status = contract.VerdictInconclusive
+		v.Evidence = contract.Evidence{Cmd: strings.Join(build.Args, " "), Exit: -1, StderrTail: tail(string(out))}
+		v.Diagnosis = &contract.Diagnosis{Reason: "poc_build_failed"}
+		return v, ws.WriteVerdict(v)
+	}
+	lim := sandbox.Default
+	lim.ReadOnly = opts.libDirs()
+	lim.MemBytes, lim.Wall = 0, 30*time.Second
+	stdout, stderr, exit, err := sandbox.Run(bin, "", nil, []string{"TSAN_OPTIONS=halt_on_error=0"}, lim)
+	if err != nil {
+		return nil, err
+	}
+	v.Evidence = contract.Evidence{Cmd: bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}
+	switch {
+	case strings.Contains(stderr, tsanReport):
+		// The line with the two accesses follows the warning; the first
+		// is enough to identify what and where.
+		v.Status = contract.VerdictConfirmed
+		v.Evidence.PanicMsg = firstLine(stderr[strings.Index(stderr, tsanReport):])
+		v.Observed = map[string]string{"race": "data"}
+	case strings.Contains(stderr, "ThreadSanitizer: failed to"):
+		v.Status = contract.VerdictInconclusive
+		v.Diagnosis = &contract.Diagnosis{Reason: "tsan_unavailable"}
+		v.Evidence.PanicMsg = firstLine(stderr)
+	case strings.Contains(stderr, "WARNING: ThreadSanitizer:"):
+		// A report that is not a data race (a lock-order inversion, say):
+		// it does not confirm the race the model reported.
+		i := strings.Index(stderr, "WARNING: ThreadSanitizer:")
+		v.Status = contract.VerdictInconclusive
+		v.Diagnosis = &contract.Diagnosis{Reason: "poc_other_tsan_warning"}
+		v.Evidence.PanicMsg = firstLine(stderr[i:])
+	case exit == 0:
+		v.Status = contract.VerdictSpurious
+		v.Diagnosis = &contract.Diagnosis{Reason: "no_race_in_real_run"}
+	case strings.Contains(stderr, "wall-clock limit"):
+		// The real run did not finish: a program that deadlocks on some
+		// interleaving (say, a lock-order inversion) can hang before it
+		// reaches the race.
+		v.Status = contract.VerdictInconclusive
+		v.Diagnosis = &contract.Diagnosis{Reason: "poc_timeout"}
+		v.Evidence.PanicMsg = firstLine(stderr)
+	default:
+		v.Status = contract.VerdictInconclusive
+		v.Diagnosis = &contract.Diagnosis{Reason: "crash_without_tsan_report"}
+	}
+	return v, ws.WriteVerdict(v)
 }
 
 // memTag labels a confirmed verdict with its memory error class.

@@ -8,6 +8,40 @@ import (
 	"testing"
 )
 
+// The model's blocks carry the source location the debug information gives
+// them, which the concurrent machine reports an access at; a module built
+// without debug information (a caller's -g0) lowers the same blocks with
+// none, as before.
+func TestBlockSource(t *testing.T) {
+	for _, tool := range []string{"clang", "opt"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not found", tool)
+		}
+	}
+	bc, err := Compile("../../../examples/llvm/race/race.c", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Load(bc, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(m.Lean, `src := some "`) || !strings.Contains(m.Lean, "race.c:") {
+		t.Error("model has no block source locations from the debug information")
+	}
+	bc, err = Compile("../../../examples/llvm/race/race.c", t.TempDir(), "-g0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err = Load(bc, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(m.Lean, "src := some") {
+		t.Error("model built without debug information has block source locations")
+	}
+}
+
 func TestLowerOOB(t *testing.T) {
 	for _, tool := range []string{"clang", "opt"} {
 		if _, err := exec.LookPath(tool); err != nil {

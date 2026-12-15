@@ -64,6 +64,10 @@ type Func struct {
 	// Consts are the integer constants of the function, which the search
 	// tries as values (a magic number guarding a branch).
 	Consts []int64
+	// Concurrent: the function reaches the concurrency shim (a thread
+	// start, a join, a mutex, an atomic), so it runs in the concurrent
+	// machine.
+	Concurrent bool
 }
 
 // Model is a lowered module: its functions and the Lean definitions.
@@ -72,6 +76,9 @@ type Model struct {
 	// Lean is the body of the model's module: one definition per function
 	// and `prog`.
 	Lean string
+	// Concurrent: the module reaches the concurrency shim, so the search
+	// runs the concurrent machine (Go2LeanLLVM.Conc) on main.
+	Concurrent bool
 }
 
 // maxBuf bounds the elements of a generated buffer, unless
@@ -165,6 +172,11 @@ var panics = map[string]string{
 // without optnone, then mem2reg, so values are SSA registers and memory is
 // what the source addresses. A .ll or .bc file is used as it is.
 //
+// clang keeps debug information (-g): the frontend gives each block its
+// source location, so the concurrent machine reports an access at
+// `file.c:LINE` (the debug intrinsics themselves are dropped, and a model
+// built from a module without debug information reports as before).
+//
 // flags go to clang: -fwrapv (signed arithmetic wraps, so the IR has no
 // nsw and its overflow is no undefined behaviour) for the memory mode.
 func Compile(src, dir string, flags ...string) (string, error) {
@@ -183,7 +195,7 @@ func Compile(src, dir string, flags ...string) (string, error) {
 		}
 		return nil
 	}
-	args := append([]string{"-O0", "-Xclang", "-disable-O0-optnone", "-g0", "-emit-llvm", "-c"}, flags...)
+	args := append([]string{"-O0", "-Xclang", "-disable-O0-optnone", "-g", "-emit-llvm", "-c"}, flags...)
 	if err := run("clang", append(args, src, "-o", base+".O0.bc")...); err != nil {
 		return "", err
 	}
@@ -207,7 +219,7 @@ func CompileAll(srcs []string, dir string, flags ...string) (string, error) {
 			return "", fmt.Errorf("%s: want a .c file", src)
 		}
 		out := filepath.Join(dir, fmt.Sprintf("part%03d_%s.O0.bc", i, strings.TrimSuffix(filepath.Base(src), ".c")))
-		args := append([]string{"-O0", "-Xclang", "-disable-O0-optnone", "-g0", "-emit-llvm", "-c"}, flags...)
+		args := append([]string{"-O0", "-Xclang", "-disable-O0-optnone", "-g", "-emit-llvm", "-c"}, flags...)
 		if b, err := exec.Command("clang", append(args, src, "-o", out)...).CombinedOutput(); err != nil {
 			return "", fmt.Errorf("clang %s: %v\n%s", src, err, b)
 		}
@@ -321,6 +333,7 @@ func Load(path string, opts Options) (*Model, error) {
 	}
 	fmt.Fprintf(&b, "\ndef globals : List Go2Lean.LLVM.GlobalInit := #[%s].toList\n", strings.Join(gs, ", "))
 	model.Lean += b.String()
+	model.Concurrent = l.concurrent
 	return model, nil
 }
 
@@ -355,6 +368,9 @@ type lowerer struct {
 	// fnTable pairs the heap slot of each modelled function's object with
 	// the function.
 	fnTable [][2]int
+	// concurrent: some function reached the concurrency shim, so the
+	// program runs in the concurrent machine.
+	concurrent bool
 }
 
 // globalInit is a global variable's initial memory: its bytes and the
@@ -369,6 +385,10 @@ type block struct {
 	params []int
 	instrs []string
 	term   string
+	// src is the source location (`file.c:LINE`) of the LLVM block this
+	// block lowers, or of the one it continues when the lowering added it
+	// (a call's continuation), from the module's debug information.
+	src string
 }
 
 type fnState struct {
@@ -379,11 +399,18 @@ type fnState struct {
 	bbIndex map[llvm.BasicBlock]int
 	cur     *block
 	curBB   llvm.BasicBlock
-	issues  []string
-	consts  []int64
+	// curSrc is the source location of the LLVM block being lowered: a
+	// block the lowering adds (a call's continuation) takes it.
+	curSrc string
+	issues []string
+	consts []int64
 	// dead: the rest of the LLVM block follows a call that never returns
 	// (a runtime panic).
 	dead bool
+	// conc: the function reaches a concurrency shim call (a thread start,
+	// a join, a mutex, an atomic): the model's Func.sync, so that callers
+	// give it a frame of its own in the concurrent machine.
+	conc bool
 }
 
 func (t *fnState) fresh() int { t.next++; return t.next - 1 }
@@ -412,7 +439,7 @@ func lint(v int64) string {
 }
 
 func (t *fnState) newBlock() int {
-	t.blocks = append(t.blocks, &block{})
+	t.blocks = append(t.blocks, &block{src: t.curSrc})
 	return len(t.blocks) - 1
 }
 
@@ -550,6 +577,30 @@ func flags(in llvm.Value) (nsw, nuw, exact bool) {
 }
 
 func bool2(b bool) string { return fmt.Sprint(b) }
+
+// blockSrc is the source location (`file.c:LINE`) of the first instruction
+// of b that has debug information (clang's -g), or "" when the module has
+// none. The concurrent machine reports an access at its block's location.
+func blockSrc(b llvm.BasicBlock) string {
+	for in := b.FirstInstruction(); !in.IsNil(); in = llvm.NextInstruction(in) {
+		md := in.InstructionDebugLoc()
+		if md.C == nil {
+			continue
+		}
+		line := md.LocationLine()
+		if line == 0 {
+			continue
+		}
+		file := md.LocationScope().ScopeFile()
+		if file.C == nil {
+			continue
+		}
+		if name := file.FileFilename(); name != "" {
+			return fmt.Sprintf("%s:%d", name, line)
+		}
+	}
+	return ""
+}
 
 // referenced are the functions f calls directly or takes the address of.
 func referenced(f llvm.Value) []llvm.Value {
@@ -1146,8 +1197,10 @@ func (l *lowerer) function(f llvm.Value, index int) (string, Func) {
 		}
 	}
 	// Every LLVM block gets its block now, so branches can name it; calls
-	// and switches add blocks after them.
+	// and switches add blocks after them. Each block takes the source
+	// location of its first instruction with debug information.
 	for b := f.FirstBasicBlock(); !b.IsNil(); b = llvm.NextBasicBlock(b) {
+		t.curSrc = blockSrc(b)
 		t.bbIndex[b] = t.newBlock()
 		for in := b.FirstInstruction(); !in.IsNil() && in.InstructionOpcode() == llvm.PHI; in = llvm.NextInstruction(in) {
 			t.vars[in] = t.fresh()
@@ -1157,6 +1210,7 @@ func (l *lowerer) function(f llvm.Value, index int) (string, Func) {
 	for b := f.FirstBasicBlock(); !b.IsNil(); b = llvm.NextBasicBlock(b) {
 		t.curBB = b
 		t.cur = t.blocks[t.bbIndex[b]]
+		t.curSrc = t.cur.src
 		t.dead = false
 		for in := b.FirstInstruction(); !in.IsNil() && !t.dead; in = llvm.NextInstruction(in) {
 			t.instr(in)
@@ -1164,8 +1218,12 @@ func (l *lowerer) function(f llvm.Value, index int) (string, Func) {
 	}
 	fn.Issues = t.issues
 	fn.Consts = t.consts
+	fn.Concurrent = t.conc
+	if t.conc {
+		l.concurrent = true
+	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "def f%d : Go2Lean.LLVM.Func := {\n  name := %q, params := %s, nvals := %d, entry := 0,\n  blocks := #[\n", index, f.Name(), list(params), t.next)
+	fmt.Fprintf(&sb, "def f%d : Go2Lean.LLVM.Func := {\n  name := %q, params := %s, nvals := %d, entry := 0, sync := %t,\n  blocks := #[\n", index, f.Name(), list(params), t.next, t.conc)
 	for i, blk := range t.blocks {
 		sep := ","
 		if i == len(t.blocks)-1 {
@@ -1175,7 +1233,11 @@ func (l *lowerer) function(f llvm.Value, index int) (string, Func) {
 		if term == "" {
 			term = ".panic .modelStuck"
 		}
-		fmt.Fprintf(&sb, "    { params := %s, instrs := #[%s], term := %s }%s\n", list(blk.params), strings.Join(blk.instrs, ", "), term, sep)
+		src := ""
+		if blk.src != "" {
+			src = fmt.Sprintf(", src := some %q", blk.src)
+		}
+		fmt.Fprintf(&sb, "    { params := %s, instrs := #[%s], term := %s%s }%s\n", list(blk.params), strings.Join(blk.instrs, ", "), term, src, sep)
 	}
 	sb.WriteString("  ] }\n\n")
 	return sb.String(), fn
@@ -1445,6 +1507,62 @@ func (t *fnState) gep(in llvm.Value) {
 	t.emit(t.vars[in], fmt.Sprintf("(.gep %s [%s])", lint(offset), strings.Join(strides, ", ")), append([]int{p}, idxs...)...)
 }
 
+// g2lCall lowers the concurrency shim's calls (examples/llvm/race/g2l.h).
+// A thread start, a join and a mutex lock/unlock end the block in a sync
+// terminator (the concurrent machine's scheduling points); an atomic load
+// or store is the dialect's atomic op; the mutex initialiser and the fence
+// leave no state in the model.
+func (t *fnState) g2lCall(in llvm.Value, name string) {
+	ty := in.Type()
+	d := t.fresh()
+	if ty.TypeKind() != llvm.VoidTypeKind {
+		t.vars[in] = d
+	}
+	sync := func(op string, args ...int) {
+		next := t.newBlock()
+		t.cur.term = fmt.Sprintf(".sync %s %s %d %d", op, list(args), d, next)
+		t.cur = t.blocks[next]
+		t.conc = true
+	}
+	switch name {
+	case "__g2l_thread_create":
+		fv := t.fresh()
+		t.emit(fv, "(.resolveFn fnTable)", t.val(in.Operand(1)))
+		sync(".threadCreate", fv, t.val(in.Operand(0)), t.val(in.Operand(2)))
+	case "__g2l_thread_join":
+		sync(".threadJoin", t.val(in.Operand(0)))
+	case "__g2l_mutex_lock":
+		sync(".lock", t.val(in.Operand(0)))
+	case "__g2l_mutex_unlock":
+		sync(".unlock", t.val(in.Operand(0)))
+	case "__g2l_mutex_init":
+		// A fresh mutex is unheld: the machine's holder map starts empty.
+	case "__g2l_fence":
+		// Not modelled: the model orders nothing through a fence.
+	case "__g2l_atomic_load4", "__g2l_atomic_load8":
+		w := 32
+		if name == "__g2l_atomic_load8" {
+			w = 64
+		}
+		t.emit(d, fmt.Sprintf("(.atomicLoad %d)", w), t.val(in.Operand(0)))
+	case "__g2l_atomic_store4", "__g2l_atomic_store8":
+		w := 32
+		if name == "__g2l_atomic_store8" {
+			w = 64
+		}
+		t.emit(t.fresh(), fmt.Sprintf("(.atomicStore %d)", w),
+			t.val(in.Operand(1)), t.val(in.Operand(0)))
+	default:
+		// A call the shim declares that this model does not know: its
+		// result is havoc, its effects are not modelled.
+		t.issue("call %s: not modelled", name)
+		if ty.TypeKind() == llvm.IntegerTypeKind {
+			t.l.havoc = append(t.l.havoc, bitWidth(ty))
+			t.cur.instrs = append(t.cur.instrs, fmt.Sprintf(".havoc %d %d", d, len(t.l.havoc)-1))
+		}
+	}
+}
+
 // call: a call to a function of the module is the core's call terminator
 // (the block ends there; a fallback block havocs the result if the callee
 // gets stuck); a call to a declaration is havoc, its effects unmodelled;
@@ -1505,6 +1623,10 @@ func (t *fnState) call(in llvm.Value) {
 	case strings.HasPrefix(name, "llvm.memset."):
 		dst, b, n := t.val(in.Operand(0)), t.val(in.Operand(1)), t.val(in.Operand(2))
 		t.emit(t.fresh(), ".memset", dst, b, n)
+		return
+	}
+	if strings.HasPrefix(name, "__g2l_") {
+		t.g2lCall(in, name)
 		return
 	}
 	if k, ok := panics[name]; ok {
