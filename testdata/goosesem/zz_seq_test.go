@@ -254,6 +254,9 @@ func SeqTestCopyShorterSrc() bool { return testCopyShorterSrc() }
 // go2lean:sequence testCopySimple
 func SeqTestCopySimple() bool { return testCopySimple() }
 
+// go2lean:sequence testDeepEqualJSONLargeNumbers
+func SeqTestDeepEqualJSONLargeNumbers() bool { return testDeepEqualJSONLargeNumbers() }
+
 // go2lean:sequence testDeepEqualJSONMap
 func SeqTestDeepEqualJSONMap() bool { return testDeepEqualJSONMap() }
 
