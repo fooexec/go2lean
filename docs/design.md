@@ -623,17 +623,25 @@ receivers built field by field.
 package's own `FuzzXxx` targets are properties already written. The
 function each hands to `f.Fuzz` becomes a sequence spec
 `Go2LeanFuzz_FuzzXxx` over the same parameters, at the source level so
-the model needs nothing new: the body is kept inside a closure, and its
-`t` calls become plain code (`t.Fatal*`, `t.FailNow`: failed, return;
-`t.Error*`, `t.Fail`: failed; `t.Skip*`: passed, return; `t.Log*`,
-`t.Helper`: their arguments evaluated). A target that uses `t` otherwise
-(hands it to a helper, `t.Run`, inside a nested function) or reads a
-variable of `FuzzXxx` is left out with the reason. The generated file
-reaches the model and the replay stage build through an overlay
-(`gossa.Options.Overlay`, `pipeline.Env.Overlay`, `poc.VerifyAll`):
-nothing is written into the package. `examples/fuzzed` holds a round trip
-whose planted bug the model finds and `go test` confirms, a target that
-holds, and one left out.
+the model needs nothing new: the body is kept, with its `*testing.T`
+replaced by `go2leanT`, a stand-in for the methods it uses (`Fatal*`,
+`FailNow`: failed, unwound by a `recover`; `Error*`, `Fail`: failed, runs
+on; `Skip*`: passed, unwound; `Log*`, `Helper`: no-ops) that also
+satisfies testify's `assert.TestingT` and `require.TestingT`, so a body
+that hands `t` to `assert.Xxx`/`require.Xxx` keeps that real behavior
+rather than becoming a no-op (#319). A target may also read a variable
+`FuzzXxx` itself declares, when it is a self-contained `const` or `var`
+at the top of `FuzzXxx`'s own body (`const version = protocol.Version1`
+before `f.Fuzz`, quic-go's `FuzzFrames`): its declaration is copied into
+the spec. A target that hands `t` to any other function (one with a
+concrete `*testing.T` parameter, quic-go's `FuzzTransportParameters`),
+calls `t.Run`, or reads a variable of `FuzzXxx` that is not such a
+declaration, is left out with the reason, naming the function for the
+first case. The generated file reaches the model and the replay stage
+build through an overlay (`gossa.Options.Overlay`, `pipeline.Env.Overlay`,
+`poc.VerifyAll`): nothing is written into the package. `examples/fuzzed`
+holds a round trip whose planted bug the model finds and `go test`
+confirms, a target that holds, and one left out.
 
 Not yet: ranking properties by expected yield, `ModelGap` records from
 spurious verdicts, generalising a confirmed bug to neighbouring functions, and
