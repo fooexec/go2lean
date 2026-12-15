@@ -333,10 +333,9 @@ func LLVMRunner(bin, root string, extra ...string) Runner {
 			return nil, err
 		}
 		defer os.RemoveAll(ws)
-		args := append([]string{"llvm", "-memory", "-specs-only", "-workspace", ws}, extra...)
+		args := append([]string{"llvm", "-memory", "-specs-only", "-workspace", ws, "-go2lean-root", root}, extra...)
 		args = append(args, filepath.Join(dir, pkg, file))
 		cmd := exec.Command(bin, args...)
-		cmd.Dir = root
 		out, runErr := cmd.CombinedOutput()
 		res := LLVMOutcomes(contract.Workspace{Root: ws}, specs)
 		for s, r := range res {

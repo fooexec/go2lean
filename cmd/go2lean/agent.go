@@ -90,7 +90,7 @@ func cmdAgent(args []string) error {
 		if !llvmfe.Available {
 			return errors.New("agent on C needs the LLVM frontend: rebuild with -tags llvm18 (or your LLVM version's tag)")
 		}
-		root, err := repo.Root()
+		root, err := repo.RootOrOverride(*ws.goRoot)
 		if err != nil {
 			return err
 		}

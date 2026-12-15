@@ -32,6 +32,7 @@ func cmdLLVM(args []string) error {
 	maxLen := fs.Int("maxlen", 0, "maximum elements of a generated buffer (0: 8); a protocol message needs more")
 	fuzzFor := fs.Duration("fuzz", 0, "run libFuzzer this long on each function the model search did not settle (e.g. 60s)")
 	fuzzConfirmed := fs.Bool("fuzz-confirmed", false, "with -fuzz: also fuzz the functions whose violation the model search confirmed (to compare the two)")
+	goRoot := fs.String("go2lean-root", "", "the go2lean checkout to run from (default: found by walking up from the working directory); needed when that directory is outside it, such as a C project's own source tree (#335)")
 	fs.Parse(args)
 	if !llvmfe.Available {
 		return errors.New("this go2lean was built without the LLVM frontend: rebuild with -tags llvm18 (or your LLVM version's tag)")
@@ -39,7 +40,7 @@ func cmdLLVM(args []string) error {
 	if fs.NArg() == 0 {
 		return errors.New("llvm: want a .c, .ll or .bc file")
 	}
-	root, err := repo.Root()
+	root, err := repo.RootOrOverride(*goRoot)
 	if err != nil {
 		return err
 	}

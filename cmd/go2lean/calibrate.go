@@ -30,6 +30,7 @@ func cmdCalibrate(args []string) error {
 	maxLen := fs.Int("maxlen", 32, "a C spec: maximum elements of a generated buffer")
 	atHead := fs.Bool("at-head", true, "a C spec: calibrate on the current code, with the fix reversed for the revision before it (a fix's own revision often no longer builds against the tree); false: check out the fix's files at its revisions")
 	fuzzFor := fs.String("fuzz", "60s", "a C spec: libFuzzer time on each spec the model search did not settle (0: none)")
+	goRoot := fs.String("go2lean-root", "", "a C spec: the go2lean checkout go2lean llvm runs from (default: found by walking up from the working directory; #335)")
 	fs.Parse(args)
 	module := "."
 	if fs.NArg() == 1 {
@@ -76,9 +77,9 @@ func cmdCalibrate(args []string) error {
 		// A C spec, on the LLVM line, in the project's own configured tree
 		// (a worktree lacks the build's generated files): the files the fix
 		// changes are checked out at each revision and put back.
-		root, rerr := repo.Root()
+		root, rerr := repo.RootOrOverride(*goRoot)
 		if rerr != nil {
-			return fmt.Errorf("calibrate: a C spec runs go2lean llvm, which runs from the go2lean checkout (#335): %v", rerr)
+			return fmt.Errorf("calibrate: a C spec runs go2lean llvm, which runs from the go2lean checkout; pass -go2lean-root or run from inside it (#335): %v", rerr)
 		}
 		extra := []string{"-maxlen", strconv.Itoa(*maxLen)}
 		if *cflags != "" {
