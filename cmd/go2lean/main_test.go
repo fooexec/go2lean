@@ -34,6 +34,26 @@ func TestWorkspaceOutsideCheckout(t *testing.T) {
 	}
 }
 
+// -go2lean-root overrides the walk-up-to-go.mod search (#335), the same way
+// it does for the LLVM line.
+func TestWorkspaceRootOverride(t *testing.T) {
+	cwd := t.TempDir() // no go.mod here or above: Root() alone would fail
+	t.Chdir(cwd)
+	override := t.TempDir()
+	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	cf := workspaceFlag(fs)
+	if err := fs.Parse([]string{"-go2lean-root", override}); err != nil {
+		t.Fatal(err)
+	}
+	_, env, err := openWorkspace(cf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env.Root != override {
+		t.Fatalf("root = %s, want %s", env.Root, override)
+	}
+}
+
 // A directory in no Go module is reported before anything loads.
 func TestRequireModule(t *testing.T) {
 	dir := t.TempDir()

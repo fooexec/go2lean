@@ -34,6 +34,18 @@ func Root() (string, error) {
 	}
 }
 
+// RootOrOverride returns override if it is non-empty, else Root(). Pass a
+// -go2lean-root flag's value as override: the LLVM line, unlike the Go line,
+// needs a real go2lean checkout on disk (lean-llvm's own dependencies are
+// not bundled) and so cannot run from inside another project's tree without
+// being told where that checkout is (#335).
+func RootOrOverride(override string) (string, error) {
+	if override != "" {
+		return override, nil
+	}
+	return Root()
+}
+
 // LeanDir is the source checkout location (not needed by installed binaries).
 func LeanDir(root string) string { return filepath.Join(root, "lean") }
 

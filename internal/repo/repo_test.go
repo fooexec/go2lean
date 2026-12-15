@@ -57,6 +57,23 @@ func TestBundledCore(t *testing.T) {
 	}
 }
 
+func TestRootOrOverride(t *testing.T) {
+	if got, err := RootOrOverride("/some/checkout"); err != nil || got != "/some/checkout" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	if _, err := RootOrOverride(""); err == nil {
+		t.Fatal("want an error with no override and no go.mod above the working directory")
+	}
+	if err := os.WriteFile(filepath.Join(cwd, "go.mod"), []byte("module example.org/x\n\ngo 1.26\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := RootOrOverride(""); err != nil || got != cwd {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
 func TestConcurrentCore(t *testing.T) {
 	t.Setenv("GO2LEAN_CACHE", t.TempDir())
 	var wg sync.WaitGroup

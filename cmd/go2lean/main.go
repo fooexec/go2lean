@@ -112,12 +112,14 @@ func usage() {
 type commonFlags struct {
 	workspace *string
 	module    *string
+	goRoot    *string
 }
 
 func workspaceFlag(fs *flag.FlagSet) *commonFlags {
 	return &commonFlags{
 		workspace: fs.String("workspace", "out", "workspace directory for JSON records"),
 		module:    fs.String("module", "", "directory of the Go module to analyse (default: current module)"),
+		goRoot:    fs.String("go2lean-root", "", "the go2lean checkout to run from (default: found by walking up from the working directory); needed by the agent on C, outside a go2lean checkout (#335)"),
 	}
 }
 
@@ -128,7 +130,7 @@ func openWorkspace(cf *commonFlags) (contract.Workspace, pipeline.Env, error) {
 	if err != nil {
 		return contract.Workspace{}, pipeline.Env{}, err
 	}
-	root, err := repo.Root()
+	root, err := repo.RootOrOverride(*cf.goRoot)
 	if err != nil {
 		root = cwd // -module also works from a directory with no go.mod
 	}

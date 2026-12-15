@@ -387,8 +387,10 @@ configured tree: a fresh worktree lacks what the build generates
 only the files the fix changes, installs the spec file, runs `go2lean
 llvm -memory -specs-only` with `-cflags`, `-ldflags`, `-maxlen` (32) and
 `-fuzz` (60s), and puts every file back. A C spec names its candidate in
-the comment above it. It runs from the go2lean checkout (#335), with the
-spec and the module given as absolute paths.
+the comment above it. It runs from the go2lean checkout, with the spec
+and the module given as absolute paths; `calibrate` finds the checkout
+the same way `llvm` does (below), and `-go2lean-root` overrides it the
+same way.
 
 A C spec's outcome counts libFuzzer's clean run as a hold: a spec that
 needs the project's own set-up (FRR's bgpd globals, its event loop) gets
@@ -862,7 +864,11 @@ fuzzer, as on a command line (`"-Lbuild -lfrr -Wl,-rpath,build"`); the
 sandbox they run in binds the directories it names read-only. Generated
 buffers have at most 8 elements; `-maxlen` raises that for a parser whose
 defect needs a longer message ([FRR](eval/frr.md)). `go2lean llvm` runs
-from the go2lean checkout, where it finds its Lean project.
+from the go2lean checkout, where it finds its Lean project (unlike the Go
+line, it is not bundled into the binary: `lean-llvm`'s own dependencies
+are fetched over git). Run from outside the checkout, such as a C
+project's own source tree, with `-go2lean-root <path>`; `go2lean agent`
+on a C file takes the same flag.
 
 The model's search is the one that can exhaust a domain. The fuzzer runs
 the real program, so it reaches what the model does not run (here
