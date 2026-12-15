@@ -788,9 +788,23 @@ func replay(ws contract.Workspace, src string, fn llvmfe.Func, cx *contract.Coun
 	lim := sandbox.Default
 	lim.ReadOnly = opts.libDirs()
 	lim.MemBytes, lim.Wall = 0, 20*time.Second
-	stdout, stderr, exit, err := sandbox.Run(bin, "", nil, []string{"ASAN_OPTIONS=detect_leaks=0", "UBSAN_OPTIONS=print_stacktrace=1"}, lim)
-	if err != nil {
-		return nil, err
+	var stdout, stderr string
+	var exit int
+	// The harness runs one deterministic input in one process: a kill by
+	// the sandbox's wall clock, which happens on a loaded machine, is not
+	// the program's outcome. Run it once more, with a longer limit, before
+	// reporting that it did not finish.
+	for attempt := 0; ; attempt++ {
+		var err error
+		stdout, stderr, exit, err = sandbox.Run(bin, "", nil, []string{"ASAN_OPTIONS=detect_leaks=0", "UBSAN_OPTIONS=print_stacktrace=1"}, lim)
+		if err != nil {
+			return nil, err
+		}
+		if attempt == 0 && strings.Contains(stderr, "wall-clock limit") {
+			lim.Wall = 60 * time.Second
+			continue
+		}
+		break
 	}
 	v.Evidence = contract.Evidence{Cmd: bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}
 	report := sanitizerReport(stderr)
@@ -813,6 +827,13 @@ func replay(ws contract.Workspace, src string, fn llvmfe.Func, cx *contract.Coun
 	case exit == 0:
 		v.Status = contract.VerdictSpurious
 		v.Diagnosis = &contract.Diagnosis{Reason: "no_ub_in_real_run"}
+	case strings.Contains(stderr, "wall-clock limit"):
+		// A second run did not finish either: the input hangs the real
+		// program (a loop the model did not reach), so it says nothing
+		// about the modelled violation.
+		v.Status = contract.VerdictInconclusive
+		v.Evidence.PanicMsg = firstLine(stderr)
+		v.Diagnosis = &contract.Diagnosis{Reason: "poc_timeout"}
 	default:
 		v.Status = contract.VerdictInconclusive
 		v.Diagnosis = &contract.Diagnosis{Reason: "crash_without_sanitizer_report"}
