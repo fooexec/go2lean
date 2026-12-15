@@ -5,21 +5,29 @@
 // project with fuzz targets gets go2lean's search without writing a spec.
 //
 // The translation is at the source level, so the model needs nothing new:
-// the body is kept, and its uses of the *testing.T become plain code:
-// t.Fatal, t.Fatalf and t.FailNow mark the run failed and return;
-// t.Error, t.Errorf and t.Fail mark it failed and go on; t.Skip, t.Skipf
-// and t.SkipNow end it as passed (vacuous); t.Log, t.Logf and t.Helper do
-// nothing but evaluate their arguments. A target whose function uses t in
-// any other way (passes it to a helper, calls t.Run, uses it in a nested
-// function) or reads a variable of the FuzzXxx function around it is left
-// out, with the reason. The generated file goes to the build through an
-// overlay: nothing is written into the package.
+// the body is kept, with its *testing.T replaced by go2leanT, a type that
+// stands in for the methods the body uses (Fatal, Fatalf, FailNow, Error,
+// Errorf, Fail, Skip, Skipf, SkipNow, Log, Logf, Helper) and marks the
+// run failed, skipped (vacuously passed), or neither; the same stand-in
+// also satisfies testify's assert.TestingT and require.TestingT, so a
+// body that passes t to an assert.Xxx or require.Xxx call keeps its real
+// behavior. A fuzz function may also read a variable FuzzXxx itself
+// declares, when it is a self-contained const or var at the top of
+// FuzzXxx's own body (`const version = protocol.Version1` before
+// `f.Fuzz`, for example): its declaration is copied into the spec. A
+// target whose body uses t in any other way (passes it to a function
+// that is not an assertion, calls t.Run, uses it in a nested function
+// taking a concrete *testing.T) or reads a variable of FuzzXxx that is
+// not such a declaration is left out, with the reason. The generated
+// file goes to the build through an overlay: nothing is written into the
+// package.
 package fuzzimport
 
 import (
 	"bytes"
 	"fmt"
 	"go/ast"
+	"go/format"
 	"go/printer"
 	"go/token"
 	"go/types"
@@ -28,7 +36,6 @@ import (
 	"sort"
 	"strings"
 
-	"golang.org/x/tools/go/ast/astutil"
 	"golang.org/x/tools/go/packages"
 )
 
@@ -112,12 +119,41 @@ func translate(p *packages.Package) ([]byte, []Skipped) {
 		}
 		b.WriteString(")\n\n")
 	}
-	b.WriteString("// go2leanSink evaluates the arguments of a t.Log or t.Error call.\nfunc go2leanSink(...interface{}) {}\n")
+	b.WriteString(`// go2leanT stands in for a fuzz target's *testing.T. A Fatal, FailNow,
+// Skip or SkipNow panics with go2leanStop, unwound by the nearest
+// recover, instead of truly failing or skipping go2lean's own replay; an
+// Error, Errorf or Fail only marks the run failed and lets it continue,
+// exactly like the real *testing.T. go2leanT also satisfies testify's
+// assert.TestingT and require.TestingT, so a body that passes t to one
+// of those keeps its real behavior.
+type go2leanT struct{ failed, skipped bool }
+
+// go2leanStop unwinds a Fatal, FailNow, Skip or SkipNow to the spec that
+// called it, without reaching past it.
+type go2leanStop struct{}
+
+func (t *go2leanT) Error(args ...interface{})                 { t.failed = true }
+func (t *go2leanT) Errorf(format string, args ...interface{}) { t.failed = true }
+func (t *go2leanT) Fail()                                      { t.failed = true }
+func (t *go2leanT) FailNow()                                   { t.failed = true; panic(go2leanStop{}) }
+func (t *go2leanT) Fatal(args ...interface{})                  { t.failed = true; panic(go2leanStop{}) }
+func (t *go2leanT) Fatalf(format string, args ...interface{})  { t.failed = true; panic(go2leanStop{}) }
+func (t *go2leanT) Helper()                                     {}
+func (t *go2leanT) Log(args ...interface{})                     {}
+func (t *go2leanT) Logf(format string, args ...interface{})     {}
+func (t *go2leanT) Skip(args ...interface{})                    { t.skipped = true; panic(go2leanStop{}) }
+func (t *go2leanT) Skipf(format string, args ...interface{})    { t.skipped = true; panic(go2leanStop{}) }
+func (t *go2leanT) SkipNow()                                     { t.skipped = true; panic(go2leanStop{}) }
+`)
 	for _, f := range funcs {
 		b.WriteString("\n")
 		b.WriteString(f)
 	}
-	return []byte(b.String()), skipped
+	src := []byte(b.String())
+	if formatted, err := format.Source(src); err == nil {
+		src = formatted
+	}
+	return src, skipped
 }
 
 // spec writes the sequence spec for fuzz target fd, adding the imports it
@@ -181,8 +217,12 @@ func specOwn(p *packages.Package, fd *ast.FuncDecl, imports map[string]string) (
 	if n < 2 {
 		return "", fmt.Errorf("the fuzz function takes no input")
 	}
-	// The body must not read FuzzXxx's own variables, and may use t only
-	// in calls of the methods above, as statements of its own body.
+	// The body may read a variable FuzzXxx declares only when it is a
+	// self-contained const or var at the top of FuzzXxx's own body (for
+	// example `const version = protocol.Version1` before `f.Fuzz`); any
+	// other read of FuzzXxx's own state is unsupported.
+	var hoist []string
+	hoisted := map[types.Object]bool{}
 	var bad error
 	ast.Inspect(lit.Body, func(nd ast.Node) bool {
 		id, ok := nd.(*ast.Ident)
@@ -197,21 +237,209 @@ func specOwn(p *packages.Package, fd *ast.FuncDecl, imports map[string]string) (
 			imports[pn.Imported().Path()] = pn.Name()
 			return true
 		}
-		if obj.Pos() >= fd.Pos() && obj.Pos() < fd.End() && !(obj.Pos() >= lit.Pos() && obj.Pos() < lit.End()) && obj != tObj {
-			bad = fmt.Errorf("the fuzz function reads %s, a variable of %s", id.Name, fd.Name.Name)
+		if obj == tObj || hoisted[obj] {
+			return true
+		}
+		if obj.Pos() >= fd.Pos() && obj.Pos() < fd.End() && !(obj.Pos() >= lit.Pos() && obj.Pos() < lit.End()) {
+			decl, err := hoistDecl(p, fd, obj, imports)
+			if err != nil {
+				bad = fmt.Errorf("the fuzz function reads %s, a variable of %s", id.Name, fd.Name.Name)
+				return false
+			}
+			hoisted[obj] = true
+			hoist = append(hoist, decl)
 		}
 		return true
 	})
 	if bad != nil {
 		return "", bad
 	}
-	body, err := rewrite(p, lit, tObj)
-	if err != nil {
+	if err := validateT(p, lit.Body, tObj); err != nil {
 		return "", err
 	}
+	var body bytes.Buffer
+	if err := printer.Fprint(&body, p.Fset, lit.Body); err != nil {
+		return "", err
+	}
+	var hoistSrc strings.Builder
+	for _, h := range hoist {
+		hoistSrc.WriteString("\t")
+		hoistSrc.WriteString(strings.ReplaceAll(strings.TrimSpace(h), "\n", "\n\t"))
+		hoistSrc.WriteString("\n")
+	}
 	name := SpecPrefix + fd.Name.Name
-	return fmt.Sprintf("// go2lean:sequence %s\n// %s is fuzz target %s as a spec: its function neither fails nor panics.\nfunc %s(%s) bool {\n\tgo2leanFailed, go2leanSkipped := false, false\n\tfunc() %s()\n\treturn go2leanSkipped || !go2leanFailed\n}\n",
-		name, name, fd.Name.Name, name, strings.Join(decls, ", "), body), nil
+	tname := tObj.Name()
+	if tname == "_" {
+		tname = "go2leanUnusedT"
+	}
+	return fmt.Sprintf("// go2lean:sequence %[1]s\n// %[1]s is fuzz target %[2]s as a spec: its function neither fails nor panics.\nfunc %[1]s(%[3]s) bool {\n\t%[4]s := &go2leanT{}\n%[5]sfunc() {\n\t\tdefer func() {\n\t\t\tif r := recover(); r != nil {\n\t\t\t\tif _, ok := r.(go2leanStop); !ok {\n\t\t\t\t\tpanic(r)\n\t\t\t\t}\n\t\t\t}\n\t\t}()\n\t\tfunc() %[6]s()\n\t}()\n\treturn %[4]s.skipped || !%[4]s.failed\n}\n",
+		name, fd.Name.Name, strings.Join(decls, ", "), tname, hoistSrc.String(), body.String()), nil
+}
+
+// hoistDecl finds, for obj (declared in fd's body, outside the fuzz
+// literal, and read inside it), fd's own declaration of obj, and returns
+// it as source to copy into the spec: only when it is a single const or
+// var at the top level of fd's body (not inside a loop or an if, and not
+// a `:=` short declaration), with a value that itself reads nothing but
+// a package-level or predeclared name, so it still means the same once
+// copied out of fd.
+func hoistDecl(p *packages.Package, fd *ast.FuncDecl, obj types.Object, imports map[string]string) (string, error) {
+	for _, st := range fd.Body.List {
+		ds, ok := st.(*ast.DeclStmt)
+		if !ok {
+			continue
+		}
+		gd, ok := ds.Decl.(*ast.GenDecl)
+		if !ok || (gd.Tok != token.CONST && gd.Tok != token.VAR) {
+			continue
+		}
+		for _, sp := range gd.Specs {
+			vs, ok := sp.(*ast.ValueSpec)
+			if !ok || len(vs.Names) != 1 || len(vs.Values) != 1 {
+				continue
+			}
+			if p.TypesInfo.Defs[vs.Names[0]] != obj {
+				continue
+			}
+			if err := selfContained(p, vs.Values[0], imports); err != nil {
+				return "", err
+			}
+			var buf bytes.Buffer
+			if err := printer.Fprint(&buf, p.Fset, ds); err != nil {
+				return "", err
+			}
+			return buf.String(), nil
+		}
+	}
+	return "", fmt.Errorf("not a top-level const or var declaration with a self-contained value")
+}
+
+// selfContained fails if e reads anything but a package-level name (in
+// this package or an imported one) or a predeclared one (true, nil, ...).
+func selfContained(p *packages.Package, e ast.Expr, imports map[string]string) error {
+	var bad error
+	ast.Inspect(e, func(nd ast.Node) bool {
+		id, ok := nd.(*ast.Ident)
+		if !ok || bad != nil {
+			return bad == nil
+		}
+		obj := p.TypesInfo.Uses[id]
+		if obj == nil {
+			return true
+		}
+		if pn, ok := obj.(*types.PkgName); ok {
+			imports[pn.Imported().Path()] = pn.Name()
+			return true
+		}
+		if obj.Parent() == types.Universe {
+			return true
+		}
+		if obj.Pkg() != nil && obj.Parent() == obj.Pkg().Scope() {
+			return true
+		}
+		bad = fmt.Errorf("%s is not package-level", id.Name)
+		return true
+	})
+	return bad
+}
+
+// tMethods are the *testing.T methods go2leanT stands in for; see its
+// own doc comment in translate.
+var tMethods = map[string]bool{
+	"Error": true, "Errorf": true, "Fail": true, "FailNow": true,
+	"Fatal": true, "Fatalf": true, "Helper": true, "Log": true, "Logf": true,
+	"Skip": true, "Skipf": true, "SkipNow": true,
+}
+
+// assertPackages are the import paths of assertion helpers whose
+// exported functions take *testing.T only through testify's own
+// TestingT interface (Errorf, and FailNow for require), which go2leanT
+// satisfies: a fuzz target may pass t to one of these and keep its real
+// behavior.
+var assertPackages = map[string]bool{
+	"github.com/stretchr/testify/assert":  true,
+	"github.com/stretchr/testify/require": true,
+}
+
+// validateT fails unless every use of t in body is a call to one of
+// go2leanT's methods (tMethods), or t passed as an argument to a
+// function in an assertPackages package.
+func validateT(p *packages.Package, body ast.Node, tObj types.Object) error {
+	isT := func(e ast.Expr) bool {
+		id, ok := e.(*ast.Ident)
+		return ok && p.TypesInfo.Uses[id] == tObj
+	}
+	handled := map[*ast.Ident]bool{}
+	var bad error
+	ast.Inspect(body, func(nd ast.Node) bool {
+		if bad != nil {
+			return false
+		}
+		call, ok := nd.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok && isT(sel.X) {
+			if !tMethods[sel.Sel.Name] {
+				bad = fmt.Errorf("the fuzz function calls t.%s", sel.Sel.Name)
+				return false
+			}
+			handled[sel.X.(*ast.Ident)] = true
+			return true
+		}
+		for _, arg := range call.Args {
+			id, ok := arg.(*ast.Ident)
+			if !ok || !isT(id) {
+				continue
+			}
+			if !assertFunc(p, call.Fun) {
+				bad = fmt.Errorf("the fuzz function passes t to %s", callName(call.Fun))
+				return false
+			}
+			handled[id] = true
+		}
+		return true
+	})
+	if bad != nil {
+		return bad
+	}
+	ast.Inspect(body, func(nd ast.Node) bool {
+		if bad != nil {
+			return false
+		}
+		id, ok := nd.(*ast.Ident)
+		if !ok || !isT(id) || handled[id] {
+			return true
+		}
+		bad = fmt.Errorf("the fuzz function uses t other than in a t method call or an assertion")
+		return true
+	})
+	return bad
+}
+
+func assertFunc(p *packages.Package, fun ast.Expr) bool {
+	var obj types.Object
+	switch f := fun.(type) {
+	case *ast.Ident:
+		obj = p.TypesInfo.Uses[f]
+	case *ast.SelectorExpr:
+		obj = p.TypesInfo.Uses[f.Sel]
+	}
+	fn, ok := obj.(*types.Func)
+	return ok && fn.Pkg() != nil && assertPackages[fn.Pkg().Path()]
+}
+
+func callName(fun ast.Expr) string {
+	switch f := fun.(type) {
+	case *ast.Ident:
+		return f.Name
+	case *ast.SelectorExpr:
+		if x, ok := f.X.(*ast.Ident); ok {
+			return x.Name + "." + f.Sel.Name
+		}
+		return f.Sel.Name
+	}
+	return "a function"
 }
 
 func qualifier(pkg *types.Package, imports map[string]string) types.Qualifier {
@@ -222,83 +450,4 @@ func qualifier(pkg *types.Package, imports map[string]string) types.Qualifier {
 		imports[p.Path()] = p.Name()
 		return p.Name()
 	}
-}
-
-// rewrite prints the body of lit with its t calls replaced.
-func rewrite(p *packages.Package, lit *ast.FuncLit, tObj types.Object) (string, error) {
-	var bad error
-	isT := func(e ast.Expr) bool {
-		id, ok := e.(*ast.Ident)
-		return ok && tObj != nil && p.TypesInfo.Uses[id] == tObj
-	}
-	// Uses of t outside a statement-level method call are not supported.
-	allowed := map[*ast.Ident]bool{}
-	for _, st := range lit.Body.List {
-		ast.Inspect(st, func(nd ast.Node) bool {
-			if _, ok := nd.(*ast.FuncLit); ok {
-				return false // a nested function: its t uses stay disallowed
-			}
-			es, ok := nd.(*ast.ExprStmt)
-			if !ok {
-				return true
-			}
-			if call, ok := es.X.(*ast.CallExpr); ok {
-				if sel, ok := call.Fun.(*ast.SelectorExpr); ok && isT(sel.X) {
-					allowed[sel.X.(*ast.Ident)] = true
-				}
-			}
-			return true
-		})
-	}
-	ast.Inspect(lit.Body, func(nd ast.Node) bool {
-		if id, ok := nd.(*ast.Ident); ok && isT(id) && !allowed[id] && bad == nil {
-			bad = fmt.Errorf("the fuzz function uses t other than in a t.Fatal, t.Error, t.Skip or t.Log call")
-		}
-		return bad == nil
-	})
-	if bad != nil {
-		return "", bad
-	}
-	body := astutil.Apply(lit.Body, func(c *astutil.Cursor) bool {
-		if _, ok := c.Node().(*ast.FuncLit); ok {
-			return false
-		}
-		es, ok := c.Node().(*ast.ExprStmt)
-		if !ok {
-			return true
-		}
-		call, ok := es.X.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		sel, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || !isT(sel.X) {
-			return true
-		}
-		sink := &ast.ExprStmt{X: &ast.CallExpr{Fun: ast.NewIdent("go2leanSink"), Args: call.Args, Ellipsis: call.Ellipsis}}
-		set := func(v string) ast.Stmt {
-			return &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(v)}, Tok: token.ASSIGN, Rhs: []ast.Expr{ast.NewIdent("true")}}
-		}
-		switch sel.Sel.Name {
-		case "Fatal", "Fatalf", "FailNow":
-			c.Replace(&ast.BlockStmt{List: []ast.Stmt{sink, set("go2leanFailed"), &ast.ReturnStmt{}}})
-		case "Error", "Errorf", "Fail":
-			c.Replace(&ast.BlockStmt{List: []ast.Stmt{sink, set("go2leanFailed")}})
-		case "Skip", "Skipf", "SkipNow":
-			c.Replace(&ast.BlockStmt{List: []ast.Stmt{sink, set("go2leanSkipped"), &ast.ReturnStmt{}}})
-		case "Log", "Logf", "Helper":
-			c.Replace(sink)
-		default:
-			bad = fmt.Errorf("the fuzz function calls t.%s", sel.Sel.Name)
-		}
-		return true
-	}, nil)
-	if bad != nil {
-		return "", bad
-	}
-	var buf bytes.Buffer
-	if err := printer.Fprint(&buf, p.Fset, body); err != nil {
-		return "", err
-	}
-	return buf.String(), nil
 }

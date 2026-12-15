@@ -122,7 +122,7 @@ exhausted fuzzed_decode_nohang
 exhausted fuzzed_decode_nopanic
 exhausted fuzzed_encode_nohang
 exhausted fuzzed_encode_nopanic
-exhausted mut=5/24 fuzzed_go2leanfuzz_fuzzdecodeshort_sequence
+exhausted mut=7/24 fuzzed_go2leanfuzz_fuzzdecodeshort_sequence
 confirmed fuzzed_go2leanfuzz_fuzzroundtrip_sequence
 confirmed globals_at_nopanic
 exhausted globals_blank_nopanic
