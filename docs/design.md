@@ -279,8 +279,10 @@ llir/llvm, the earlier plan, cannot parse opaque pointers, which every
 current clang emits. Phis become block parameters, a call to a function of
 the module is the core's call terminator (a fallback block havocs the result
 if the callee gets stuck), a call to a declaration is havoc, constant
-`getelementptr` indices fold into the offset, `switch` becomes a chain of
-equality tests. The `nsw`/`nuw`/`exact` flags are read from the
+`getelementptr` indices fold into the offset, a constant `getelementptr`
+on a null base folds to a plain byte offset too — `ptrtoint(gep(null,
+...))`, and a sum of two, the shape Clang emits for a hand-written
+`offsetof` macro (#350) — `switch` becomes a chain of equality tests. The `nsw`/`nuw`/`exact` flags are read from the
 instruction's text (go-llvm has no accessors). What is not lowered becomes
 `unsupported` (the model is stuck there, never a false UB) and is listed
 per function.
