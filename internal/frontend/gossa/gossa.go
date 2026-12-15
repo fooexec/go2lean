@@ -220,6 +220,11 @@ func TranslateAllOpts(dir string, opts Options, patterns ...string) ([]*ir.Prog,
 		if err := addRandModel(sprog); err != nil {
 			return nil, "", err
 		}
+		// net/http.NewRequest and NewRequestWithContext build a real
+		// *http.Request, instead of a havoc result (#256).
+		if err := addHTTPModel(sprog); err != nil {
+			return nil, "", err
+		}
 		// math's assembly versions (archFloor, ...) call the portable Go
 		// ones (#148).
 		portableMath(sprog)
@@ -1755,6 +1760,8 @@ var modelledStdlib = map[string]bool{
 	osmodelPath: true,
 	// crypto/rand's model (addRandModel).
 	randmodelPath: true,
+	// net/http.NewRequest's and NewRequestWithContext's model (addHTTPModel).
+	httpmodelPath: true,
 	// Floats (#148): the portable Go code, with the bits functions and
 	// Sqrt the dialect's (floatMathCall, portableMath).
 	"math": true,

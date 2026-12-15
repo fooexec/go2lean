@@ -57,9 +57,26 @@ var (
 	randmodelVars  = map[string]string{"crypto/rand.Reader": "Reader"}
 )
 
+// httpmodelPath is the import path net/http.NewRequest's and
+// NewRequestWithContext's model is checked under.
+const httpmodelPath = "go2lean/httpmodel"
+
+//go:embed httpmodel/httpmodel.go
+var httpmodelSrc string
+
+// httpmodelCalls are the net/http functions whose calls go to package
+// httpmodel instead (#256): go-retryablehttp, backoff and retry-go build
+// their request with NewRequest or NewRequestWithContext, and a havoc
+// result (even a nil *Request on success, or one whose Method the model
+// picked outside RFC 2616's token characters) made spurious verdicts.
+var httpmodelCalls = map[string]string{
+	"net/http.NewRequest":            "NewRequest",
+	"net/http.NewRequestWithContext": "NewRequestWithContext",
+}
+
 // shimPaths are the models added as Go source; their globals are shared
 // by every caller, with or without goroutines (planCells).
-var shimPaths = map[string]bool{netloopPath: true, osmodelPath: true, randmodelPath: true}
+var shimPaths = map[string]bool{netloopPath: true, osmodelPath: true, randmodelPath: true, httpmodelPath: true}
 
 // addNetLoop adds the loopback model (package netloop) to a program that
 // calls net.Listen, net.Dial or net.ListenPacket, and makes those calls call
@@ -80,6 +97,13 @@ func addOSModel(sprog *ssa.Program) error {
 // Read or Reader.
 func addRandModel(sprog *ssa.Program) error {
 	return addShim(sprog, "crypto/rand", randmodelCalls, randmodelVars, randmodelPath, randmodelSrc)
+}
+
+// addHTTPModel adds package httpmodel to a program that calls
+// net/http.NewRequest or NewRequestWithContext, and makes those calls
+// call it.
+func addHTTPModel(sprog *ssa.Program) error {
+	return addShim(sprog, "net/http", httpmodelCalls, nil, httpmodelPath, httpmodelSrc)
 }
 
 // addShim type-checks src as package path into the program when it calls

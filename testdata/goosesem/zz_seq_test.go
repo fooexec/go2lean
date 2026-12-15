@@ -461,6 +461,18 @@ func SeqTestFtoiInRange() bool { return testFtoiInRange() }
 // go2lean:sequence testFtoiOutOfRange
 func SeqTestFtoiOutOfRange() bool { return testFtoiOutOfRange() }
 
+// go2lean:sequence testHTTPNewRequestBadURL
+func SeqTestHTTPNewRequestBadURL() bool { return testHTTPNewRequestBadURL() }
+
+// go2lean:sequence testHTTPNewRequestBody
+func SeqTestHTTPNewRequestBody() bool { return testHTTPNewRequestBody() }
+
+// go2lean:sequence testHTTPNewRequestDefaultsToGET
+func SeqTestHTTPNewRequestDefaultsToGET() bool { return testHTTPNewRequestDefaultsToGET() }
+
+// go2lean:sequence testHTTPNewRequestRejectsBadMethod
+func SeqTestHTTPNewRequestRejectsBadMethod() bool { return testHTTPNewRequestRejectsBadMethod() }
+
 // go2lean:sequence testHexRoundTrip
 func SeqTestHexRoundTrip() bool { return testHexRoundTrip() }
 
