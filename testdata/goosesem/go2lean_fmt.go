@@ -1,6 +1,9 @@
 package semantics
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // go2lean's own tests (#46): fmt.Sprintf with widths and flags, and %x on
 // integers, as Go's fmt_test.go checks them.
@@ -64,4 +67,29 @@ func sprintOf(args ...any) string { return fmt.Sprint(args...) }
 func testFmtSprintSpread() bool {
 	// A named string type is a string to Sprint: no space next to it.
 	return sprintOf(sprintName("v"), 1, 2) == "v1 2" && sprintOf(uint8(255), -1) == "255 -1"
+}
+
+// %v and %s of a time.Duration call its String (below a second: ns, µs or
+// ms; at or above it: s, m and h, stopping at hours), as go-retryablehttp's
+// and the backoffs' own log lines do (#256), not the plain nanosecond
+// count havoc gave.
+
+func testFmtDurationSub() bool {
+	return fmt.Sprintf("%v", 500*time.Nanosecond) == "500ns" &&
+		fmt.Sprintf("%s", 1500*time.Nanosecond) == "1.5µs" &&
+		fmt.Sprintf("%v", 2500*time.Microsecond) == "2.5ms" &&
+		fmt.Sprintf("%v", time.Duration(0)) == "0s"
+}
+
+func testFmtDurationSeconds() bool {
+	return fmt.Sprintf("%v", 90*time.Second) == "1m30s" &&
+		fmt.Sprintf("%s", 1500*time.Millisecond) == "1.5s" &&
+		fmt.Sprintf("%v", time.Hour) == "1h0m0s" &&
+		fmt.Sprintf("%v", -90*time.Second) == "-1m30s"
+}
+
+// %d of a time.Duration still prints its plain nanosecond count: unlike
+// %v and %s, it never calls a Stringer, even for a type that has one.
+func testFmtDurationRawVerb() bool {
+	return fmt.Sprintf("%d", 5*time.Second) == "5000000000"
 }

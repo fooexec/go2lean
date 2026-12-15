@@ -413,6 +413,15 @@ func SeqTestFloatSignedZero() bool { return testFloatSignedZero() }
 // go2lean:sequence testFloatToInt
 func SeqTestFloatToInt() bool { return testFloatToInt() }
 
+// go2lean:sequence testFmtDurationRawVerb
+func SeqTestFmtDurationRawVerb() bool { return testFmtDurationRawVerb() }
+
+// go2lean:sequence testFmtDurationSeconds
+func SeqTestFmtDurationSeconds() bool { return testFmtDurationSeconds() }
+
+// go2lean:sequence testFmtDurationSub
+func SeqTestFmtDurationSub() bool { return testFmtDurationSub() }
+
 // go2lean:sequence testFmtHexByte
 func SeqTestFmtHexByte() bool { return testFmtHexByte() }
 

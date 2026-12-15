@@ -6364,7 +6364,17 @@ func (t *fnState) formatInto(dst ir.Var, op string, lead []ir.Var, args ir.Var, 
 	}
 	unsigned := t.fresh()
 	t.emit(ir.Instr{Dst: unsigned, Op: ir.Const{V: ir.ArrVal{Elems: us}}})
-	opArgs := append(slices.Clone(lead), args, bytesTag, unsigned)
+	// %v and %s of a time.Duration call its String, not its plain number
+	// (#256), as Go calls a Stringer for those verbs.
+	var ds []ir.Val
+	for _, bt := range t.prog.boxed {
+		if n, ok := bt.(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "time" && n.Obj().Name() == "Duration" {
+			ds = append(ds, ir.IntVal{Width: 64, Bits: fmt.Sprint(typeTag(bt))})
+		}
+	}
+	durations := t.fresh()
+	t.emit(ir.Instr{Dst: durations, Op: ir.Const{V: ir.ArrVal{Elems: ds}}})
+	opArgs := append(slices.Clone(lead), args, bytesTag, unsigned, durations)
 	ok := t.fresh()
 	t.emit(ir.Instr{Dst: ok, Op: ir.Simple(op + "Ok"), Args: opArgs})
 	yes := len(t.out.Blocks)
