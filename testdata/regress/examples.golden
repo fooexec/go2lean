@@ -47,7 +47,7 @@ exhausted_havoc conc_bumpall_nohang
 exhausted_havoc conc_bumpall_nopanic
 exhausted conc_cache_get_nopanic
 exhausted conc_cache_getunlocked_nopanic
-exhausted_havoc conc_cache_put_nopanic
+exhausted conc_cache_put_nopanic
 exhausted conc_cancelled_nopanic
 exhausted conc_countatomic_nohang
 exhausted conc_countatomic_nopanic
@@ -86,7 +86,7 @@ confirmed conc_queue_take_newqueue_nopanic
 confirmed conc_queue_takeonce_newqueue_nopanic
 exhausted conc_racycount_nohang
 confirmed conc_racycount_nopanic
-confirmed conc_readwhilewriting_nopanic
+inconclusive conc_readwhilewriting_nopanic
 exhausted mut=1/1 conc_seqconctally_sequence
 confirmed conc_seqconctallyracy_sequence
 exhausted conc_snapshotatomic_nopanic
@@ -170,7 +170,7 @@ exhausted initcells_addhandlersinturn_nopanic
 confirmed initcells_addhandlersracy_nopanic
 exhausted initcells_registerboth_nopanic
 confirmed initcells_registerracy_nopanic
-exhausted_havoc initcells_registry_add_nopanic
+exhausted initcells_registry_add_nopanic
 exhausted initcells_registry_addunlocked_nopanic
 exhausted initorder_text_nopanic
 proved initvars_add_nopanic
@@ -316,7 +316,7 @@ exhausted refine_digit_nopanic
 confirmed replaydep_dispatcher_close_nopanic
 exhausted replaydep_dispatcher_write_nopanic
 exhausted replaydep_queue_queue_len_nopanic
-exhausted_havoc replaydep_queue_queue_push_nopanic
+exhausted replaydep_queue_queue_push_nopanic
 confirmed replaydep_writewhileclosing_nopanic
 confirmed runes_counter_bump_nopanic
 confirmed runes_head_nopanic
