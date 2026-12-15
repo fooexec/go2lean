@@ -1357,6 +1357,7 @@ def decimalBits (bs : List Val) : Option Nat := do
 def floatBits? (w : Nat) : Val → Option Nat
   | .int w' b => if w' == w then some b.toNat else none
   | .tuple [.arr bs] => if w == 64 then decimalBits bs else none
+  | .tuple [.int w' b] => if w' == w then some b.toNat else none
   | _ => none
 
 def f64Of (n : Nat) : Float := Float.ofBits (UInt64.ofNat n)
@@ -1413,10 +1414,14 @@ def reflectDeepEq (heap : Heap Val) : Nat → Val → Val → Option Bool
     | .opaqueNil, .opaqueNil => some true
     | .opaqueNil, .boxed .. | .boxed .., .opaqueNil => some false
     | .opaqueNil, .slice r .. | .slice r .., .opaqueNil => some (r == 0)
-    -- A float64 decoded from JSON (knownFloat's decimal bytes) against one
-    -- the program computed or another decoded one: compared as floats, as
-    -- DeepEqual does (==).
-    | .tuple [.arr _], .int 64 _ | .int 64 _, .tuple [.arr _] | .tuple [.arr _], .tuple [.arr _] =>
+    -- A float64 decoded from JSON (knownFloat's decimal bytes, or its bits
+    -- alone when the text is unknown, #251) against one the program
+    -- computed or another decoded one: compared as floats, as DeepEqual
+    -- does (==).
+    | .tuple [.arr _], .int 64 _ | .int 64 _, .tuple [.arr _] | .tuple [.arr _], .tuple [.arr _]
+    | .tuple [.int 64 _], .int 64 _ | .int 64 _, .tuple [.int 64 _]
+    | .tuple [.int 64 _], .tuple [.arr _] | .tuple [.arr _], .tuple [.int 64 _]
+    | .tuple [.int 64 _], .tuple [.int 64 _] =>
       match floatBits? 64 a, floatBits? 64 b with
       | some x, some y => some (f64Of x == f64Of y)
       | _, _ => none
@@ -2536,11 +2541,16 @@ def hasNegZero (bs : List Nat) : Bool :=
   (bs.zip (bs.drop 1)).any fun (a, b) => a == 45 && b == 48
 
 /-- A float decoded from JSON whose `json.Marshal` output the model knows:
-`.tuple [.arr bytes]` (the bytes Go writes), else `.unit` (unknown). Go
-writes a float64 with 1e-6 <= |v| < 1e21 in the shortest decimal that reads
-back as the same float; for a number written with at most 15 significant
-digits that is the number itself (any two such decimals are distinct
-floats), without trailing zeros. -/
+`.tuple [.arr bytes]` (the bytes Go writes). Go writes a float64 with
+1e-6 <= |v| < 1e21 in the shortest decimal that reads back as the same
+float; for a number written with at most 15 significant digits that is the
+number itself (any two such decimals are distinct floats), without
+trailing zeros. Outside that (more digits, or the magnitude out of range),
+the text is unknown but the value is not: `.tuple [.int 64 bits]`, the
+correctly-rounded IEEE bits (#251). Only re-marshalling needs the text, so
+`jEnc` leaves that one case unknown (`.error false`) and every other use
+(`floatBits?`, so `reflectDeepEq` and float ops) reads the bits either way.
+-/
 def knownFloat (n : Lean.JsonNumber) (negZero : Bool) : Val :=
   let digitsOf (k : Nat) : List Nat := (toString k).toUTF8.toList.map (·.toNat)
   let rec strip : Nat → Nat → Nat → Nat × Nat
@@ -2554,7 +2564,10 @@ def knownFloat (n : Lean.JsonNumber) (negZero : Bool) : Val :=
     if negZero then .unit else .tuple [.arr [.int 8 48#8]]
   else
     let (m, e) := strip 400 a n.exponent
-    if (digitsOf (sig 400 m)).length > 15 || m ≥ 10 ^ (21 + e) || m * 10 ^ 6 < 10 ^ e then .unit
+    if (digitsOf (sig 400 m)).length > 15 || m ≥ 10 ^ (21 + e) || m * 10 ^ 6 < 10 ^ e then
+      let f := Float.ofScientific m true e
+      let bits := (if n.mantissa < 0 then (-f) else f).toBits.toNat
+      .tuple [.int 64 (BitVec.ofNat 64 bits)]
     else
       let ds := digitsOf m
       let ds := List.replicate (e + 1 - min ds.length (e + 1)) 48 ++ ds
@@ -2829,6 +2842,7 @@ def jIsEmpty (heap : Heap Val) : Val → Bool
   | .arrA es => es.isEmpty
   | m@(.boxed 1 _) => match mapEntries heap m with | some (_, es) => es.isEmpty | none => false
   | .tuple [.arr [.int _ b]] => b.toNat == 48 -- a known float: zero
+  | .tuple [.int 64 b] => b.toNat == 0 -- a float known only by its bits: zero
   | _ => false
 
 def jSep (parts : List (List Nat)) (sep : Nat) : List Nat := (parts.intersperse [sep]).flatten
@@ -3453,6 +3467,7 @@ partial def jsZero : Val → Bool
   | .str _ _ len => len == 0
   | .ptr 0 _ | .slice 0 .. | .opaqueNil | .unit | .boxed 0 _ => true
   | .tuple [.arr [.int _ b]] => b.toNat == 48 -- a known float: zero
+  | .tuple [.int 64 b] => b.toNat == 0 -- a float known only by its bits: zero
   | .structv vs | .arr vs => vs.all jsZero
   | .arrA vs => vs.all jsZero
   | _ => false

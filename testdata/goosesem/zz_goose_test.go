@@ -90,6 +90,7 @@ func TestGoose(t *testing.T) {
 		"testCopyShorterDst": testCopyShorterDst,
 		"testCopyShorterSrc": testCopyShorterSrc,
 		"testCopySimple": testCopySimple,
+		"testDeepEqualJSONLargeNumbers": testDeepEqualJSONLargeNumbers,
 		"testDeepEqualJSONMap": testDeepEqualJSONMap,
 		"testDeepEqualJSONNumbers": testDeepEqualJSONNumbers,
 		"testDeepEqualMaps": testDeepEqualMaps,
