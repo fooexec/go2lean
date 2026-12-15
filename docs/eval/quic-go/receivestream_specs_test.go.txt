@@ -1,0 +1,217 @@
+package quic
+
+import (
+	"github.com/quic-go/quic-go/internal/monotime"
+	"github.com/quic-go/quic-go/internal/protocol"
+	"github.com/quic-go/quic-go/internal/utils"
+	"github.com/quic-go/quic-go/internal/wire"
+)
+
+// go2leanFakeStreamSender is a minimal streamSender used to drive a
+// ReceiveStream in isolation, without a real Conn or SendStream half.
+type go2leanFakeStreamSender struct{}
+
+func (go2leanFakeStreamSender) onHasConnectionData()                                     {}
+func (go2leanFakeStreamSender) onHasStreamData(protocol.StreamID, *SendStream)           {}
+func (go2leanFakeStreamSender) onHasStreamRetransmission(protocol.StreamID, *SendStream) {}
+func (go2leanFakeStreamSender) onHasStreamControlFrame(protocol.StreamID, streamControlFrameGetter) {
+}
+func (go2leanFakeStreamSender) updateStreamPriority(protocol.StreamID)                    {}
+func (go2leanFakeStreamSender) recordStreamPriorityUpdated(protocol.StreamID, int8, bool) {}
+func (go2leanFakeStreamSender) supportsResetStreamAt() bool                               { return true }
+func (go2leanFakeStreamSender) onStreamCompleted(protocol.StreamID)                       {}
+func (go2leanFakeStreamSender) onStreamCreditReleased(protocol.StreamID)                  {}
+
+// go2leanNewReceiveStream builds a ReceiveStream the way the package does,
+// wired to a real streamFlowController with a window large enough that
+// flow control never interferes with the properties under test.
+func go2leanNewReceiveStream() *ReceiveStream {
+	rttStats := utils.NewRTTStats()
+	cfc := newConnectionFlowController(
+		1<<30, 1<<30,
+		func(protocol.ByteCount) bool { return true },
+		rttStats, utils.DefaultLogger,
+	)
+	fc := newStreamFlowController(
+		protocol.StreamID(0), cfc,
+		1<<30, 1<<30, 1<<30,
+		rttStats, utils.DefaultLogger,
+	)
+	return newReceiveStream(protocol.StreamID(0), go2leanFakeStreamSender{}, fc)
+}
+
+// go2leanRSEvent drives a ReceiveStream through STREAM frames (possibly out
+// of order, overlapping, or duplicated), RESET_STREAM frames, CancelRead,
+// and Read calls.
+type go2leanRSEvent struct {
+	Kind         uint8
+	Offset       uint16
+	Length       uint8
+	Fin          bool
+	FinalSize    uint16
+	ReliableSize uint16
+	ErrorCode    uint8
+}
+
+// go2lean:sequence ReceiveStream.handleStreamFrame
+// SeqReceiveStreamCompletionRequiresFinalSizeAndTerminalRead: per the
+// documented isNewlyCompleted rule, the stream becomes completed only once
+// the final size is known (a FIN or RESET_STREAM has been received) AND
+// either CancelRead was called or the application observed the terminal
+// error/EOF via Read. Completing on either condition alone, or before the
+// final size is known, would violate the documented contract.
+func SeqReceiveStreamCompletionRequiresFinalSizeAndTerminalRead(events []go2leanRSEvent) bool {
+	rs := go2leanNewReceiveStream()
+
+	for _, e := range events {
+		switch e.Kind % 4 {
+		case 0: // STREAM frame, possibly out of order / overlapping / duplicate
+			frame := &wire.StreamFrame{
+				StreamID:       protocol.StreamID(0),
+				Offset:         protocol.ByteCount(e.Offset % 32),
+				Data:           make([]byte, e.Length%8),
+				Fin:            e.Fin,
+				DataLenPresent: true,
+			}
+			rs.handleStreamFrame(frame, monotime.Now())
+		case 1: // RESET_STREAM frame; ReliableSize may drop on later repeats
+			frame := &wire.ResetStreamFrame{
+				StreamID:     protocol.StreamID(0),
+				ErrorCode:    StreamErrorCode(e.ErrorCode),
+				FinalSize:    protocol.ByteCount(e.FinalSize % 32),
+				ReliableSize: protocol.ByteCount(e.ReliableSize % 32),
+			}
+			rs.handleResetStreamFrame(frame, monotime.Now())
+		case 2: // the application cancels reading
+			rs.CancelRead(StreamErrorCode(e.ErrorCode))
+		case 3:
+			// len(p) == 0 can never block: the loop that would wait for
+			// data is never entered, but the early terminal checks
+			// (cancellation, remote-cancellation-effective) still run.
+			rs.Read(nil)
+		}
+
+		// Always: completion requires both conditions from isNewlyCompleted.
+		if rs.completed {
+			if rs.finalOffset == protocol.MaxByteCount {
+				return false
+			}
+			if !rs.cancelledLocally && !rs.errorRead {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// go2lean:sequence ReceiveStream.handleResetStreamFrame
+// SeqReceiveStreamDeliversReliablePrefixBeforeReset: once a RESET_STREAM
+// with a ReliableSize has been received, every byte below reliableSize must
+// still be delivered as real data through Read; only once the read
+// position reaches reliableSize does Read start reporting a terminal error
+// instead of data. Treating a reliable reset like an immediate full reset
+// (discarding data below reliableSize) would violate this documented
+// contract.
+//
+// The terminal error Read settles on (io.EOF via the stream's own FIN, or
+// cancelErr via the reset) is STICKY: isNewlyCompleted's own guard
+// ("if s.completed { return false }") and errorRead's role in it show the
+// package treats the first terminal value as final and never revisits it.
+// Concretely: frames can be reordered, so the real data up to finalOffset
+// can legitimately arrive and be fully read (producing io.EOF) BEFORE a
+// RESET_STREAM for the same stream arrives with a smaller reliableSize --
+// readImpl checks "already at the last frame, nothing left" ahead of
+// checking remote-cancellation-effectiveness, so that earlier io.EOF is
+// never retroactively replaced by cancelErr. An earlier version of this
+// spec required cancelErr specifically once readPos>=reliableSize and was
+// falsified by Go's fuzzer on real code for exactly this documented,
+// intentional case (and, symmetrically, for a read landing exactly on the
+// stream's own end while still inside the reliable prefix, which legally
+// returns io.EOF together with the final bytes, per the ordinary io.Reader
+// convention that n>0 and err==io.EOF may be returned together).
+//
+// Every Read call below is bounded by data already queued contiguously
+// from offset 0 (the whole stream is queued up front), so it cannot block;
+// this spec does not depend on the model detecting sync.Pool buffer reuse
+// (a known, separately tracked gap), since every returned byte slice is
+// only inspected within the same step, never retained across events.
+func SeqReceiveStreamDeliversReliablePrefixBeforeReset(total uint8, events []go2leanRSEvent) bool {
+	rs := go2leanNewReceiveStream()
+	n := protocol.ByteCount(total%16) + 1
+
+	initial := &wire.StreamFrame{
+		StreamID:       protocol.StreamID(0),
+		Offset:         0,
+		Data:           make([]byte, n),
+		Fin:            true,
+		DataLenPresent: true,
+	}
+	if err := rs.handleStreamFrame(initial, monotime.Now()); err != nil {
+		return true // precondition (flow control) not met; vacuous
+	}
+
+	var sawTerminal bool
+	var terminal error
+
+	checkTerminal := func(err error) bool {
+		if err == nil {
+			return true
+		}
+		if !sawTerminal {
+			sawTerminal = true
+			terminal = err
+			return true
+		}
+		return err == terminal
+	}
+
+	for _, e := range events {
+		switch e.Kind % 2 {
+		case 0: // RESET_STREAM, reusing the same FinalSize so it stays consistent
+			frame := &wire.ResetStreamFrame{
+				StreamID:     protocol.StreamID(0),
+				ErrorCode:    StreamErrorCode(e.ErrorCode),
+				FinalSize:    n,
+				ReliableSize: protocol.ByteCount(e.ReliableSize) % (n + 1),
+			}
+			rs.handleResetStreamFrame(frame, monotime.Now())
+		case 1: // bounded Read: never asks for more than is already queued
+			// from the current read position, so it cannot block.
+			before := rs.readPos
+			remaining := n - before
+			if remaining < 0 {
+				remaining = 0
+			}
+			want := protocol.ByteCount(e.Length) % (remaining + 1)
+			buf := make([]byte, want)
+			k, err := rs.Read(buf)
+
+			if !sawTerminal && rs.cancelledRemotely && before < rs.reliableSize {
+				// before was strictly inside the reliable prefix, and no
+				// terminal value has latched yet: this read must have
+				// delivered the full requested count as real data. Its
+				// error, if any, becomes the (first, sticky) terminal
+				// value -- checked below.
+				if protocol.ByteCount(k) != want {
+					return false
+				}
+			}
+			if !checkTerminal(err) {
+				return false
+			}
+		}
+
+		// Once past the reliable prefix, a Read must report a terminal
+		// error -- not silently return as if nothing happened -- and that
+		// error must be the one already latched by checkTerminal above
+		// (or the first one latched right here, if this is the first Read
+		// since the reliable prefix was exceeded).
+		if rs.cancelledRemotely && rs.readPos >= rs.reliableSize {
+			_, perr := rs.Read(nil)
+			if perr == nil || !checkTerminal(perr) {
+				return false
+			}
+		}
+	}
+	return true
+}

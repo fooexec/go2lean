@@ -472,6 +472,35 @@ No defect in quic-go either round; the send state machine, including the
 reset and reliable-boundary paths, agrees with the documented rule on
 everything both rounds drove it through.
 
+**Addendum (same day, found while working on the receive side below):** a
+stale copy of this round's spec, left in the scratch checkout from the work
+above, got swept into the next `go2lean agent` run's compile stage and
+turned up a THIRD counterexample, `cx_..._random_s42` (`[]sendStreamEvent{
+{Kind:1}, {Kind:17}, {Kind:129}, {Kind:115}, {Kind:230}, {Kind:0,Code:10}}`),
+confirmed by both the model and Go's own fuzzer on real code. Traced with a
+small debug harness: `Close` immediately followed by popping and acking the
+FIN frame completes the stream exactly as documented (`finSent`, zero
+outstanding, `queuedResetStreamFrame` nil) — then a *later* `CancelWrite`
+call, made after that completion already fired, legitimately queues a fresh
+`RESET_STREAM` frame. `CancelWrite`'s own doc comment covers exactly this:
+"When called after [Close], it aborts reliable delivery of outstanding
+stream data. Note that there is no guarantee if the peer will receive the
+FIN or the cancellation error first" — so a `queuedResetStreamFrame` still
+pending *after* `onStreamCompleted` already fired once is not unfinished
+business, it is this documented race. The spec's extra invariant ("no
+outstanding bookkeeping once completed") had bundled a case the doc
+explicitly allows into its definition of "unfinished"; removed
+`queuedResetStreamFrame` from that check. Re-verified against the PoC and a
+fresh 30s native-fuzzer pass (925K execs, no violation). A second,
+independent miss in the same spec, caught only because a leftover file from
+one round's workspace happened to be swept into the next — worth remembering
+when running `go2lean agent` repeatedly against the same scratch checkout:
+clean up each round's `zz_*_test.go`/`go2lean_specs_test.go` before the next,
+or a genuinely fixed spec can look broken again (or, as very nearly happened
+here, a real residual gap can hide behind what looks like contamination).
+No defect in quic-go from this either: both misses were in the spec's own
+invariant, not in `send_stream.go`.
+
 ### The receive side (2026-11-22)
 
 A spec for the receive stream (`SeqReceiveStreamRFC`, driving
@@ -486,6 +515,99 @@ So the receive state machine, like the send side, agrees with the
 RFC-derived model on every sequence tried; no defect. The run was first
 killed by the container's disk filling during the Lean build (the per-run
 workspaces are about 1 GB each); rerun after freeing space, it completed.
+
+### The receive-side spec, finished (2026-12-14)
+
+`SeqReceiveStreamRFC` above was never committed either; this reconstructs
+it (continuing #374), against the same two documented contracts quoted
+directly from `receive_stream.go`:
+
+> `isNewlyCompleted`: the stream completes once, the first time the final
+> size is known (FIN or RESET_STREAM seen) AND (`CancelRead` was called, or
+> the terminal error/EOF was read).
+
+> `isRemoteCancellationEffective`: "returns whether the stream was
+> cancelled remotely and all reliable data has been read" —
+> `cancelledRemotely && readPos >= reliableSize`.
+
+One `go2lean agent -llm claude-code` round on the real root package, guided
+with both quotes and a standing suspicion (`wire.StreamFrame.PutBack`
+returns its buffer to a `sync.Pool`, the same #105/#46 gap already seen on
+the send side, so a spec that retains a `[]byte` across steps instead of
+copying it immediately was flagged as the likely cause of the original
+run's unidentified "havoc site"), wrote two sequence specs:
+
+- **`SeqReceiveStreamCompletionRequiresFinalSizeAndTerminalRead`** drives
+  `handleStreamFrame`, `handleResetStreamFrame`, `CancelRead` and `Read`
+  and checks the quoted completion rule after every step. Held (1.26M
+  native-fuzzer execs). The model's own search gives one spurious
+  counterexample, the predicted gap exactly: "`handleStreamFrameImpl`: load
+  t20 through a handle: assumed a slice of 0..3 zero values of byte (not
+  modelled)".
+- **`SeqReceiveStreamDeliversReliablePrefixBeforeReset`** writes one real
+  STREAM frame with FIN, then drives RESET_STREAM frames (varying
+  `ReliableSize`) and bounded `Read`s, checking the reliable-prefix rule.
+  **This one found something, twice**, both from Go's own fuzzer on real,
+  unmodified code: a read landing inside the reliable prefix returned
+  `io.EOF` instead of the error the spec expected
+  (`cx_..._random_s42`, minimized input stored at
+  `testdata/fuzz/FuzzGo2Lean_SeqReceiveStreamDeliversReliablePrefixBeforeReset/26f40e2434de23b0`
+  in a scratch checkout), and three of the original seed corpus entries
+  failed the same way. The agent's own report called this "a real,
+  reachable correctness gap ... deserving a dedicated repro/trace by the
+  maintainers". It is not: a debug trace (print `completed`, `finSent`,
+  `cancelledRemotely`, `readPos`, `reliableSize` after every step) on the
+  simplest failing case showed the stream had already been read to its
+  natural, documented `io.EOF` (via ordinary, in-order STREAM frames)
+  *before* a later, reordered `RESET_STREAM` with a smaller `ReliableSize`
+  arrived — and `readImpl` checks "already at the last frame, nothing left"
+  *ahead of* checking remote-cancellation-effectiveness, so the already-
+  returned `io.EOF` is never retroactively swapped for the cancellation
+  error. That is the right behaviour: QUIC frames can be reordered, and
+  un-delivering an `io.EOF` an application already consumed because a stale
+  reset shows up later would be worse, not more correct. The other failing
+  case was a read that reached the stream's true end and the reliable
+  boundary on the same call, getting `io.EOF` together with the final bytes
+  — ordinary `io.Reader` convention (`n>0` with `err==io.EOF` is valid),
+  not a bug. In both cases the spec's own `cancelErr`-or-nothing check was
+  too strong; rewritten with a **sticky terminal value**: the first
+  non-nil error a `Read` returns is latched, and every later terminal `Read`
+  must repeat the *same* one (`io.EOF` or `cancelErr`, whichever came
+  first) — mirroring `errorRead`'s own role in `isNewlyCompleted`, which
+  never revisits a completion already recorded. Re-verified against all 13
+  corpus entries and a fresh 60s native-fuzzer pass (2.2M execs, no
+  violation).
+
+Neither spec reaches a model-level clean hold (both hit the known
+`sync.Pool`/function-value gaps, or the deadlock-schedule mismatch below, on
+the model's own search), so go2lean's own mutation testing never runs for
+them (`-mutate` only follows a clean hold) — same situation as the send-side
+spec's second round. The confidence here is the native fuzzer's, not a
+mutation score: 1.26M and 2.2M clean executions respectively after the fix,
+plus the model agreeing on every input it could search without hitting a
+known gap. A third counterexample, a model-only deadlock on
+`SeqReceiveStreamDeliversReliablePrefixBeforeReset`, did not reproduce in
+200 real runs (the model's chosen interleaving is one `Read`'s internal lock
+wait the real scheduler did not take); recorded as inconclusive, not a
+finding.
+
+The spec file is [`docs/eval/quic-go/receivestream_specs_test.go.txt`](quic-go/receivestream_specs_test.go.txt).
+No defect in quic-go: the receive state machine, including the reliable-
+reset path, agrees with the documented rules on everything driven through
+it. The one thing this round found worth flagging on its own: **the
+automated report.md verdict needed a human trace to tell a real bug from a
+spec bug** — go2lean's own replay confirms a spec is false on real code, but
+not which side (spec or package) is actually wrong; that judgment call still
+needs the kind of manual, doc-comment-grounded tracing this section and the
+addendum above both did by hand.
+
+A separate, genuine finding fell out of this round's built-in `no_panic`
+sweep, unrelated to either stream type: `NewLRUTokenStore(maxOrigins,
+tokensPerOrigin)` stores `tokensPerOrigin` verbatim and
+`newSingleOriginTokenStore` passes it straight to `make([]*ClientToken,
+size)`, so a negative or very large `tokensPerOrigin` panics with
+`makeslice: len out of range` (`token_store.go`). Confirmed on real code by
+replay; not reported upstream pending a decision on whether to (see #374).
 
 ### Connection close: the closing state (2026-11-22)
 
