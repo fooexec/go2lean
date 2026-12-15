@@ -139,8 +139,12 @@ projects offer for it (Goose's channel model, Veil, Iris-Lean) is in
   (now an assumption: `exhausted_assuming`). Both were `exhausted_havoc`
   before, so the sampled-schedule status had hidden them.
 - `examples/conc`: of its 27 properties that hold, 23 are now
-  `exhausted` (2 before, the rest `exhausted_havoc`); `Sum`, `BumpAll`,
-  `Poll` (a ticker: a schedule spins) and `cache.put` stay sampled.
+  `exhausted` (2 before, the rest `exhausted_havoc`); `Sum`, `BumpAll` and
+  `Poll` (a ticker: a schedule spins) stay sampled. `cache.put` used to as
+  well, but a lone goroutine's lock and unlock drew a schedule choice
+  that had nothing to choose (#318): it is `exhausted` now that `stepGor`
+  and `scheduleS` skip a draw with only one way to go, whatever the
+  pending operation's name.
   `SnapshotRacy` (an atomic add against a plain copy) is a race,
   `SnapshotAtomic` its race-free twin.
 

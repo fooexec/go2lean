@@ -726,8 +726,14 @@ def stepGor (p : Prog) (or : Oracle) (h : Havoc Val) (gs : Array Gor) (i : Nat) 
                 if gs.size ≥ goroutineBound then (.error .other, s) else
                 (.ok (gs.push { frames := [entryFrame callee (bound ++ args.map (f.env[·]!))], daemon := callee.daemon }), s)
               | none => (.error .modelStuck, s)
-          | .sync op .. =>
-            let (c, s) := if op == .setupEnd then (0, s) else schedChoice p h s (fireArity s.heap gs i)
+          | .sync .. =>
+            -- An op with only one way to fire (anything but a select with
+            -- more than one ready case) draws no choice: `setupEnd` was
+            -- already such a case, firing was just never generalized past
+            -- it (#318, 25 spurious draws on a single goroutine taking
+            -- sync.Mutex locks).
+            let arity := fireArity s.heap gs i
+            let (c, s) := if arity ≤ 1 then (0, s) else schedChoice p h s arity
             let heap := s.heap
             let s := { s with heap := #[] }
             match fire heap gs i c with
@@ -990,10 +996,11 @@ def scheduleS (p : Prog) (or : Oracle) (h : Havoc Val) (stepFuel : Nat) (stop : 
         else .inr (.panic .deadlock, { s with panicAt := some (describeBlocked gs) })
       | none => .inr (.panic .modelStuck, s)
     else
-      -- A lone goroutine at `setupEnd` draws no choice: the schedule's draws
-      -- stay those of the program without it.
-      let atSetupEnd := cands.length == 1 && pendingName gs[cands[0]!]! == "setupEnd"
-      let (c, s) := if atSetupEnd then (0, s) else schedChoice p h s cands.length
+      -- A lone candidate draws no choice: the schedule's draws stay those
+      -- of the program without it. This used to be checked only for a
+      -- goroutine idle at `setupEnd`; generalized to any lone candidate,
+      -- whatever it is about to do (#318).
+      let (c, s) := if cands.length ≤ 1 then (0, s) else schedChoice p h s cands.length
       let i := cands[c % cands.length]!
       let s := if !movesNow gs i && cands.any (fun j => j != i && movesNow gs j) then s.assume slowNote else s
       -- The case a select takes: stepGor draws the same choice from `s`.
