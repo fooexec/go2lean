@@ -1,0 +1,116 @@
+package handshake
+
+import (
+	"bytes"
+	"encoding/hex"
+	"strings"
+
+	"github.com/quic-go/quic-go/internal/protocol"
+)
+
+// go2leanHexBytes decodes a hex string that may contain spaces, exactly as
+// the RFC 9001 Appendix A.1 / RFC 9369 §3.3.1/§3.3.3 test vectors below are
+// quoted (and as quic-go's own initial_aead_test.go/retry_test.go already
+// quote them via splitHexString). A decode failure here is a typo in this
+// file, not a result from the code under test, so it panics rather than
+// returning an error.
+func go2leanHexBytes(s string) []byte {
+	b, err := hex.DecodeString(strings.ReplaceAll(s, " ", ""))
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+// go2lean:spec computeSecrets
+// SpecComputeSecretsVersionIsolation pins computeSecrets's output, for the
+// connection ID RFC 9001 Appendix A.1 uses for its worked example, to the
+// exact client/server Initial secrets RFC 9001 §A.1 (v1) and RFC 9369
+// §3.3.1 (v2) give for it (the same vectors quic-go's own
+// TestComputeClientKeyAndIV/TestComputeServerKeyAndIV already check).
+//
+// This replaces an earlier form of this spec that only asserted "v1's
+// result differs from v2's result": mutation testing showed 0 of 11/13
+// generated mutants failed it, because a mutant that SWAPS which version
+// gets which salt (e.g. negating the `v == protocol.Version2` branch, or
+// flipping `eq` to `ne` on it) still makes v1 and v2 diverge from each
+// other - just by serving each one the other's secret. Only a check
+// against the literal, documented constants - not mere non-collision -
+// catches a swap. The harness-supplied connID/v/clientSecret/serverSecret
+// are accepted only to match computeSecrets's call signature for the
+// search engine; the real oracle recomputes computeSecrets itself against
+// the fixed RFC connection ID for both versions, so coverage comes from
+// mutating computeSecrets, not from varying these inputs.
+func SpecComputeSecretsVersionIsolation(connID protocol.ConnectionID, v protocol.Version, clientSecret, serverSecret []byte) bool {
+	fixedConnID := protocol.ParseConnectionID(go2leanHexBytes("8394c8f03e515708"))
+	wantClientV1 := go2leanHexBytes("c00cf151ca5be075ed0ebfb5c80323c4 2d6b7db67881289af4008f1f6c357aea")
+	wantServerV1 := go2leanHexBytes("3c199828fd139efd216c155ad844cc81 fb82fa8d7446fa7d78be803acdda951b")
+	wantClientV2 := go2leanHexBytes("14ec9d6eb9fd7af83bf5a668bc17a7e2 83766aade7ecd0891f70f9ff7f4bf47b")
+	wantServerV2 := go2leanHexBytes("0263db1782731bf4588e7e4d93b74639 07cb8cd8200b5da55a8bd488eafc37c1")
+
+	c1, s1 := computeSecrets(fixedConnID, protocol.Version1)
+	c2, s2 := computeSecrets(fixedConnID, protocol.Version2)
+	return bytes.Equal(c1, wantClientV1) && bytes.Equal(s1, wantServerV1) &&
+		bytes.Equal(c2, wantClientV2) && bytes.Equal(s2, wantServerV2)
+}
+
+// go2lean:spec computeInitialKeyAndIV
+// SpecComputeInitialKeyAndIVVersionIsolation pins computeInitialKeyAndIV's
+// output, for the Initial secrets derived above, to the exact key/IV RFC
+// 9001 §A.1 (v1) and RFC 9369 §3.3.1 (v2) give for them. Same rationale as
+// SpecComputeSecretsVersionIsolation: a label swap between versions
+// ("quic key"/"quic iv" vs "quicv2 key"/"quicv2 iv") would still pass a
+// mere "differs" check, since the two versions still end up with two
+// different, merely mislabeled, keys.
+func SpecComputeInitialKeyAndIVVersionIsolation(secret []byte, v protocol.Version, key, iv []byte) bool {
+	clientSecretV1 := go2leanHexBytes("c00cf151ca5be075ed0ebfb5c80323c4 2d6b7db67881289af4008f1f6c357aea")
+	serverSecretV1 := go2leanHexBytes("3c199828fd139efd216c155ad844cc81 fb82fa8d7446fa7d78be803acdda951b")
+	clientSecretV2 := go2leanHexBytes("14ec9d6eb9fd7af83bf5a668bc17a7e2 83766aade7ecd0891f70f9ff7f4bf47b")
+	serverSecretV2 := go2leanHexBytes("0263db1782731bf4588e7e4d93b74639 07cb8cd8200b5da55a8bd488eafc37c1")
+
+	wantClientKeyV1 := go2leanHexBytes("1f369613dd76d5467730efcbe3b1a22d")
+	wantClientIVV1 := go2leanHexBytes("fa044b2f42a3fd3b46fb255c")
+	wantServerKeyV1 := go2leanHexBytes("cf3a5331653c364c88f0f379b6067e37")
+	wantServerIVV1 := go2leanHexBytes("0ac1493ca1905853b0bba03e")
+
+	wantClientKeyV2 := go2leanHexBytes("8b1a0bc121284290a29e0971b5cd045d")
+	wantClientIVV2 := go2leanHexBytes("91f73e2351d8fa91660e909f")
+	wantServerKeyV2 := go2leanHexBytes("82db637861d55e1d011f19ea71d5d2a7")
+	wantServerIVV2 := go2leanHexBytes("dd13c276499c0249d3310652")
+
+	ck1, civ1 := computeInitialKeyAndIV(clientSecretV1, protocol.Version1)
+	sk1, siv1 := computeInitialKeyAndIV(serverSecretV1, protocol.Version1)
+	ck2, civ2 := computeInitialKeyAndIV(clientSecretV2, protocol.Version2)
+	sk2, siv2 := computeInitialKeyAndIV(serverSecretV2, protocol.Version2)
+
+	return bytes.Equal(ck1, wantClientKeyV1) && bytes.Equal(civ1, wantClientIVV1) &&
+		bytes.Equal(sk1, wantServerKeyV1) && bytes.Equal(siv1, wantServerIVV1) &&
+		bytes.Equal(ck2, wantClientKeyV2) && bytes.Equal(civ2, wantClientIVV2) &&
+		bytes.Equal(sk2, wantServerKeyV2) && bytes.Equal(siv2, wantServerIVV2)
+}
+
+// go2lean:spec GetRetryIntegrityTag
+// SpecGetRetryIntegrityTagVersionVectors pins GetRetryIntegrityTag's
+// output, for the Retry-packet bytes and origDestConnID RFC 9001 §A.4
+// (v1) and RFC 9369 §3.3.3 (v2) use for their worked examples, to the
+// exact 16-byte integrity tag those RFCs give (the same vectors quic-go's
+// own TestRetryIntegrityTagWithTestVectors already checks). GetRetryIntegrityTag
+// was not covered by any version-isolation spec in this round: a mutant
+// that swapped retryAEADv1/retryAEADv2 or retryNonceV1/retryNonceV2
+// between the two version branches in retry.go would still make the v1
+// and v2 tags differ from each other, so - as with the initial-secret
+// specs above - only a check against the literal RFC vectors, not mere
+// non-collision, would catch a swap.
+func SpecGetRetryIntegrityTagVersionVectors(retry []byte, origDestConnID protocol.ConnectionID, version protocol.Version, tag *[16]byte) bool {
+	fixedConnID := protocol.ParseConnectionID(go2leanHexBytes("8394c8f03e515708"))
+	v1Full := go2leanHexBytes("ff000000010008f067a5502a4262b574 6f6b656e04a265ba2eff4d829058fb3f 0f2496ba")
+	v2Full := go2leanHexBytes("cf6b3343cf0008f067a5502a4262b574 6f6b656ec8646ce8bfe33952d9555436 65dcc7b6")
+
+	v1Retry, v1Tag := v1Full[:len(v1Full)-16], v1Full[len(v1Full)-16:]
+	v2Retry, v2Tag := v2Full[:len(v2Full)-16], v2Full[len(v2Full)-16:]
+
+	gotV1 := GetRetryIntegrityTag(v1Retry, fixedConnID, protocol.Version1)
+	gotV2 := GetRetryIntegrityTag(v2Retry, fixedConnID, protocol.Version2)
+
+	return bytes.Equal(gotV1[:], v1Tag) && bytes.Equal(gotV2[:], v2Tag)
+}

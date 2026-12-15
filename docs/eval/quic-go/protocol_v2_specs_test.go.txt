@@ -1,0 +1,434 @@
+package protocol
+
+import (
+	"crypto/tls"
+	"io"
+)
+
+// go2lean:spec ChooseSupportedVersion
+// SpecChooseSupportedVersionContract: per the documented contract, when a
+// version is found it must be in both slices and no version with higher
+// preference (earlier in ours) may also be offered by the peer; when none
+// is found, no version of ours may be offered by the peer at all.
+func SpecChooseSupportedVersionContract(ours []Version, theirs []Version, ret Version, ret1 bool) bool {
+	if ret1 {
+		inOurs := false
+		for _, v := range ours {
+			if v == ret {
+				inOurs = true
+				break
+			}
+		}
+		if !inOurs {
+			return false
+		}
+		inTheirs := false
+		for _, w := range theirs {
+			if w == ret {
+				inTheirs = true
+				break
+			}
+		}
+		if !inTheirs {
+			return false
+		}
+		for _, v := range ours {
+			if v == ret {
+				break
+			}
+			for _, w := range theirs {
+				if v == w {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	for _, v := range ours {
+		for _, w := range theirs {
+			if v == w {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// go2lean:spec generateReservedVersion
+// SpecGenerateReservedVersionGreaseBitPattern: the function's own doc
+// comment states the invariant exactly: v & 0x0f0f0f0f == 0x0a0a0a0a.
+func SpecGenerateReservedVersionGreaseBitPattern(ret Version) bool {
+	return uint32(ret)&0x0f0f0f0f == 0x0a0a0a0a
+}
+
+// go2lean:spec GetGreasedVersions
+// SpecGetGreasedVersionsStructure: the result is the supported slice with
+// exactly one extra, GREASE-pattern version spliced in at some position,
+// and every original element is preserved in its original relative order
+// (conservation). A regression that silently drops the GREASE insertion,
+// corrupts an existing entry, or inserts a non-GREASE value would fail
+// this, regardless of the random insertion position.
+func SpecGetGreasedVersionsStructure(supported []Version, ret []Version) bool {
+	if len(ret) != len(supported)+1 {
+		return false
+	}
+	for skip := 0; skip < len(ret); skip++ {
+		ok := true
+		j := 0
+		for i, v := range ret {
+			if i == skip {
+				continue
+			}
+			if v != supported[j] {
+				ok = false
+				break
+			}
+			j++
+		}
+		if ok {
+			g := ret[skip]
+			return uint32(g)&0x0f0f0f0f == 0x0a0a0a0a
+		}
+	}
+	return false
+}
+
+// go2lean:spec IsValidVersion
+// SpecIsValidVersionMatchesConstants: quic-go currently only advertises
+// Version1 and Version2 as its supported versions, so IsValidVersion must
+// agree exactly with membership in {Version1, Version2}.
+func SpecIsValidVersionMatchesConstants(v Version, ret bool) bool {
+	want := v == Version1 || v == Version2
+	return ret == want
+}
+
+// go2lean:spec EncryptionLevel.ToTLSEncryptionLevel
+// SpecEncryptionLevelToTLSEncryptionLevelRoundTrip: converting to the TLS
+// encryption level and back with FromTLSEncryptionLevel must recover the
+// original level, for every documented encryption level.
+func SpecEncryptionLevelToTLSEncryptionLevelRoundTrip(e EncryptionLevel, ret tls.QUICEncryptionLevel) bool {
+	if e != EncryptionInitial && e != EncryptionHandshake && e != Encryption0RTT && e != Encryption1RTT {
+		return true
+	}
+	return FromTLSEncryptionLevel(ret) == e
+}
+
+// go2lean:spec FromTLSEncryptionLevel
+// SpecFromTLSEncryptionLevelRoundTrip: converting a TLS encryption level
+// to protocol.EncryptionLevel and back with ToTLSEncryptionLevel must
+// recover the original value, for every TLS encryption level quic-go
+// supports.
+func SpecFromTLSEncryptionLevelRoundTrip(e tls.QUICEncryptionLevel, ret EncryptionLevel) bool {
+	if e != tls.QUICEncryptionLevelInitial && e != tls.QUICEncryptionLevelHandshake &&
+		e != tls.QUICEncryptionLevelApplication && e != tls.QUICEncryptionLevelEarly {
+		return true
+	}
+	return ret.ToTLSEncryptionLevel() == e
+}
+
+// go2lean:spec EncryptionLevel.PacketNumberSpace
+// SpecEncryptionLevelPacketNumberSpaceAppDataMerge: 0-RTT and 1-RTT share
+// a single packet number space (the application data space); a
+// regression that separates them, or merges Initial/Handshake into it
+// instead, would violate this.
+func SpecEncryptionLevelPacketNumberSpaceAppDataMerge(e EncryptionLevel, ret PacketNumberSpace) bool {
+	if e == Encryption0RTT || e == Encryption1RTT {
+		return ret == PacketNumberSpaceAppData
+	}
+	return true
+}
+
+// go2lean:spec ECN.ToHeaderBits
+// SpecECNToHeaderBitsRoundTrip: converting to the 2-bit ECN header
+// encoding and back with ParseECNHeaderBits recovers the original value,
+// for every value ECN.ToHeaderBits accepts without panicking.
+func SpecECNToHeaderBitsRoundTrip(e ECN, ret byte) bool {
+	if e != ECNNon && e != ECT1 && e != ECT0 && e != ECNCE {
+		return true
+	}
+	return ParseECNHeaderBits(ret) == e
+}
+
+// go2lean:spec ParseECNHeaderBits
+// SpecParseECNHeaderBitsRoundTrip: parsing a valid 2-bit ECN header
+// encoding and converting back with ToHeaderBits recovers the original
+// bits.
+func SpecParseECNHeaderBitsRoundTrip(bits byte, ret ECN) bool {
+	if bits != 0 && bits != 0b00000010 && bits != 0b00000001 && bits != 0b00000011 {
+		return true
+	}
+	return ret.ToHeaderBits() == bits
+}
+
+// go2lean:spec DecodePacketNumber
+// SpecDecodePacketNumberLowBitsPreserved: the defining contract of
+// truncated packet number decoding (RFC 9000 A.3) is that the decoded
+// value's low-order bits (the window determined by the encoded length)
+// equal the truncated value that was actually transmitted. A regression
+// that picks the wrong candidate window would violate this.
+func SpecDecodePacketNumberLowBitsPreserved(length PacketNumberLen, largest PacketNumber, truncated PacketNumber, ret PacketNumber) bool {
+	if length != PacketNumberLen1 && length != PacketNumberLen2 && length != PacketNumberLen3 && length != PacketNumberLen4 {
+		return true
+	}
+	win := PacketNumber(1 << (length * 8))
+	if truncated < 0 || truncated >= win {
+		return true
+	}
+	mask := win - 1
+	return ret&mask == truncated
+}
+
+// go2lean:spec DecodePacketNumber
+// SpecDecodePacketNumberClosestToExpected: RFC 9000 A.3 picks, among the
+// values congruent to truncated modulo the window, the one closest to
+// largest+1. Unlike the low-bits check, this depends on the algorithm
+// choosing the correct window (the +/- win branch), so a regression in
+// the branch logic (not just the masking) fails this.
+func SpecDecodePacketNumberClosestToExpected(length PacketNumberLen, largest PacketNumber, truncated PacketNumber, ret PacketNumber) bool {
+	if length != PacketNumberLen1 && length != PacketNumberLen2 && length != PacketNumberLen3 && length != PacketNumberLen4 {
+		return true
+	}
+	win := PacketNumber(1 << (length * 8))
+	if truncated < 0 || truncated >= win {
+		return true
+	}
+	// DecodePacketNumber's own candidate<1<<62-win comparison (packet_number.go)
+	// assumes largest+1 never overflows int64, i.e. largest stays within the
+	// 2^62-1 bound every QUIC packet number is varint-encoded to. largest=
+	// MaxInt64 makes expected:=largest+1 wrap to a huge negative number -
+	// a real (reproducible) violation of this property, but only for a
+	// largest no real connection ever reaches.
+	if largest < 0 || largest >= 1<<62 {
+		return true
+	}
+	expected := largest + 1
+	hwin := win / 2
+	diff := ret - expected
+	if diff < 0 {
+		diff = -diff
+	}
+	return diff <= hwin
+}
+
+// go2lean:spec PacketNumberLengthForHeader
+// SpecPacketNumberLengthForHeaderThresholds: restates the "never 1 byte"
+// comment as the actual RFC-driven thresholds on the number of unacked
+// packets, so a branch flip, an off-by-one in the threshold, or an
+// add/sub swap in computing numUnacked is caught (the old "ret !=
+// PacketNumberLen1" check was true for every return value the function
+// can ever produce and so could not catch any of those).
+func SpecPacketNumberLengthForHeaderThresholds(pn PacketNumber, largestAcked PacketNumber, ret PacketNumberLen) bool {
+	var numUnacked PacketNumber
+	if largestAcked == InvalidPacketNumber {
+		numUnacked = pn + 1
+	} else {
+		numUnacked = pn - largestAcked
+	}
+	switch {
+	case numUnacked < 1<<15:
+		return ret == PacketNumberLen2
+	case numUnacked < 1<<23:
+		return ret == PacketNumberLen3
+	default:
+		return ret == PacketNumberLen4
+	}
+}
+
+// go2lean:spec ConnectionID.String
+// SpecConnectionIDStringLength: for a valid, non-empty connection ID the
+// hex-encoded string has exactly twice as many characters as the
+// connection ID has bytes (conservation of information through hex
+// encoding); the two special-cased strings are reserved for the invalid
+// and zero-length cases respectively.
+func SpecConnectionIDStringLength(c ConnectionID, ret string) bool {
+	if !c.Valid() {
+		return ret == "(invalid)"
+	}
+	if c.Len() == 0 {
+		return ret == "(empty)"
+	}
+	return len(ret) == 2*c.Len()
+}
+
+// go2lean:spec ArbitraryLenConnectionID.String
+// SpecArbitraryLenConnectionIDStringLength: same hex-encoding length
+// property as ConnectionID.String, for the arbitrary-length variant.
+func SpecArbitraryLenConnectionIDStringLength(c ArbitraryLenConnectionID, ret string) bool {
+	if c.Len() == 0 {
+		return ret == "(empty)"
+	}
+	return len(ret) == 2*c.Len()
+}
+
+// go2lean:spec ParseConnectionID
+// SpecParseConnectionIDPreservesBytes: every byte of the input is
+// preserved, in order, in the parsed connection ID (conservation), for
+// any input within the documented 20-byte limit.
+func SpecParseConnectionIDPreservesBytes(b []byte, ret ConnectionID) bool {
+	if len(b) > 20 {
+		return true
+	}
+	if ret.Len() != len(b) {
+		return false
+	}
+	rb := ret.Bytes()
+	for i := 0; i < len(b); i++ {
+		if rb[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// go2lean:spec ReadConnectionID
+// SpecReadConnectionIDZeroLengthBypassesIO: a zero-length read must
+// succeed with a valid, zero-length connection ID without needing to
+// touch the reader at all, regardless of what the reader would produce.
+func SpecReadConnectionIDZeroLengthBypassesIO(r io.Reader, l int, ret ConnectionID, ret1 error) bool {
+	if l != 0 {
+		return true
+	}
+	return ret1 == nil && ret.Valid() && ret.Len() == 0
+}
+
+// go2lean:spec ReadConnectionID
+// SpecReadConnectionIDRejectsTooLong: a requested length over the
+// 20-byte maximum must be rejected with ErrInvalidConnectionIDLen before
+// any I/O is attempted. (Note for maintainers: a mutant that skips this
+// check does not fail this postcondition because it panics instead -
+// that panic is already caught by the sibling no_panic property for
+// ReadConnectionID, so the two properties together still cover this
+// line.)
+func SpecReadConnectionIDRejectsTooLong(r io.Reader, l int, ret ConnectionID, ret1 error) bool {
+	if l <= 20 {
+		return true
+	}
+	return ret1 == ErrInvalidConnectionIDLen
+}
+
+// go2lean:spec ReadConnectionID
+// SpecReadConnectionIDSuccessHasRequestedLength: whenever a read within
+// the documented length range succeeds, the resulting connection ID must
+// have exactly the requested length.
+func SpecReadConnectionIDSuccessHasRequestedLength(r io.Reader, l int, ret ConnectionID, ret1 error) bool {
+	if ret1 != nil {
+		return true
+	}
+	if l < 0 || l > 20 {
+		return true
+	}
+	return ret.Valid() && ret.Len() == l
+}
+
+// go2lean:spec GenerateConnectionIDForInitial
+// SpecGenerateConnectionIDForInitialLengthRange: the function's own doc
+// comment states the length is chosen between MinConnectionIDLenInitial
+// (8) and 20 bytes.
+func SpecGenerateConnectionIDForInitialLengthRange(ret ConnectionID, ret1 error) bool {
+	if ret1 != nil {
+		return true
+	}
+	return ret.Valid() && ret.Len() >= 8 && ret.Len() <= 20
+}
+
+// go2lean:spec DefaultConnectionIDGenerator.ConnectionIDLen
+// SpecDefaultConnectionIDGeneratorConnectionIDLenMatchesField: the getter
+// must report exactly the configured ConnLen field.
+func SpecDefaultConnectionIDGeneratorConnectionIDLenMatchesField(d *DefaultConnectionIDGenerator, ret int) bool {
+	return ret == d.ConnLen
+}
+
+// go2lean:spec DefaultConnectionIDGenerator.GenerateConnectionID
+// SpecDefaultConnectionIDGeneratorGenerateConnectionIDLength: on success,
+// the generated connection ID's length must equal the generator's
+// configured ConnLen, for any ConnLen within the valid 0-20 byte range.
+func SpecDefaultConnectionIDGeneratorGenerateConnectionIDLength(d *DefaultConnectionIDGenerator, ret ConnectionID, ret1 error) bool {
+	if d.ConnLen < 0 || d.ConnLen > 20 {
+		return true
+	}
+	if ret1 != nil {
+		return true
+	}
+	return ret.Valid() && ret.Len() == d.ConnLen
+}
+
+// go2lean:spec Perspective.Opposite
+// SpecPerspectiveOppositeInvolution: taking the opposite twice must
+// return the original perspective, for either documented perspective.
+// (This subsumes the old "Differs" spec: any mutant that still differs
+// from p but computes the wrong opposite, e.g. 3+p instead of 3-p, fails
+// round-tripping here.)
+func SpecPerspectiveOppositeInvolution(p Perspective, ret Perspective) bool {
+	if p != PerspectiveServer && p != PerspectiveClient {
+		return true
+	}
+	return ret.Opposite() == p
+}
+
+// go2lean:spec KeyPhase.Bit
+// SpecKeyPhaseBitParity: the key phase bit must be KeyPhaseZero for even
+// key phases and KeyPhaseOne for odd key phases, and must never be
+// KeyPhaseUndefined.
+func SpecKeyPhaseBitParity(p KeyPhase, ret KeyPhaseBit) bool {
+	if p%2 == 0 {
+		return ret == KeyPhaseZero
+	}
+	return ret == KeyPhaseOne
+}
+
+// go2lean:spec StreamNum.StreamID
+// SpecStreamNumStreamIDRoundTrip: converting a positive stream number to
+// a stream ID and back with StreamID.StreamNum must recover the
+// original stream number, for any stream type and perspective, within
+// the protocol's own bound on stream numbers (MaxStreamCount, see
+// params/stream.go) - no real StreamNum ever exceeds that, and the
+// int64 arithmetic in StreamID is not required to survive values beyond
+// it.
+func SpecStreamNumStreamIDRoundTrip(s StreamNum, stype StreamType, pers Perspective, ret StreamID) bool {
+	if s <= 0 || s > MaxStreamCount {
+		return true
+	}
+	return ret.StreamNum() == s
+}
+
+// go2lean:spec StreamNum.StreamID
+// SpecStreamNumStreamIDTypeAndInitiatorMatch: the generated stream ID
+// must classify back to the same stream type and the same initiating
+// perspective that were requested, for a Perspective and a StreamType
+// that are each actually one of their two defined values (StreamID's
+// switch stype { case StreamTypeBidi: switch pers {...} case
+// StreamTypeUni: switch pers {...} } has no default case at either
+// level, so an unrecognized stype silently leaves `first` at its zero
+// value - the same fallthrough-to-zero behaviour the old guard already
+// excluded for pers, caught live by a counterexample at
+// stype=4,pers=PerspectiveClient,s=MaxStreamCount-1 before this guard
+// was added).
+func SpecStreamNumStreamIDTypeAndInitiatorMatch(s StreamNum, stype StreamType, pers Perspective, ret StreamID) bool {
+	if s <= 0 || s > MaxStreamCount {
+		return true
+	}
+	if pers != PerspectiveServer && pers != PerspectiveClient {
+		return true
+	}
+	if stype != StreamTypeUni && stype != StreamTypeBidi {
+		return true
+	}
+	if StreamTypeOf(ret) != stype {
+		return false
+	}
+	return StreamInitiator(ret) == pers
+}
+
+// go2lean:spec StreamID.StreamNum
+// SpecStreamIDStreamNumRoundTrip: converting a non-negative stream ID to
+// its stream number and rebuilding the stream ID from that number, its
+// own type and its own initiating perspective, must recover the
+// original stream ID.
+func SpecStreamIDStreamNumRoundTrip(s StreamID, ret StreamNum) bool {
+	if s < 0 {
+		return true
+	}
+	stype := StreamTypeOf(s)
+	pers := StreamInitiator(s)
+	return ret.StreamID(stype, pers) == s
+}

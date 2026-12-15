@@ -855,6 +855,237 @@ but six of quic-go's framer tests fail: they build the flow controller
 without a send window and expect no DATA_BLOCKED, so a fix updates them.
 The maintainers track this as the rest of #4174; nothing to report.
 
+## QUIC v2, RFC 9369 (2026-12-15)
+
+[#375](https://github.com/fooexec/go2lean/issues/375) asked for the
+newer extensions quic-go implements: multipath, ACK Frequency and QUIC
+v2. Checking what is actually implemented and reachable first (its own
+instruction) ruled out two of the three on default branch `1609d9a`
+(2026-12-14):
+
+- **Multipath** (draft-ietf-quic-multipath) is not implemented. quic-go
+  has ordinary RFC 9000 connection migration (`AddPath`, a single active
+  path, PATH_CHALLENGE/PATH_RESPONSE), not the draft's own frames
+  (PATH_ABANDON, PATH_STATUS — absent by grep).
+- **ACK Frequency** (draft-ietf-quic-ack-frequency) is parse-only:
+  `internal/wire/ack_frequency_frame.go` decodes the frame and qlog can
+  log it, but nothing in `connection.go`, `ackhandler` or
+  `sent_packet_handler.go` queues, reacts to, or changes behaviour
+  because of one. No behaviour to spec against.
+- **QUIC v2** (RFC 9369) is genuinely implemented, with real
+  version-keyed branches: the long-header packet-type permutation
+  (`internal/wire/header.go`, `extended_header.go`), the Initial salt and
+  HKDF labels (`internal/handshake/initial_aead.go`), the Retry
+  integrity-tag key and nonce (`internal/handshake/retry.go`),
+  `protocol.ChooseSupportedVersion`'s documented contract, and GREASE
+  (`protocol.generateReservedVersion`/`GetGreasedVersions`). This is the
+  target.
+
+RFC 9369 exists specifically so a v1-only middlebox cannot treat v2
+traffic as v1 (anti-ossification). The natural oracle for every one of
+these branches is therefore **version isolation**: v1 and v2 must not
+just differ from each other, but each must match *its own* documented
+constant — a regression that swaps which version gets which salt, label,
+key or permutation table would otherwise compile, never panic, and still
+leave v1 and v2 looking "different," while silently breaking interop with
+every compliant implementation of the swapped version.
+
+The round ran `go2lean agent` on the three packages separately
+(`internal/wire`, `internal/handshake`, `internal/protocol`) rather than
+on quic-go's root package: the root package's default `-deps=true` sweep
+enumerates hundreds of unrelated functions (`Conn`, `Transport`,
+`streamsMap`, ...) and took several hours in an earlier round of this
+evaluation for no extra signal; targeting the smaller packages directly
+found the same class of real bugs in minutes.
+
+### `internal/wire`: the packet-type permutation
+
+Five confirmed, real panics, none of them QUIC-v2-specific on their own
+but all found while strengthening the QUIC-v2 round-trip specs:
+
+- `AckFrame` methods (`LargestAcked`, `LowestAcked`, `AcksPacket`,
+  `Length`, `Truncate`, `numEncodableAckRanges`, `encodeAckRange`,
+  `Append`) index `AckRanges[0]`/`[len-1]` with no guard against the
+  zero-value `AckFrame{}` (nil `AckRanges`): real `index out of range`.
+- Frame and transport-parameter fields (`ByteCount`, `StreamID`,
+  `StreamErrorCode`, ...) are never bounds-checked before being
+  varint-encoded; `quicvarint.Append`/`Len` panic ("value doesn't fit
+  into 62 bits") for any value ≥2^62, across many frame types and
+  `TransportParameters.Marshal`/`MarshalForSessionTicket`.
+- `ExtendedHeader.Append`'s `Length` field (reserved as 2 bytes by
+  `GetLength`) is never checked against the 2-byte varint ceiling
+  (~16383) before encoding.
+- `ParseConnectionID`/`ParseShortHeader` slice with a caller-supplied
+  `int` length with no `< 0` check.
+- **The QUIC-v2-relevant one:** `ExtendedHeader.Append(b []byte, v
+  protocol.Version)` writes `h.Version` into the wire bytes but picks the
+  v1/v2 packet-type permutation table from the separate `v` argument. If
+  the two ever diverge, `Append` encodes one version's type bits while
+  stamping the other version's number, so `parseHeader` decodes the wrong
+  `PacketType` on round trip. Every real call site today sets
+  `h.Version == v`, so this is a latent footgun rather than an
+  exploitable bug, but it is exactly the kind of regression RFC 9369's
+  anti-ossification design is meant to make loud instead of silent — a
+  hardening suggestion worth tracking is dropping the redundant `v`
+  parameter, or asserting `h.Version == v` at entry.
+
+None of these are reported upstream, per the same decision as the
+`NewLRUTokenStore` finding above (not reported for now, pending it being
+asked for again).
+
+The agent's own two round-trip specs for this
+(`SpecExtendedHeaderAppendPacketTypeRoundTrip`,
+`SpecAppendIs0RTTPacketAgreesWithHeaderParse`) held but were vacuous: a
+precondition guard (`if h.Version != v { return true }`) asks two
+independent random top-level parameters to match each other, which blind
+random search over a huge domain essentially never satisfies (0 of 24
+mutants caught either way). Normalising by construction instead of
+filtering by precondition — copy the struct, force the field to match
+(`h := *h0; h.Version = v; h.Type = validPacketType(h.Type)`) — fixed
+both: 24/**8** and 24/**3** mutants killed, with a clean "held, no
+spurious, no inconclusive" verdict for all 4 properties in the file
+([wire_v2_specs_test.go.txt](quic-go/wire_v2_specs_test.go.txt)).
+
+### `internal/handshake`: the Initial salt and the Retry tag
+
+Four confirmed bugs, independent of QUIC v2:
+
+- `encodeRemoteAddr(remoteAddr net.Addr)` dereferences a nil `net.Addr`
+  (falls through the `*net.UDPAddr` type assertion to
+  `remoteAddr.String()`), root cause of four crash call sites
+  (`Token.ValidateRemoteAddr`, `encodeRemoteAddr` itself,
+  `TokenGenerator.NewToken`/`NewRetryToken` called with a nil address).
+- `chachaHeaderProtector.applyMask` indexes its 5-byte mask at
+  `hdrBytes[i]` up to `p.mask[i+1]` with no check that `len(hdrBytes) <=
+  len(mask)-1`: `hdrBytes` of length 5 panics.
+- Unknown TLS cipher-suite / encryption-level values (`getCipherSuite`,
+  `cipherSuite.IntegrityLimit`, `newHeaderProtector`, `setReadKey`,
+  `setWriteKey`, `writeRecord`) `panic` instead of closing the connection
+  with a `qerr.TransportError`; low-probability today (`crypto/tls` only
+  offers the three QUIC-approved suites) but a full connection (or
+  process, in a shared goroutine pool) crash rather than a graceful
+  close.
+- The same varint-overflow bug as `internal/wire` above, reachable
+  through `cryptoSetup.GetSessionTicket`/`HandleMessage` and
+  `sessionTicket.Marshal` (`wire.TransportParameters.Marshal` panics on a
+  field ≥2^62).
+
+The agent's own version-isolation specs for the Initial secret and
+key/IV (`SpecComputeSecretsVersionIsolation`,
+`SpecComputeInitialKeyAndIVVersionIsolation`) held, but mutation testing
+showed them too weak in exactly the way the anti-ossification framing
+above warns about: 0 of 11 and 0 of 13 mutants failed either one, because
+both only checked "v1's result differs from v2's result" — a mutant that
+**swaps** which version gets which salt/label still makes the two
+versions differ, just by serving each one the other's. The correct fix,
+rather than restating the dispatch (which the pipeline's own
+"never a copy of a package function" rule for spec files rules out), is a
+**known-vector** oracle: pin the output for a fixed connection ID to the
+exact client/server Initial secret, key and IV RFC 9001 Appendix A.1 (v1)
+and RFC 9369 §3.3.1 (v2) give for it — the same vectors quic-go's own
+`initial_aead_test.go` already checks. A third spec,
+`SpecGetRetryIntegrityTagVersionVectors`, was added the same way for
+`GetRetryIntegrityTag` (not covered by the agent's own round at all),
+pinning RFC 9001 Appendix A.4 / RFC 9369 §3.3.3's Retry integrity-tag
+vectors (`retry_test.go`'s).
+
+All three pass on real code, and catching a real swap mutant was
+confirmed directly rather than taken on faith: applying the equivalent
+mutant to a scratch copy of `computeSecrets` (`if v ==
+protocol.Version2` → `if v != protocol.Version2`) makes
+`SpecComputeSecretsVersionIsolation` correctly return `false` under `go
+test`. go2lean's own model-level mutation run still can't show this
+itself — `computeSecrets`/`computeInitialKeyAndIV` are only `partial`
+models (unmodelled `hkdf.Extract`/`Expand` internals), so a spec that
+recomputes them itself as its own oracle inherits that gap, and
+`GetRetryIntegrityTag` is outright `rejected` by the frontend (a
+package-level `*bytes.Buffer` used as scratch state). Recorded on
+[#46](https://github.com/fooexec/go2lean/issues/46).
+([handshake_v2_specs_test.go.txt](quic-go/handshake_v2_specs_test.go.txt))
+
+### `internal/protocol`: `ChooseSupportedVersion` and GREASE
+
+Three confirmed bugs, independent of QUIC v2:
+
+- `ReadConnectionID(r, l)` only checks `l > maxConnectionIDLen`, not `l <
+  0`: a negative length panics on `io.ReadFull(r, c.b[:l])`.
+- `GenerateConnectionID(l)` has no bounds check at all (`rand.Read(c.b[:l])`);
+  reachable through the exported `DefaultConnectionIDGenerator.ConnLen`
+  field with no sanitizing layer.
+- `ConnectionID.Bytes`/`.String` trust `c.l` blindly; not reachable
+  through the three exported constructors today, so latent fragility
+  rather than an exploitable bug.
+
+Two specs held cleanly and are meaningful: `SpecChooseSupportedVersionContract`
+(the documented contract — a found version is in both slices and no
+higher-preference version of ours is also offered; if none is found, no
+version of ours is offered at all — 3 of 4 mutants killed) and
+`SpecGenerateReservedVersionGreaseBitPattern`/`SpecGetGreasedVersionsStructure`
+(the GREASE bit pattern `v & 0x0f0f0f0f == 0x0a0a0a0a` and the
+insert-one-conserve-the-rest structure, exhaustively certified on the bit
+pattern; 2 of 6 mutants killed on the structure check).
+
+Two more specs the agent's own report called "held" or "restated" turned
+out to have live, unaddressed counterexamples sitting in the workspace —
+found only by checking for a counterexample file under that exact spec
+name, not by reading the report's prose, the same check the reset-path
+and receive-side rounds already established as necessary:
+
+- `SpecDecodePacketNumberClosestToExpected` failed at
+  `largest=MaxInt64, length=2, truncated=3`. `DecodePacketNumber` itself
+  assumes `largest+1` never overflows `int64` (it compares against
+  `1<<62` internally); `largest` that large is already outside the
+  domain every real packet number lives in (QUIC packet numbers are
+  varint-encoded, ≤2^62-1). Added the matching guard; now exhausted
+  (13750 inputs) with 10 of 15 mutants killed.
+- `SpecStreamNumStreamIDTypeAndInitiatorMatch`'s report-claimed
+  restatement guarded `pers` against an unrecognized `Perspective` but
+  not `stype` against an unrecognized `StreamType` — yet
+  `StreamNum.StreamID`'s `switch stype { case StreamTypeBidi: ... case
+  StreamTypeUni: ... }` has no `default` at either level, so an
+  unrecognized `stype` silently falls through with `first` left at its
+  zero value, exactly the same class of bug the `pers` guard was already
+  there to exclude. A live counterexample
+  (`stype=4, pers=PerspectiveClient, s=MaxStreamCount-1`) proved it.
+  Added the matching guard; now exhausted (12096 inputs) with 13 of 16
+  mutants killed.
+
+([protocol_v2_specs_test.go.txt](quic-go/protocol_v2_specs_test.go.txt))
+
+### What this round adds to the method
+
+go2lean's own `report.md` needed independent, hands-on verification
+again — not by over-claiming a bug this time, but two new ways of
+under-reporting:
+
+1. It can call a spec "held" or "restated" in its prose while a
+   counterexample for that exact spec already sits in the workspace,
+   unaddressed (`SpecDecodePacketNumberClosestToExpected`'s overflow,
+   and `SpecStreamNumStreamIDTypeAndInitiatorMatch`'s incomplete guard).
+   Mutation testing only runs on specs that hold cleanly, so a stray
+   counterexample file never shows up as a mutation score either — the
+   only way to catch it is to check, for every spec, whether a
+   counterexample file exists under its exact name, not to read the
+   summary.
+2. A spec that holds and even gets mutation-tested can still score "0
+   mutants fail it" for a reason that has nothing to do with the spec
+   being weak: here, because the spec's own oracle calls a
+   partially-modelled function a second time, inheriting that function's
+   model gap. The practical rule from this round: before concluding a
+   spec is too weak to be worth anything, confirm the suspected fix
+   really does or does not catch an equivalent real mutant **on
+   compiled Go**, not only through go2lean's own search — exactly the
+   check that told these two apart.
+
+No new quic-go defect changes the roadmap here: the confirmed bugs above
+are all in the same "harden against an internal or out-of-invariant
+value" family already flagged for `internal/wire` and for
+`NewLRUTokenStore`, not something specific to QUIC v2, and the one
+QUIC-v2-specific finding (`ExtendedHeader.Append`'s version/type
+desync) is a latent footgun with no reachable exploit today. None of
+this round's findings are reported upstream, for the same reason as
+`NewLRUTokenStore` above.
+
 ## What this says
 
 - The model search found nothing real here: its two rounds gave five

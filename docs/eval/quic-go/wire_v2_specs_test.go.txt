@@ -1,0 +1,146 @@
+package wire
+
+import (
+	"github.com/quic-go/quic-go/internal/protocol"
+)
+
+// validPacketType maps any byte to one of the four long-header packet
+// types, so a spec can normalise a random/havoc PacketType field into the
+// domain Append and parseHeader actually agree on, instead of filtering
+// mismatches out with a precondition the search engine may never satisfy.
+func validPacketType(t protocol.PacketType) protocol.PacketType {
+	switch t {
+	case protocol.PacketTypeInitial, protocol.PacketType0RTT, protocol.PacketTypeHandshake, protocol.PacketTypeRetry:
+		return t
+	default:
+		return protocol.PacketTypeInitial
+	}
+}
+
+// go2lean:spec ExtendedHeader.Append
+// SpecExtendedHeaderAppendPacketTypeRoundTrip: appending an ExtendedHeader
+// and then parsing the resulting long header back must recover the same
+// PacketType, for both QUIC v1 and QUIC v2. RFC 9369 gives v2 a different
+// 2-bit permutation of the packet-type field than v1 specifically to
+// resist protocol ossification; this checks that quic-go's own encoder
+// (Append) and decoder (parseHeader) still agree with each other for the
+// version actually used, using the real decoder as the oracle rather than
+// a hard-coded bit pattern.
+//
+// Append stamps h.Version (not the v argument) into the wire bytes' version
+// field, while choosing the packet-type permutation table from v. Every
+// real caller sets h.Version == v before calling Append; an earlier
+// version of this spec filtered mismatches out with a precondition
+// instead of normalising them, and the search engine's random generator
+// essentially never produces an independently-sampled (h.Version, v) pair
+// that satisfies it (0 of 2000 trials; 0 of 24 mutants caught as a direct
+// consequence -- the spec body was unreachable, not merely weak). Forcing
+// h.Version = v and h.Type to a valid type by construction, per the
+// "normalise instead of skipping" principle, makes the check reachable on
+// every trial instead of hoping the search gets lucky.
+func SpecExtendedHeaderAppendPacketTypeRoundTrip(h0 *ExtendedHeader, b []byte, v protocol.Version, ret0 []byte, ret1 error) bool {
+	if v != protocol.Version1 && v != protocol.Version2 {
+		return true
+	}
+	h := *h0
+	h.Version = v
+	h.Type = validPacketType(h.Type)
+	ret0, ret1 = h.Append(b, v)
+	if ret1 != nil {
+		return true
+	}
+	if len(ret0) < len(b) {
+		return true
+	}
+	packet := ret0[len(b):]
+	hdr, err := parseHeader(packet)
+	if err != nil {
+		return true
+	}
+	return hdr.Type == h.Type
+}
+
+// go2lean:spec ExtendedHeader.Append
+// SpecExtendedHeaderAppendVersionsDiffer: RFC 9369 assigns QUIC v2 a
+// different permutation of the long-header packet-type bits than v1, so
+// that a middlebox cannot confuse the two versions. For the same
+// PacketType, Append must therefore produce a DIFFERENT 2-bit type field
+// for v1 than for v2 (non-collision). A regression that accidentally
+// copy-pastes v1's switch into v2's branch would still compile, round-trip
+// fine on its own, and never panic -- only this cross-version comparison
+// catches it.
+func SpecExtendedHeaderAppendVersionsDiffer(h *ExtendedHeader, b []byte, v protocol.Version, ret0 []byte, ret1 error) bool {
+	switch h.Type {
+	case protocol.PacketTypeInitial, protocol.PacketType0RTT, protocol.PacketTypeHandshake, protocol.PacketTypeRetry:
+	default:
+		return true
+	}
+	b1, err1 := h.Append(nil, protocol.Version1)
+	b2, err2 := h.Append(nil, protocol.Version2)
+	if err1 != nil || err2 != nil {
+		return true
+	}
+	if len(b1) == 0 || len(b2) == 0 {
+		return true
+	}
+	bits1 := (b1[0] >> 4) & 0b11
+	bits2 := (b2[0] >> 4) & 0b11
+	return bits1 != bits2
+}
+
+// go2lean:spec Is0RTTPacket
+// SpecIs0RTTPacketAgreesWithHeaderParse: Is0RTTPacket has its own,
+// version-keyed bit check, entirely separate from the long-header parser's
+// packet-type switch used by parseHeader. For any bytes that look like a
+// long header and that carry a version the parser understands, the two
+// independent classifications of "is this 0-RTT" must agree. A regression
+// that updates one check for a new version but not the other would defeat
+// the point of having a per-version permutation, yet neither check alone
+// would panic or fail to compile.
+//
+// Kept for coverage-guided fuzzing, where it holds. Within the exhaustive
+// engine's bounded domain (byte slices up to length 3) this guard can
+// never be satisfied -- a minimal parseable long header needs >= 9 bytes
+// -- so there it is only vacuously true (0/127551 inputs passed the guard,
+// 0/10 mutants caught). See the sibling spec below for a version that
+// reaches the real comparison deterministically.
+func SpecIs0RTTPacketAgreesWithHeaderParse(b []byte, ret bool) bool {
+	if len(b) == 0 || !IsLongHeaderPacket(b[0]) {
+		return true
+	}
+	hdr, err := parseHeader(b)
+	if err != nil {
+		return true
+	}
+	if hdr.Version != protocol.Version1 && hdr.Version != protocol.Version2 {
+		return true
+	}
+	return ret == (hdr.Type == protocol.PacketType0RTT)
+}
+
+// go2lean:spec ExtendedHeader.Append
+// SpecAppendIs0RTTPacketAgreesWithHeaderParse: same property as
+// SpecIs0RTTPacketAgreesWithHeaderParse, but the long header bytes come
+// from ExtendedHeader.Append instead of being drawn as a raw byte slice,
+// and h.Version/h.Type are normalised the same way
+// SpecExtendedHeaderAppendPacketTypeRoundTrip does, for the same reason:
+// an independently-sampled (h.Version, v) pair essentially never matches,
+// so the earlier precondition-based guard left this vacuous too (0 of 24
+// mutants caught).
+func SpecAppendIs0RTTPacketAgreesWithHeaderParse(h0 *ExtendedHeader, b []byte, v protocol.Version, ret0 []byte, ret1 error) bool {
+	if v != protocol.Version1 && v != protocol.Version2 {
+		return true
+	}
+	h := *h0
+	h.Version = v
+	h.Type = validPacketType(h.Type)
+	ret0, ret1 = h.Append(b, v)
+	if ret1 != nil {
+		return true
+	}
+	if len(ret0) < len(b) {
+		return true
+	}
+	packet := ret0[len(b):]
+	return Is0RTTPacket(packet) == (h.Type == protocol.PacketType0RTT)
+}
