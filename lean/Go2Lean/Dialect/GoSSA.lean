@@ -450,8 +450,9 @@ inductive Op where
   Go 1.24); the bytes are left as they were. -/
   | randRead
   /-- `fmt.Sprintf(format, args...)` for the verbs `%s %d %v %t %%` without
-  flags or widths on strings, integers and bools the program boxed; any
-  other format or value gets the model stuck (the call is then unmodelled). -/
+  flags or widths on strings, integers and bools the program boxed (`%v`
+  and `%s` of a `time.Duration` through its `String`, #256); any other
+  format or value gets the model stuck (the call is then unmodelled). -/
   | sprintf
   /-- Can `sprintf` format these arguments? -/
   | sprintfOk
@@ -1088,6 +1089,54 @@ def itoaBytes (v : Int) : List Nat :=
   let digits := (toString v.natAbs).toUTF8.toList.map (·.toNat)
   if v < 0 then 45 :: digits else digits
 
+/-- The decimal digits of `v`, or `"0"` for 0 (`time.fmtInt`, #256). -/
+def natDigits (v : Nat) : List Nat :=
+  if v == 0 then [48] else (toString v).toUTF8.toList.map (·.toNat)
+
+/-- `time.fmtFrac` (#256): `v`'s last `prec` decimal digits as a fraction,
+most significant first, with a leading `.`, trailing zeros trimmed (empty
+when every one of them is zero); and `v` with those digits removed. -/
+def fmtFracDigits (v0 prec : Nat) : List Nat × Nat :=
+  let rec go : Nat → Nat → Bool → List Nat → List Nat × Bool × Nat
+    | 0, v, printing, acc => (acc, printing, v)
+    | i + 1, v, printing, acc =>
+      let digit := v % 10
+      let printing := printing || digit != 0
+      go i (v / 10) printing (if printing then (digit + 48) :: acc else acc)
+  let (acc, printing, v') := go prec v0 false []
+  (if printing then 46 :: acc else [], v')
+
+/-- `time.Duration.String` (#256), the text `%s` and `%v` of a `time.Duration`
+print, Go's units below a second (`ns`, `µs`, `ms`; `µ` is the two UTF-8
+bytes 0xC2 0xB5), `s`, `m` and `h` at or above it, stopping at hours (a day's
+length varies); a fraction trimmed of trailing zeros, `-` for a negative
+duration, and `0s` for zero. -/
+def durationString (d : Int) : List Nat :=
+  let u := d.natAbs
+  let body :=
+    if u < 1000000000 then
+      if u == 0 then [48, 115]
+      else
+        let (unit, prec) :=
+          if u < 1000 then ([110], 0)
+          else if u < 1000000 then ([194, 181], 3)
+          else ([109], 6)
+        let (frac, v) := fmtFracDigits u prec
+        natDigits v ++ frac ++ unit ++ [115]
+    else
+      let (frac, v) := fmtFracDigits u 9
+      let secs := v % 60
+      let v := v / 60
+      let secPart := natDigits secs ++ frac ++ [115]
+      if v == 0 then secPart
+      else
+        let mins := v % 60
+        let v := v / 60
+        let minPart := natDigits mins ++ [109] ++ secPart
+        if v == 0 then minPart
+        else natDigits v ++ [104] ++ minPart
+  if d < 0 then 45 :: body else body
+
 /-- Every index at which `pat` occurs in `s`, left to right. -/
 def allIndexOf (s pat : List Nat) : List Nat :=
   (List.range (s.length + 1)).filter fun i => (s.drop i).take pat.length == pat && i + pat.length ≤ s.length
@@ -1204,8 +1253,12 @@ def intHex (i : Int) : List Nat :=
 or a byte slice, whose boxed type tag is `bytesTag`) prints for a value the
 program boxed, or `none`. An integer whose type tag is in `unsigned` (the
 frontend lists the unsigned integer types the program boxes) prints
-unsigned, any other signed. -/
-def fmtArg (heap : Heap Val) (bytesTag verb : Nat) (unsigned : List Nat := []) : Val → Option (List Nat)
+unsigned, any other signed. A `%v` or `%s` of an integer whose type tag is in
+`durations` (the frontend lists the `time.Duration` types the program
+boxes, #256) calls `time.Duration.String` on it instead, as Go calls a
+Stringer for those verbs; `%d`, `%x` and `%X` of it still print its plain
+number, which does not go through a Stringer. -/
+def fmtArg (heap : Heap Val) (bytesTag verb : Nat) (unsigned durations : List Nat := []) : Val → Option (List Nat)
   | .boxed _ (.str r o l) =>
     if verb == 115 || verb == 118 then strBytes heap (.str r o l)
     else if verb == 120 then hexDigits <$> strBytes heap (.str r o l)
@@ -1215,7 +1268,8 @@ def fmtArg (heap : Heap Val) (bytesTag verb : Nat) (unsigned : List Nat := []) :
     else if verb == 88 && t == bytesTag then (·.map upperHex) <$> hexDigits <$> strBytes heap (.str r o l) else none
   | .boxed t (.int _ v) =>
     let i : Int := if unsigned.contains t then (v.toNat : Int) else v.toInt
-    if verb == 100 || verb == 118 then some (itoaBytes i)
+    if durations.contains t && (verb == 115 || verb == 118) then some (durationString i)
+    else if verb == 100 || verb == 118 then some (itoaBytes i)
     else if verb == 120 then some (intHex i)
     else if verb == 88 then some ((intHex i).map upperHex)
     else none
@@ -1287,29 +1341,31 @@ def sprintFormat : List Val → List Nat
 mutual
 /-- Format `fmt` with `args` (see `Op.sprintf`): the verbs `%v %s %d %t %x
 %X %%`, with the flags `0` and `-` and a decimal width (#46). -/
-def sprintfBytes (heap : Heap Val) (bytesTag : Nat) (unsigned : List Nat) : List Nat → List Val → Option (List Nat)
+def sprintfBytes (heap : Heap Val) (bytesTag : Nat) (unsigned durations : List Nat) :
+    List Nat → List Val → Option (List Nat)
   | [], [] => some []
   | [], _ :: _ => none -- Go appends %!(EXTRA ...): not modelled
-  | 37 :: rest, args => sprintfVerb heap bytesTag unsigned false false 0 rest args
-  | c :: rest, args => (c :: ·) <$> sprintfBytes heap bytesTag unsigned rest args
+  | 37 :: rest, args => sprintfVerb heap bytesTag unsigned durations false false 0 rest args
+  | c :: rest, args => (c :: ·) <$> sprintfBytes heap bytesTag unsigned durations rest args
 
 /-- After a `%`: the flags and width so far, then the verb. -/
-def sprintfVerb (heap : Heap Val) (bytesTag : Nat) (unsigned : List Nat) (zero minus : Bool) (width : Nat) :
-    List Nat → List Val → Option (List Nat)
+def sprintfVerb (heap : Heap Val) (bytesTag : Nat) (unsigned durations : List Nat) (zero minus : Bool)
+    (width : Nat) : List Nat → List Val → Option (List Nat)
   | [], _ => none -- a bare % at the end
   | 37 :: rest, args =>
     if zero || minus || width > 0 then none
-    else (37 :: ·) <$> sprintfBytes heap bytesTag unsigned rest args
-  | 45 :: rest, args => sprintfVerb heap bytesTag unsigned zero true width rest args
+    else (37 :: ·) <$> sprintfBytes heap bytesTag unsigned durations rest args
+  | 45 :: rest, args => sprintfVerb heap bytesTag unsigned durations zero true width rest args
   | d :: rest, args =>
-    if d == 48 && width == 0 then sprintfVerb heap bytesTag unsigned true minus 0 rest args
-    else if 48 ≤ d && d ≤ 57 then sprintfVerb heap bytesTag unsigned zero minus (width * 10 + (d - 48)) rest args
+    if d == 48 && width == 0 then sprintfVerb heap bytesTag unsigned durations true minus 0 rest args
+    else if 48 ≤ d && d ≤ 57 then
+      sprintfVerb heap bytesTag unsigned durations zero minus (width * 10 + (d - 48)) rest args
     else match args with
       | [] => none -- a missing argument
       | a :: args =>
         let isInt := match a with | .boxed _ (.int ..) => true | _ => false
-        match fmtArg heap bytesTag d unsigned a >>= fmtPad zero minus width isInt,
-            sprintfBytes heap bytesTag unsigned rest args with
+        match fmtArg heap bytesTag d unsigned durations a >>= fmtPad zero minus width isInt,
+            sprintfBytes heap bytesTag unsigned durations rest args with
         | some x, some y => some (x ++ y)
         | _, _ => none
 end
@@ -4028,36 +4084,38 @@ def denote (or : Oracle) (heap : Heap Val) : Op → List Val → Res (Val × Hea
   | .deepEqual, [a, b] => match reflectDeepEq heap deepEqLevels a b with
     | some r => .ok (.bool r, heap)
     | none => .panic .modelStuck
-  | .sprintfOk, [f, args, .int _ bt, .arr us] =>
+  | .sprintfOk, [f, args, .int _ bt, .arr us, .arr ds] =>
     match strBytes heap f, sliceElems heap args with
-    | some fb, some xs => .ok (.bool ((sprintfBytes heap bt.toNat (natsOf us) fb xs).isSome), heap)
+    | some fb, some xs => .ok (.bool ((sprintfBytes heap bt.toNat (natsOf us) (natsOf ds) fb xs).isSome), heap)
     | _, _ => .ok (.bool false, heap)
-  | .sprintlnOk, [args, .int _ bt, .arr us] =>
-    match sliceElems heap args with
-    | some xs => .ok (.bool ((sprintfBytes heap bt.toNat (natsOf us) (sprintlnFormat xs.length) xs).isSome), heap)
-    | none => .ok (.bool false, heap)
-  | .sprintOk, [args, .int _ bt, .arr us] =>
-    match sliceElems heap args with
-    | some xs => .ok (.bool ((sprintfBytes heap bt.toNat (natsOf us) (sprintFormat xs) xs).isSome), heap)
-    | none => .ok (.bool false, heap)
-  | .sprint, [args, .int _ bt, .arr us] =>
+  | .sprintlnOk, [args, .int _ bt, .arr us, .arr ds] =>
     match sliceElems heap args with
     | some xs =>
-      match sprintfBytes heap bt.toNat (natsOf us) (sprintFormat xs) xs with
+      .ok (.bool ((sprintfBytes heap bt.toNat (natsOf us) (natsOf ds) (sprintlnFormat xs.length) xs).isSome), heap)
+    | none => .ok (.bool false, heap)
+  | .sprintOk, [args, .int _ bt, .arr us, .arr ds] =>
+    match sliceElems heap args with
+    | some xs =>
+      .ok (.bool ((sprintfBytes heap bt.toNat (natsOf us) (natsOf ds) (sprintFormat xs) xs).isSome), heap)
+    | none => .ok (.bool false, heap)
+  | .sprint, [args, .int _ bt, .arr us, .arr ds] =>
+    match sliceElems heap args with
+    | some xs =>
+      match sprintfBytes heap bt.toNat (natsOf us) (natsOf ds) (sprintFormat xs) xs with
       | some r => if r.length > strLimit then .panic .modelStuck else .ok (strAlloc heap r)
       | none => .panic .modelStuck
     | none => .panic .modelStuck
-  | .sprintln, [args, .int _ bt, .arr us] =>
+  | .sprintln, [args, .int _ bt, .arr us, .arr ds] =>
     match sliceElems heap args with
     | some xs =>
-      match sprintfBytes heap bt.toNat (natsOf us) (sprintlnFormat xs.length) xs with
+      match sprintfBytes heap bt.toNat (natsOf us) (natsOf ds) (sprintlnFormat xs.length) xs with
       | some r => if r.length > strLimit then .panic .modelStuck else .ok (strAlloc heap r)
       | none => .panic .modelStuck
     | none => .panic .modelStuck
-  | .sprintf, [f, args, .int _ bt, .arr us] =>
+  | .sprintf, [f, args, .int _ bt, .arr us, .arr ds] =>
     match strBytes heap f, sliceElems heap args with
     | some fb, some xs =>
-      match sprintfBytes heap bt.toNat (natsOf us) fb xs with
+      match sprintfBytes heap bt.toNat (natsOf us) (natsOf ds) fb xs with
       | some r => if r.length > strLimit then .panic .modelStuck else .ok (strAlloc heap r)
       | none => .panic .modelStuck
     | _, _ => .panic .modelStuck
