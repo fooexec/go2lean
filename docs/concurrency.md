@@ -380,7 +380,10 @@ load and store. It differs from the Go machine above where C does:
   is the dialect's byte-addressed memory and its objects.
 - **Atomic steps**: a thread runs to its next shim call, or to its end.
   Every memory access in between carries the thread's one clock: no other
-  thread can run there, so the step's interleaving is fixed.
+  thread can run there, so the step's interleaving is fixed. A step ticks
+  the thread's clock for its accesses, so an access after a release (in
+  the thread's next step) is not ordered by that release: `unlock; x = 1`
+  still races with a read under the lock.
 - **Operations**: `threadCreate` ticks both clocks and registers the child
   under the handle; `threadJoin` blocks until that thread has ended, then
   ticks the joined clock; `lock` blocks while another thread holds the

@@ -934,7 +934,9 @@ schedule, it runs the same program and asks whether it races at all, which
 is the property. `examples/llvm/race/race.c` is two threads incrementing a
 shared counter; `safe.c` is the same under a mutex and reports
 `no race in 2000 schedules`; `atomic.c` stores and loads an int atomically
-and is race-free too.
+and is race-free too; `late_store.c` writes after unlocking the mutex and
+still races with a read under it (an unlock does not order accesses that
+come after it), the shape of ov5648's `state->streaming` fix in the kernel.
 
 Not modelled yet: condition variables, fences (`g2l_fence` forwards to the
 replay only; accesses ordered by a fence alone can be reported as a race),

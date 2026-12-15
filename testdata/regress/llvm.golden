@@ -19,6 +19,7 @@ confirmed heap.uaf
 confirmed heap.dfree
 exhausted heap.grow
 confirmed hooks.via_hooks
+confirmed late_store.main
 confirmed llvm.format_u8
 exhausted llvm.parse_u8
 exhausted llvm.clamp

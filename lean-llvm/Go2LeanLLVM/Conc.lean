@@ -341,7 +341,10 @@ def raceStep (gs gs' : Array Gor) (i : Nat) (name : String) (s : HState Val) :
   let (gs', s) :=
     if name == "threadCreate" then
       let child := gs.size
-      let gs' := gs'.modify child fun g => { g with vc := vcTick (vcOf gs i) child }
+      -- The child starts after the creator's accesses of this step, which
+      -- carry the step's clock (accVc below): tick the creator's clock for
+      -- the child too, not just once for the creator's own step.
+      let gs' := gs'.modify child fun g => { g with vc := vcTick (vcTick (vcOf gs i) i) child }
       (gs'.modify i fun g => { g with vc := vcTick (vcOf gs i) i }, s)
     else (gs', s)
   let (gs', s) := match gs'[i]? with
@@ -375,8 +378,27 @@ def raceStep (gs gs' : Array Gor) (i : Nat) (name : String) (s : HState Val) :
           match checkAccess s vc i k (kind == 1 || kind == 5) (kind ≥ 4) src with
           | (none, s) => go rest vc s
           | (some e, s) => (.error e, s)
-  match go (s.conc.acc.toList) (vcOf gs' i) s with
-  | (.ok vc, s) => (.ok (gs'.modify i fun g => { g with vc }), { s with conc.acc := #[] })
+  -- The thread's clock for this step's accesses. A release publishes the
+  -- clock of the step it is in, and an access after that release (in the
+  -- thread's program order) is not ordered by it: ticking here gives the
+  -- next step's accesses a strictly greater clock, so `unlock; x = 1`
+  -- still races with a read under the lock, as it does in the real
+  -- program (and as ThreadSanitizer reports).
+  let accVc := vcTick (vcOf gs' i) i
+  match go (s.conc.acc.toList) accVc s with
+  | (.ok vc, s) =>
+    let gs' := gs'.modify i fun g => { g with vc }
+    -- Release the join handle again with the step's final clock: an access
+    -- in the thread's last step carries accVc (above), so a join that waits
+    -- for the thread must acquire at least that clock to be ordered after
+    -- the access (a plain read after a join races with nothing the thread
+    -- wrote before its end).
+    let s := match gs'[i]? with
+      | some g => match g.handle with
+        | some k => syncSet s k (vcJoin (syncGet s k) vc)
+        | none => s
+      | none => s
+    (.ok gs', { s with conc.acc := #[] })
   | (.error e, s) => (.error e, s)
 
 /-! ## The machine -/
