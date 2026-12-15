@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import Go2LeanLLVM.Dialect
+import Go2LeanLLVM.Conc
 
 /-!
 # Search over LLVM models
@@ -575,6 +576,85 @@ def specOfJson (j : Json) : Except String Spec := do
            init := (j.getObjValAs? Nat "init").toOption,
            spec := (j.getObjValAs? Bool "spec").toOption.getD false }
 
+/-- A 64-bit mix (SplitMix64's finaliser): nearby inputs spread over the
+whole range, so consecutive draws of a trial pick differently. -/
+def mix64 (x : Nat) : Nat :=
+  let x := (x ^^^ (x >>> 30)) * 0xbf58476d1ce4e5b9 % 18446744073709551616
+  let x := (x ^^^ (x >>> 27)) * 0x94d049bb133111eb % 18446744073709551616
+  x ^^^ (x >>> 31)
+
+/-- A trial's schedule: a pseudo-random choice per draw, seeded by the
+trial. The draw's number orders the choices the trial made. -/
+def pickOf (seed trial : Nat) : Nat → Nat → Nat := fun draw arity =>
+  if arity == 0 then 0 else
+  mix64 (seed * 1000003 + trial * 7919 + draw * 104729 + 0x9e3779b97f4a7c15) % arity
+
+structure ConcSpec where
+  /-- The function the main thread runs (`main`). -/
+  func : FuncId
+  /-- How many interleavings to try. -/
+  trials : Nat := 200
+  seed : Nat := 42
+  /-- Scheduling steps per trial. -/
+  fuel : Nat := 100000
+  /-- Blocks a thread may run between two scheduling points. -/
+  stepFuel : Nat := 5000
+
+/-- Search the schedules of a C program for a data race. Each trial is a
+random interleaving, seeded by the trial's number; a race ends its trial
+and is reported with the schedule that led to it. -/
+def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := Id.run do
+  let mut found : Option Json := none
+  let mut deadlocks := 0
+  let mut stuck := 0
+  let mut fuelOut := 0
+  let mut sites : List (String × Nat) := []
+  let mut assumed : Array String := #[]
+  let heap := match initGlobals globals with
+    | some (m, gptrs) => #[.unit, .mem m] ++ gptrs
+    | none => #[]
+  for t in [0:sp.trials] do
+    let h := havocOf (sp.seed + t) p.havocWidths
+    let (r, s) := Go2Lean.LLVMConc.runConc p h (pickOf sp.seed t) sp.func [] sp.stepFuel sp.fuel heap
+    for a in s.assumed do
+      if !assumed.contains a && assumed.size < 32 then assumed := assumed.push a
+    match r with
+    | .panic .dataRace =>
+      let j := Json.mkObj [("found", true), ("engine", "conc"), ("trial", t), ("seed", sp.seed),
+        ("model_output", Json.mkObj [("res", "panic"), ("panic", "data_race")]),
+        ("panic_at", (s.panicAt.map Json.str).getD Json.null),
+        ("schedule", Json.arr (s.conc.sched.map fun (i, name, _, _) =>
+          Json.mkObj [("thread", Json.num i), ("op", Json.str name)])),
+        ("assumptions", Json.arr (assumed.map Json.str))]
+      -- A race on a schedule that took no under-approximation is the
+      -- model's own; one that did is reported only if no other turned up.
+      if s.assumed.isEmpty then return j
+      if found.isNone then found := some j
+    | .panic .deadlock | .panic .goroutineLeak => deadlocks := deadlocks + 1
+    | .panic .modelStuck =>
+      stuck := stuck + 1
+      let site := (s.stuck.getD (s.panicAt.getD "a thread step")).take 120 |>.toString
+      sites := match sites.lookup site with
+        | some n => sites.map fun (k, c) => if k == site then (k, n + 1) else (k, c)
+        | none => if sites.length < 20 then (site, 1) :: sites else sites
+    | .panic _ => pure ()
+    | .outOfFuel => fuelOut := fuelOut + 1
+    | .ok _ => pure ()
+  if let some j := found then
+    return j.setObjVal! "havoc_dependent" true
+  let top := (sites.toArray.qsort (fun a b => a.2 > b.2)).toList.take 3
+  return Json.mkObj [("found", false), ("trials", Json.num sp.trials),
+    ("deadlocks", Json.num deadlocks), ("stuck", Json.num stuck),
+    ("out_of_fuel", Json.num fuelOut), ("assumptions", Json.arr (assumed.map Json.str)),
+    ("stuck_sites", Json.mkObj (top.map fun (k, n) => (k, Json.num n)))]
+
+/-- The concurrent search's spec from the JSON the frontend writes. -/
+def concSpecOfJson (j : Json) : Except String ConcSpec := do
+  let func ← j.getObjValAs? Nat "func"
+  let opt (k : String) (d : Nat) : Nat := (j.getObjValAs? Nat k).toOption.getD d
+  return { func := func, trials := opt "trials" 200, seed := opt "seed" 42,
+           fuel := opt "fuel" 100000, stepFuel := opt "stepFuel" 5000 }
+
 /-- The driver: `go2lean-llvm-search <spec.json>` with the spec naming a
 model of the registry. -/
 def driverMain (registry : List (String × Prog × List GlobalInit)) (args : List String) : IO UInt32 := do
@@ -582,6 +662,10 @@ def driverMain (registry : List (String × Prog × List GlobalInit)) (args : Lis
   let j ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
   let model ← IO.ofExcept (j.getObjValAs? String "model")
   let some (p, globals) := registry.lookup model | IO.eprintln s!"no model {model}"; return 2
+  if (j.getObjValAs? Bool "conc").toOption.getD false then
+    let sp ← IO.ofExcept (concSpecOfJson j)
+    IO.println (concSearch p globals sp).compress
+    return 0
   let sp ← IO.ofExcept (specOfJson j)
   IO.println (search p globals sp).compress
   return 0

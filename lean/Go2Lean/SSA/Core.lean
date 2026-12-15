@@ -198,6 +198,13 @@ inductive SyncOp where
   step; the search snapshots the machine here and starts later trials from
   the snapshot. -/
   | setupEnd
+  /-- `[fv, handle, arg...]`: start a goroutine running `fv(arg...)`, and
+  register it under `handle`, the location a later `threadJoin` waits for.
+  C's `pthread_create` (the LLVM dialect's concurrent machine). -/
+  | threadCreate
+  /-- `[handle]`: wait until the goroutine `threadCreate` registered under
+  `handle` has ended. C's `pthread_join`. -/
+  | threadJoin
   deriving Repr, DecidableEq
 
 inductive Term where
@@ -234,6 +241,11 @@ structure Block (Op : Type) where
   params : List Var
   instrs : Array (Instr Op)
   term : Term
+  /-- The source location (`file.c:LINE`) of the block, when the frontend
+  read the source's debug information (the LLVM frontend at clang's `-g`):
+  the race detector reports an access there. A model without debug
+  information (the Go line) has none. -/
+  src : Option String := none
   deriving Repr
 
 structure Func (Op : Type) where
@@ -301,17 +313,34 @@ it ran. The replay stage replays it. -/
   enumerates schedules by it. -/
   arity : Array Nat := #[]
   /-- The heap accesses of the ops run, when `execInstrs` tracks them,
-  checked for data races after each step. -/
-  acc : Array (Val × Nat) := #[]
+  checked for data races after each step: the location, the kind, and the
+  source location of the block whose op made it (none without debug
+  information), so a race names where it happened. -/
+  acc : Array (Val × Nat × Option String) := #[]
+  /-- The source location of the block `execInstrs` is running: what it
+  gives the accesses it records. -/
+  curSrc : Option String := none
   /-- The race detector's state: the vector clock of each synchronisation
   object (by heap location) and, per location, its last write and the reads
-  since (goroutine, clock, whether the access was atomic). -/
+  since (goroutine, clock, whether the access was atomic, and its source
+  location). -/
   syncVC : Std.HashMap (Nat × List Nat) (Array Nat) := {}
   /-- Per heap object: the depth of its deepest path accessed, and its
   accessed paths. An access checks its own path and its prefixes by lookup,
   and scans the object only when a deeper path was accessed (a scan of every
   location was quadratic in a long setup's accesses, #71). -/
-  shadow : Std.HashMap Nat (Nat × Std.HashMap (List Nat) (Option (Nat × Nat × Bool) × List (Nat × Nat × Bool))) := {}
+  shadow : Std.HashMap Nat (Nat × Std.HashMap (List Nat)
+    (Option (Nat × Nat × Bool × Option String) × List (Nat × Nat × Bool × Option String))) := {}
+  /-- The thread holding each mutex, by heap location. The Go machine has
+  no mutexes; the LLVM dialect's C machine blocks a lock while another
+  thread holds the mutex. -/
+  mutex : Std.HashMap (Nat × List Nat) Nat := {}
+
+/-- `" (file.c:LINE)"` after a race report's clause, or "" when the model
+has no debug information: where that access happened. -/
+def srcNote : Option String → String
+  | some x => s!" ({x})"
+  | none => ""
 
 /-- Run-time bookkeeping for havoc: how often each site fired and which
 values were handed out, so a counterexample can report them. -/
@@ -382,7 +411,7 @@ def execInstrs (or : Oracle) (h : Havoc Val) (track : Bool) :
     let s := if track then
         let acc := s.conc.acc
         let s := { s with conc.acc := #[] }
-        { s with conc.acc := (Dialect.accesses o vals).foldl (·.push ·) acc }
+        { s with conc.acc := (Dialect.accesses o vals).foldl (fun a (p, k) => a.push (p, k, s.conc.curSrc)) acc }
       else s
     -- The heap is taken out of `s`, so that the op owns it and the ones
     -- that write it do so in place (#71).
@@ -569,7 +598,7 @@ def execInstrsF (or : Oracle) (h : Havoc Val) (track : Bool) :
     let s := if track then
         let acc := s.conc.acc
         let s := { s with conc.acc := #[] }
-        { s with conc.acc := (Dialect.accesses o vals).foldl (·.push ·) acc }
+        { s with conc.acc := (Dialect.accesses o vals).foldl (fun a (p, k) => a.push (p, k, s.conc.curSrc)) acc }
       else s
     -- The heap is taken out of `s`, so that the op owns it and the ones
     -- that write it do so in place (#71).

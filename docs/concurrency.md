@@ -366,6 +366,54 @@ as a finding).
 - Lock words: a `sync.Mutex` field is a heap slot like any field; its
   zero value (today an opaque value) reads as unlocked.
 
+## C (LLVM dialect)
+
+C programs written against the shim in `examples/llvm/race/g2l.h` run in a
+concurrent machine of their own (`lean-llvm/Go2LeanLLVM/Conc.lean`); the
+LLVM frontend lowers the shim's calls to the core's `threadCreate` and
+`threadJoin` and the machine's `lock`/`unlock`, and the dialect's atomic
+load and store. It differs from the Go machine above where C does:
+
+- **State**: threads keyed by the (object, address) pair of the handle
+  variable a create wrote, each with a frame stack, a vector clock, and
+  the handle it was created under; which thread holds each mutex; the heap
+  is the dialect's byte-addressed memory and its objects.
+- **Atomic steps**: a thread runs to its next shim call, or to its end.
+  Every memory access in between carries the thread's one clock: no other
+  thread can run there, so the step's interleaving is fixed. A step ticks
+  the thread's clock for its accesses, so an access after a release (in
+  the thread's next step) is not ordered by that release: `unlock; x = 1`
+  still races with a read under the lock.
+- **Operations**: `threadCreate` ticks both clocks and registers the child
+  under the handle; `threadJoin` blocks until that thread has ended, then
+  ticks the joined clock; `lock` blocks while another thread holds the
+  mutex, then ticks on its release clock, and `unlock` joins the thread's
+  clock into it and frees the mutex (acquire and release, not Go's
+  both-way rendezvous: an unlock in C does not wait for the next lock);
+  `yield` is a scheduling point that orders nothing. A thread that ends
+  holding a mutex leaves it held, so the others block and the run ends as
+  a deadlock. An atomic store releases, an atomic load acquires, and two
+  atomic accesses never race.
+- **Race detection**: the dialect's `accesses` names the bytes each
+  operation reads or writes (a `w`-bit load reads `w/8` bytes, a `store`
+  the size of its value, a `memcpy` both ranges, an atomic access its
+  bytes plus one byte of the location it synchronises on). A FastTrack
+  shadow per byte (read 0, write 1, acquire 2, release 3, atomic read 4,
+  atomic write 5) decides a race as on the Go side. Every recorded access
+  carries the source location (`file.c:LINE`) of the block that made it,
+  which the frontend reads from the debug information of clang's `-g`
+  build (`Block.src`), and the report names both accesses there; a model
+  built without debug information reports as before.
+- **End of a run**: `main`'s result; a thread blocked with none enabled is
+  a deadlock, a thread still running after `main` returns a leak.
+- **Replay**: the real program under ThreadSanitizer, built with
+  `-DG2L_REPLAY` so the shim forwards to pthreads and `__atomic_*`. The
+  model's schedule is one interleaving of many; the replay does not
+  follow it, it runs the same program and decides the property.
+
+Condition variables, fences (a `g2l_fence` orders nothing in the model)
+and thread identity beyond a handle's address are not modelled yet.
+
 ## Properties and targets
 
 - `no_block`: the function returns, and when it does, no goroutine it

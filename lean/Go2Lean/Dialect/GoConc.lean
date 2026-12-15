@@ -872,15 +872,17 @@ def syncObj (g : Gor) (name : String) : Option (Nat × List Nat) :=
 
 /-- Goroutine `g` with clock `vc` reads or writes `k` (atomically or not):
 the race it makes, or the shadow state with the access added. Two atomic
-accesses never race. -/
-def checkAccess (s : HState Val) (vc : Array Nat) (g : Nat) (k : Nat × List Nat) (write atomic : Bool) :
+accesses never race. `src` is where the access happened (none without
+debug information). -/
+def checkAccess (s : HState Val) (vc : Array Nat) (g : Nat) (k : Nat × List Nat) (write atomic : Bool)
+    (src : Option String) :
     Option String × HState Val :=
   let unordered := fun (h c : Nat) (a : Bool) => h != g && c > vcGet vc h && !(atomic && a)
-  let check := fun (e : Option (Nat × Nat × Bool) × List (Nat × Nat × Bool)) =>
+  let check := fun (e : Option (Nat × Nat × Bool × Option String) × List (Nat × Nat × Bool × Option String)) =>
     let byWrite := match e.1 with
-      | some (h, c, a) => if unordered h c a then some (h, "wrote") else none
+      | some (h, c, a, wsrc) => if unordered h c a then some (h, "wrote", wsrc) else none
       | none => none
-    let byRead := if write then e.2.findSome? fun (h, c, a) => if unordered h c a then some (h, "read") else none else none
+    let byRead := if write then e.2.findSome? fun (h, c, a, rsrc) => if unordered h c a then some (h, "read", rsrc) else none else none
     byWrite <|> byRead
   -- Taken out of `s`, so the maps are updated in place.
   let shadow := s.conc.shadow
@@ -894,13 +896,13 @@ def checkAccess (s : HState Val) (vc : Array Nat) (g : Nat) (k : Nat × List Nat
       paths.fold (fun r q e => r <|> (if q.length > k.2.length && k.2.isPrefixOf q then check e else none)) none
     else none)
   match race with
-  | some (h, what) =>
+  | some (h, what, hsrc) =>
     -- The run ends at the race: the state comes back without its shadow.
-    (some s!"data race on object {k.1} at {k.2}: goroutine {g} {if write then "writes" else "reads"} it, goroutine {h} {what} it, neither ordered before the other", s)
+    (some s!"data race on object {k.1} at {k.2}: goroutine {g} {if write then "writes" else "reads"} it{srcNote src}, goroutine {h} {what} it{srcNote hsrc}, neither ordered before the other", s)
   | none =>
     let clk := vcGet vc g
     let (w, rs) := paths.getD k.2 (none, [])
-    let entry := if write then (some (g, clk, atomic), []) else (w, (g, clk, atomic) :: rs.filter (·.1 != g))
+    let entry := if write then (some (g, clk, atomic, src), []) else (w, (g, clk, atomic, src) :: rs.filter (·.1 != g))
     (none, { s with conc.shadow := shadow.insert k.1 (max depth k.2.length, paths.insert k.2 entry) })
 
 /-- Go's race annotations of `sync.WaitGroup`, as accesses to a location of
@@ -941,9 +943,9 @@ def raceStep (gs gs' : Array Gor) (i : Nat) (name : String) (partners : List Nat
       (parts.foldl (fun gs' j => gs'.modify j fun g => { g with vc := vcTick joined j }) gs', syncSet s k joined)
   -- The state comes back on a race too, so that the caller keeps no copy
   -- of its own: the race detector's maps are then updated in place.
-  let rec go : List (Val × Nat) → Array Nat → HState Val → Except String (Array Nat) × HState Val
+  let rec go : List (Val × Nat × Option String) → Array Nat → HState Val → Except String (Array Nat) × HState Val
     | [], vc, s => (.ok vc, s)
-    | (p, kind) :: rest, vc, s =>
+    | (p, kind, src) :: rest, vc, s =>
       match locKey p with
       | none => go rest vc s
       | some k =>
@@ -951,14 +953,15 @@ def raceStep (gs gs' : Array Gor) (i : Nat) (name : String) (partners : List Nat
         | 2 => go rest (vcJoin vc (syncGet s k)) s
         | 3 => go rest (vcTick vc i) (syncSet s k (vcJoin (syncGet s k) vc))
         | _ =>
-          match checkAccess s vc i k (kind == 1 || kind == 5) (kind ≥ 4) with
+          match checkAccess s vc i k (kind == 1 || kind == 5) (kind ≥ 4) src with
           | (none, s) => go rest vc s
           | (some e, s) => (.error e, s)
   let (wgAdd, wgWait) := match gs[i]?, gs'[i]? with
     | some g, some g' => wgAccesses s.heap g g'
     | _, _ => ([], [])
-  let acc := s.conc.acc.toList
-  match go (wgAdd ++ acc ++ wgWait) (vcOf gs' i) s with
+  -- The wait group's synthetic accesses have no source location.
+  let acc := (wgAdd.map fun (p, k) => (p, k, none)) ++ s.conc.acc.toList ++ (wgWait.map fun (p, k) => (p, k, none))
+  match go acc (vcOf gs' i) s with
   | (.ok vc, s) => (.ok (gs'.modify i fun g => { g with vc }), { s with conc.acc := #[] })
   | (.error e, s) => (.error e, s)
 

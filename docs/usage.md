@@ -876,6 +876,73 @@ the real program, so it reaches what the model does not run (here
 Parameters a target cannot decode yet (a pointer to a struct) are listed
 as not fuzzed.
 
+### Threads and data races
+
+A concurrent C program includes `examples/llvm/race/g2l.h` and creates
+threads, joins them, takes mutexes and touches atomics through it:
+
+```c
+g2l_thread_t a, b;
+g2l_mutex_t mu;
+g2l_thread_create(&a, worker, 0);
+g2l_thread_create(&b, worker, 0);
+g2l_thread_join(&a);
+g2l_thread_join(&b);
+```
+
+The header is compiled twice. The model build sees `__g2l_*` declarations,
+which the LLVM frontend lowers to the core's thread start (`threadCreate`)
+and `threadJoin`, the lock and unlock of the concurrent machine, and the
+dialect's atomic load and store. A thread handle is the address of a
+`g2l_thread_t` variable, so a join names the thread that a create
+registered under that address. The replay build (`-DG2L_REPLAY`) forwards
+the same calls to pthreads and `__atomic_*`, so it runs the program as
+written.
+
+A concurrent model runs `main` in a concurrent machine
+(`lean-llvm/Go2LeanLLVM/Conc.lean`) instead of the per-function search:
+a thread runs to its next thread operation (a big step), `-trials` random
+schedules are drawn from `-seed`, and vector clocks with a FastTrack
+shadow decide whether two unsynchronised accesses by different threads
+touch the same bytes. A mutex lock acquires the writes the previous unlock
+released and blocks while another thread holds the mutex, so the critical
+sections of a correctly locked program never interleave; a join acquires
+the joined thread's; an atomic store releases and an atomic load acquires,
+and two atomic accesses never race. Lock and unlock are acquire and
+release, not Go's both-way rendezvous: in C an unlock does not wait for the
+next lock.
+
+```
+  main (concurrent)
+    conc: model data race at trial 0, data race on object 2 at [65552]: thread 2 reads it (examples/llvm/race/race.c:9), thread 1 wrote it (examples/llvm/race/race.c:9), neither ordered before the other
+    -> confirmed WARNING: ThreadSanitizer: data race (pid=2)
+```
+
+The locations come from standard debug information: the frontend
+compiles with clang's `-g`, and each model block carries the source line
+its debug metadata names, so a report points into the C source (here both
+accesses are `counter = counter + 1;` at line 9). An access made in a
+callee that does not synchronise is attributed to the caller's call
+site, because a big step runs the callee without its own blocks' lines.
+A model built without debug information (a caller's `-g0`) has no
+locations and reports as before; nothing in the source changes.
+
+The finding replays as the real program under ThreadSanitizer
+(`-fsanitize=thread` with `-DG2L_REPLAY`). A real execution runs one
+interleaving, not the model's schedule: the replay does not follow the
+schedule, it runs the same program and asks whether it races at all, which
+is the property. `examples/llvm/race/race.c` is two threads incrementing a
+shared counter; `safe.c` is the same under a mutex and reports
+`no race in 2000 schedules`; `atomic.c` stores and loads an int atomically
+and is race-free too; `late_store.c` writes after unlocking the mutex and
+still races with a read under it (an unlock does not order accesses that
+come after it), the shape of ov5648's `state->streaming` fix in the kernel.
+
+Not modelled yet: condition variables, fences (`g2l_fence` forwards to the
+replay only; accesses ordered by a fence alone can be reported as a race),
+and thread identity beyond a handle's address. A thread may lock a mutex it
+already holds: recursive and plain mutexes are not distinguished.
+
 ### Specs in C
 
 A spec is a C function that returns an `int`, non-zero when its property
