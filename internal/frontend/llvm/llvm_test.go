@@ -79,3 +79,34 @@ func TestLowerFloat(t *testing.T) {
 		}
 	}
 }
+
+// offsetof(T, f), and offsetof(T, a) + offsetof(U, b), fold to concrete
+// byte offsets instead of an unmodelled operand (#350).
+func TestLowerOffsetof(t *testing.T) {
+	for _, tool := range []string{"clang", "opt"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not found", tool)
+		}
+	}
+	bc, err := Compile("../../../examples/llvm/offsetof.c", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Load(bc, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range m.Funcs {
+		if len(f.Issues) != 0 {
+			t.Errorf("%s: issues %v", f.Name, f.Issues)
+		}
+	}
+	// offsetof(struct hdr, len) is 4 (1 byte, then 3 of padding); the sum
+	// offsetof(struct outer, part) + offsetof(struct inner, y) is 4 + 2,
+	// folded in Go from a constant add of two ptrtoint(gep(null, ...)).
+	for _, want := range []string{"(.const 64 4)", "(.const 64 6)"} {
+		if !strings.Contains(m.Lean, want) {
+			t.Errorf("model lacks %s", want)
+		}
+	}
+}

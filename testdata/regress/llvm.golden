@@ -20,6 +20,10 @@ exhausted heap.grow
 confirmed hooks.via_hooks
 exhausted multi.spec_parse
 confirmed multi.spec_parse_bad
+confirmed offsetof.hdr_len
+confirmed offsetof.outer_y
+exhausted offsetof.spec_hdr_len_matches
+exhausted offsetof.spec_outer_y_matches
 confirmed oob.sum
 confirmed oob.avg
 exhausted oob.max_of

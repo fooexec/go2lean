@@ -476,6 +476,19 @@ func (t *fnState) val(v llvm.Value) int {
 		g := t.fresh()
 		t.emit(g, fmt.Sprintf("(.global %d)", i))
 		t.emit(d, fmt.Sprintf("(.gep %s [])", lint(off)), g)
+	case !v.IsAConstantExpr().IsNil() && (v.Opcode() == llvm.PtrToInt || v.Opcode() == llvm.Add):
+		// offsetof(T, f), and offsetof(T, a) + offsetof(U, b): a constant
+		// getelementptr on a null base, the shape Clang emits for a
+		// hand-written offsetof macro (#350). gep(null, idxs) is pointer
+		// arithmetic from address 0, so ptrtoint folds it to the byte
+		// offset outright.
+		if off, ok := t.l.constOffsetOf(v); ok {
+			t.emit(d, fmt.Sprintf("(.const %d %s)", ty.IntTypeWidth(), lint(off)))
+			break
+		}
+		what := strings.TrimSpace(v.String())
+		t.issue("operand %s not modelled", what)
+		t.emit(d, fmt.Sprintf("(.unsupported %q)", "operand "+what))
 	case isAgg(ty) && (v.IsNull() || !v.IsAUndefValue().IsNil()):
 		// zeroinitializer; undef is the base of insertvalue chains.
 		t.emit(d, fmt.Sprintf("(.zero %s)", tyLean(ty)))
@@ -864,6 +877,58 @@ func (l *lowerer) constPtr(c llvm.Value) (llvm.Value, int64, bool) {
 	}
 	off, ok := l.constGEPOffset(c)
 	return base, off0 + off, ok
+}
+
+// constOffsetOf evaluates an integer constant built from offsetof-style
+// constant getelementptrs on a null base, int constants, and their sums —
+// the shape Clang emits for offsetof(T, f) and offsetof(T, a) + offsetof(U,
+// b) (#350): ptrtoint(gep(null, ...)), possibly added to another such
+// value or to a plain integer constant.
+func (l *lowerer) constOffsetOf(c llvm.Value) (int64, bool) {
+	if !c.IsAConstantInt().IsNil() {
+		return c.SExtValue(), true
+	}
+	if c.IsAConstantExpr().IsNil() {
+		return 0, false
+	}
+	switch c.Opcode() {
+	case llvm.Add:
+		a, ok := l.constOffsetOf(c.Operand(0))
+		if !ok {
+			return 0, false
+		}
+		b, ok := l.constOffsetOf(c.Operand(1))
+		if !ok {
+			return 0, false
+		}
+		return a + b, true
+	case llvm.PtrToInt:
+		return l.constNullGEPOffset(c.Operand(0))
+	default:
+		return 0, false
+	}
+}
+
+// constNullGEPOffset is the byte offset of a constant getelementptr whose
+// base, through any nesting, is a null pointer: the address a struct field
+// would sit at from address 0, i.e. offsetof.
+func (l *lowerer) constNullGEPOffset(c llvm.Value) (int64, bool) {
+	if c.IsAConstantExpr().IsNil() || c.Opcode() != llvm.GetElementPtr {
+		return 0, false
+	}
+	base := c.Operand(0)
+	var baseOff int64
+	if !base.IsNull() {
+		var ok bool
+		if baseOff, ok = l.constNullGEPOffset(base); !ok {
+			return 0, false
+		}
+	}
+	off, ok := l.constGEPOffset(c)
+	if !ok {
+		return 0, false
+	}
+	return baseOff + off, true
 }
 
 // constGEPOffset is the byte offset of a constant getelementptr.
