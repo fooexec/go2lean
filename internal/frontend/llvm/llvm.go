@@ -1547,18 +1547,20 @@ func (t *fnState) gep(in llvm.Value) {
 	t.emit(t.vars[in], fmt.Sprintf("(.gep %s [%s])", lint(offset), strings.Join(strides, ", ")), append([]int{p}, idxs...)...)
 }
 
-// g2lCall lowers the concurrency shim's calls (examples/llvm/race/g2l.h).
-// A thread start, a join and a mutex lock/unlock end the block in a sync
-// terminator (the concurrent machine's scheduling points); an atomic load
-// or store is the dialect's atomic op; the mutex initialiser and the fence
-// leave no state in the model.
-func (t *fnState) g2lCall(in llvm.Value, name string) {
+// syncPrep allocates the result register of a call that may end its
+// block in a sync terminator -- a thread create/join or a lock/unlock,
+// the concurrent machine's scheduling points -- and binds it to the
+// call's SSA value when the call is not void (so a call like
+// _raw_spin_lock_irqsave, which returns the flags its matching unlock
+// is handed back, still has a value to give that argument, even though
+// the model does not represent IRQ state and never reads it).
+func (t *fnState) syncPrep(in llvm.Value) (d int, sync func(op string, args ...int)) {
 	ty := in.Type()
-	d := t.fresh()
+	d = t.fresh()
 	if ty.TypeKind() != llvm.VoidTypeKind {
 		t.vars[in] = d
 	}
-	sync := func(op string, args ...int) {
+	sync = func(op string, args ...int) {
 		next := t.newBlock()
 		// The continuation is a block of its own; its source is the first
 		// instruction after the sync, not the block the sync is in.
@@ -1567,6 +1569,15 @@ func (t *fnState) g2lCall(in llvm.Value, name string) {
 		t.cur = t.blocks[next]
 		t.conc = true
 	}
+	return d, sync
+}
+
+// g2lCall lowers the concurrency shim's calls (examples/llvm/race/g2l.h).
+// A thread start, a join and a mutex lock/unlock end the block in a sync
+// terminator; an atomic load or store is the dialect's atomic op; the
+// mutex initialiser and the fence leave no state in the model.
+func (t *fnState) g2lCall(in llvm.Value, name string) {
+	d, sync := t.syncPrep(in)
 	switch name {
 	case "__g2l_thread_create":
 		fv := t.fresh()
@@ -1599,11 +1610,63 @@ func (t *fnState) g2lCall(in llvm.Value, name string) {
 		// A call the shim declares that this model does not know: its
 		// result is havoc, its effects are not modelled.
 		t.issue("call %s: not modelled", name)
-		if ty.TypeKind() == llvm.IntegerTypeKind {
+		if ty := in.Type(); ty.TypeKind() == llvm.IntegerTypeKind {
 			t.l.havoc = append(t.l.havoc, bitWidth(ty))
 			t.cur.instrs = append(t.cur.instrs, fmt.Sprintf(".havoc %d %d", d, len(t.l.havoc)-1))
 		}
 	}
+}
+
+// kernelSyncCall recognises a handful of real kernel and pthread
+// synchronisation symbols, lowering them the same way g2lCall lowers
+// g2l.h's shim (examples/llvm/race/g2l_kernel.h is the same table as C
+// macros, for a model built against the shim instead of a real tree).
+// A module built straight from a real tree's own build system, with no
+// source edits and no header swap, keeps the kernel's own names
+// (mutex_lock, _raw_spin_lock_irqsave, ...; #395), so without this table
+// its concurrency goes unmodelled: model.Concurrent stays false and the
+// race search never runs.
+//
+// Only mutex_lock/_unlock, pthread_mutex_lock/_unlock and the
+// _raw_spin_* family are here, verified by hand against a real tree's
+// own build (kernel/locking/{mutex,spinlock}.c, include/linux/spinlock_api_smp.h)
+// on x86-64 SMP, a non-debug, non-realtime config: all compile to real,
+// out-of-line, exported calls under exactly these names (a driver's own
+// mutex_lock(m)/spin_lock_irqsave(l, f) calls the macro/inline wrapper
+// that calls these). Two items on #395's own list are not, for reasons
+// this build showed rather than assumed:
+//   - a kernel atomic_t operation is not here: arch_atomic_read and
+//     the rest of arch/x86/include/asm/atomic.h are declared
+//     __always_inline, so on x86-64 they compile down to a plain
+//     volatile load or store with no call left to recognise. The model
+//     already treats a plain access as plain, which is right for
+//     READ_ONCE/WRITE_ONCE but silently drops the atomicity of a real
+//     atomic_t increment on this architecture; another architecture, or
+//     a debug config that keeps these out of line, may differ.
+//   - pthread_create/pthread_join are not here: pthread_create's handle
+//     argument is a pointer, matching g2l.h's "the handle is the
+//     address of the variable" identity scheme, but pthread_join takes
+//     the pthread_t by value, not its address, so the join side has no
+//     address left to match the create side's identity by. Threads in
+//     a kernel model come from #396's synthesised entry points instead,
+//     not from a real thread-creation call in driver code.
+func (t *fnState) kernelSyncCall(in llvm.Value, name string) bool {
+	switch name {
+	case "mutex_lock", "pthread_mutex_lock",
+		"_raw_spin_lock", "_raw_spin_lock_bh", "_raw_spin_lock_irq", "_raw_spin_lock_irqsave":
+		_, sync := t.syncPrep(in)
+		sync(".lock", t.val(in.Operand(0)))
+		return true
+	case "mutex_unlock", "pthread_mutex_unlock",
+		"_raw_spin_unlock", "_raw_spin_unlock_bh", "_raw_spin_unlock_irq", "_raw_spin_unlock_irqrestore":
+		// _raw_spin_unlock_irqrestore's second argument is the flags
+		// _raw_spin_lock_irqsave returned; the model has no IRQ state to
+		// restore, so it is dropped rather than passed to the lock op.
+		_, sync := t.syncPrep(in)
+		sync(".unlock", t.val(in.Operand(0)))
+		return true
+	}
+	return false
 }
 
 // call: a call to a function of the module is the core's call terminator
@@ -1670,6 +1733,9 @@ func (t *fnState) call(in llvm.Value) {
 	}
 	if strings.HasPrefix(name, "__g2l_") {
 		t.g2lCall(in, name)
+		return
+	}
+	if t.kernelSyncCall(in, name) {
 		return
 	}
 	if k, ok := panics[name]; ok {

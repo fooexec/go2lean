@@ -230,6 +230,13 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 	// A concurrent program (it calls the concurrency shim) first runs in
 	// the concurrent machine: schedules of its threads are searched for a
 	// data race, and a race replays under ThreadSanitizer.
+	hasMain := false
+	for _, fn := range model.Funcs {
+		if fn.Name == "main" {
+			hasMain = true
+			break
+		}
+	}
 	if model.Concurrent {
 		if err := raceSearch(ws, src, key, leanDir, model, opts, log); err != nil {
 			return err
@@ -244,10 +251,23 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 			skipped++
 			continue
 		}
-		if model.Concurrent && (fn.Name == "main" || fn.Concurrent) {
-			// The concurrent search above ran main's threads; a function
-			// that synchronises itself has no sequential behaviour, it
-			// only stops at its first thread operation.
+		if model.Concurrent && fn.Name == "main" {
+			// The concurrent search above already ran main's threads.
+			continue
+		}
+		if model.Concurrent && fn.Concurrent {
+			if hasMain {
+				// The concurrent search above ran main's threads; a
+				// function that synchronises itself has no sequential
+				// behaviour, it only stops at its first thread operation.
+				continue
+			}
+			// A function recognised as self-synchronising (#395), but
+			// with no main to run it as a thread (#396): no sequential
+			// search can run it either, so say so instead of silently
+			// dropping it from the report.
+			fmt.Fprintf(log, "  %s\n", fn.Name)
+			fmt.Fprintf(log, "    synchronises itself; not searched (no main spawns it as a thread, #396)\n")
 			continue
 		}
 		fmt.Fprintf(log, "  %s\n", fn.Name)
