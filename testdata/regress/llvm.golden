@@ -20,6 +20,7 @@ confirmed heap.dfree
 exhausted heap.grow
 confirmed hooks.via_hooks
 confirmed kernel_late_store.main
+confirmed kernel_saa6588.main
 held kernel_spin.main
 confirmed late_store.main
 confirmed llvm.format_u8

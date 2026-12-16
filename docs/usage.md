@@ -962,6 +962,10 @@ function can be copied verbatim under `#line` directives, so the report
 names the driver's own `file.c:LINE`; a model of ov8865's post-unlock
 `state->streaming` store against its suspend and resume readers, copied
 under `#line` directives, lives in the Linux checkout's `race-lab/`.
+`kernel_saa6588.c` is the same shape with a spinlock instead of a mutex:
+`saa6588_i2c_poll()` stores `data_available_for_read` after
+`spin_unlock_irqrestore`, racing `read_from_buf()`'s write to the same
+field under `spin_lock_irqsave`; both the Linux driver's own names.
 
 Not modelled yet: condition variables, fences (`g2l_fence` forwards to the
 replay only; accesses ordered by a fence alone can be reported as a race),
