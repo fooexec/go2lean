@@ -45,7 +45,40 @@ done
 
 writes=$(spatch --sp-file "$WRITE_RULE" -j "$JOBS" "${targets[@]}" 2>/dev/null | grep '^WRITE' || true)
 [ -z "$writes" ] && { echo "race-funnel: no unguarded-write candidates" >&2; exit 1; }
-locked=$(spatch --sp-file "$LOCKED_RULE" -j "$JOBS" "${targets[@]}" 2>/dev/null | grep '^LOCKED' || true)
+
+# locked-field.cocci prints two flat, cheap-to-match streams instead of
+# one combined "lock(E); <... X->fld ...> unlock(E);" pattern: that
+# span search, with E unconstrained, explores every struct access at
+# every nesting depth between lock and unlock, and on lock-heavy files
+# (net/netfilter's shape) took 30s+ per file against this rule's ~0.2s
+# median. LOCKRANGE gives each lock/unlock pair's two lines, FIELD every
+# struct access; folded into the old "LOCKED file:line field=name" shape
+# here, by line-range containment, in the time awk takes to do it.
+locked=$(spatch --sp-file "$LOCKED_RULE" -j "$JOBS" "${targets[@]}" 2>/dev/null \
+  | grep -E '^LOCKRANGE|^FIELD' \
+  | awk '
+    $1 == "LOCKRANGE" {
+      split($2, parts, ":")
+      file = parts[1]
+      i = ++count[file]
+      rstart[file, i] = parts[2] + 0
+      rend[file, i] = parts[3] + 0
+      next
+    }
+    $1 == "FIELD" {
+      split($2, parts, ":")
+      file = parts[1]
+      line = parts[2] + 0
+      split($0, fparts, " field=")
+      field = fparts[2]
+      for (i = 1; i <= count[file]; i++) {
+        if (line >= rstart[file, i] && line <= rend[file, i]) {
+          print "LOCKED " file ":" line " field=" field
+          break
+        }
+      }
+    }
+  ' || true)
 [ -z "$locked" ] && { echo "race-funnel: no locked-field candidates" >&2; exit 1; }
 
 found=0
