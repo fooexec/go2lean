@@ -10,9 +10,15 @@
 # showed is feasible, and checks with IR-level lock-dominance whether
 # every access is really covered -- the precise step that drops this
 # stage's false positives.
+# A directory argument is handed to spatch's own --dir, which walks it
+# in one process instead of one per file: Coccinelle's OCaml scripting
+# is recompiled on every invocation (about 0.4s of fixed overhead), so a
+# whole tree -- the point of this funnel -- needs few invocations, not
+# one per file. ~22,500 files under a real kernel tree's drivers/ take
+# a few minutes this way, not the few hours one-process-per-file would.
 # Needs Coccinelle's spatch, with OCaml scripting (spatch's own Python
 # scripting was found broken in the environment this was built in).
-# usage: scripts/race-funnel.sh <file-or-dir>...
+# usage: scripts/race-funnel.sh <dir-or-file>...
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v spatch >/dev/null || { echo "race-funnel: spatch (Coccinelle) not found" >&2; exit 1; }
@@ -20,30 +26,32 @@ command -v spatch >/dev/null || { echo "race-funnel: spatch (Coccinelle) not fou
 WRITE_RULE=scripts/race-funnel-unguarded-write.cocci
 LOCKED_RULE=scripts/race-funnel-locked-field.cocci
 
-files=()
+targets=()
 for arg in "$@"; do
   if [ -d "$arg" ]; then
-    while IFS= read -r -d '' f; do files+=("$f"); done < <(find "$arg" -name '*.c' -print0)
+    targets+=(--dir "$arg")
   else
-    files+=("$arg")
+    targets+=("$arg")
   fi
 done
-[ ${#files[@]} -gt 0 ] || { echo "usage: $0 <file-or-dir>..." >&2; exit 1; }
+[ ${#targets[@]} -gt 0 ] || { echo "usage: $0 <dir-or-file>..." >&2; exit 1; }
+
+writes=$(spatch --sp-file "$WRITE_RULE" "${targets[@]}" 2>/dev/null | grep '^WRITE' || true)
+[ -z "$writes" ] && { echo "race-funnel: no unguarded-write candidates" >&2; exit 1; }
+locked=$(spatch --sp-file "$LOCKED_RULE" "${targets[@]}" 2>/dev/null | grep '^LOCKED' || true)
+[ -z "$locked" ] && { echo "race-funnel: no locked-field candidates" >&2; exit 1; }
 
 found=0
-for f in "${files[@]}"; do
-  writes=$(spatch --sp-file "$WRITE_RULE" "$f" 2>/dev/null | grep '^WRITE' || true)
-  [ -z "$writes" ] && continue
-  locked=$(spatch --sp-file "$LOCKED_RULE" "$f" 2>/dev/null | grep '^LOCKED' || true)
-  [ -z "$locked" ] && continue
-  while IFS= read -r line; do
-    loc=$(echo "$line" | awk '{print $2}')
-    field=${line#*field=}
-    matches=$(echo "$locked" | grep "field=${field}\$" || true)
-    [ -z "$matches" ] && continue
-    found=1
-    echo "CANDIDATE: unguarded write at $loc (field=$field)"
-    echo "$matches" | sed 's/^LOCKED /  racing locked access at /'
-  done <<<"$writes"
-done
+while IFS= read -r line; do
+  loc=$(echo "$line" | awk '{print $2}')
+  wfile=${loc%:*}
+  field=${line#*field=}
+  # Same file and same field name: a write in one file never pairs with
+  # a lock in another just because a field of the same name exists there.
+  matches=$(echo "$locked" | grep -F "LOCKED $wfile:" | grep "field=${field}\$" || true)
+  [ -z "$matches" ] && continue
+  found=1
+  echo "CANDIDATE: unguarded write at $loc (field=$field)"
+  echo "$matches" | sed 's/^LOCKED /  racing locked access at /'
+done <<<"$writes"
 [ "$found" = 1 ]
