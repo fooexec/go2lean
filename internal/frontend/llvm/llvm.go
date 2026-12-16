@@ -386,8 +386,9 @@ type block struct {
 	instrs []string
 	term   string
 	// src is the source location (`file.c:LINE`) of the LLVM block this
-	// block lowers, or of the one it continues when the lowering added it
-	// (a call's continuation), from the module's debug information.
+	// block lowers, or of the first located instruction of one the
+	// lowering added (a call's continuation), from the module's debug
+	// information.
 	src string
 }
 
@@ -578,28 +579,54 @@ func flags(in llvm.Value) (nsw, nuw, exact bool) {
 
 func bool2(b bool) string { return fmt.Sprint(b) }
 
-// blockSrc is the source location (`file.c:LINE`) of the first instruction
-// of b that has debug information (clang's -g), or "" when the module has
-// none. The concurrent machine reports an access at its block's location.
+// instrSrc is the source location (`file.c:LINE`) the instruction's debug
+// information names, or "" when it has none.
+func instrSrc(in llvm.Value) string {
+	md := in.InstructionDebugLoc()
+	if md.C == nil {
+		return ""
+	}
+	line := md.LocationLine()
+	if line == 0 {
+		return ""
+	}
+	file := md.LocationScope().ScopeFile()
+	if file.C == nil {
+		return ""
+	}
+	if name := file.FileFilename(); name != "" {
+		return fmt.Sprintf("%s:%d", name, line)
+	}
+	return ""
+}
+
+// blockSrc is the source location of the block's first instruction that
+// does something. The llvm.dbg.* calls clang places at a block's start
+// carry the declaration lines of the variables in it, not the block's
+// work, so they are skipped.
 func blockSrc(b llvm.BasicBlock) string {
 	for in := b.FirstInstruction(); !in.IsNil(); in = llvm.NextInstruction(in) {
-		md := in.InstructionDebugLoc()
-		if md.C == nil {
+		if isDebugIntrinsic(in) {
 			continue
 		}
-		line := md.LocationLine()
-		if line == 0 {
-			continue
-		}
-		file := md.LocationScope().ScopeFile()
-		if file.C == nil {
-			continue
-		}
-		if name := file.FileFilename(); name != "" {
-			return fmt.Sprintf("%s:%d", name, line)
+		if s := instrSrc(in); s != "" {
+			return s
 		}
 	}
 	return ""
+}
+
+// isDebugIntrinsic reports whether in is one of clang's llvm.dbg.* calls,
+// which carry a debug location but no work.
+func isDebugIntrinsic(in llvm.Value) bool {
+	if in.InstructionOpcode() != llvm.Call {
+		return false
+	}
+	fn := in.CalledValue()
+	if fn.IsAFunction().IsNil() {
+		return false
+	}
+	return strings.HasPrefix(fn.Name(), "llvm.dbg.")
 }
 
 // referenced are the functions f calls directly or takes the address of.
@@ -1300,6 +1327,11 @@ func (t *fnState) storeAgg(v, p int, ty llvm.Type) {
 }
 
 func (t *fnState) instr(in llvm.Value) {
+	// A block the lowering added (a sync's continuation, say) starts with
+	// no location of its own: take the first one its instructions name.
+	if t.cur.src == "" && !isDebugIntrinsic(in) {
+		t.cur.src = instrSrc(in)
+	}
 	op := in.InstructionOpcode()
 	ty := in.Type()
 	switch op {
@@ -1378,8 +1410,16 @@ func (t *fnState) instr(in llvm.Value) {
 		t.emit(t.vars[in], fmt.Sprintf("(.fconv %q %d)", name, bitWidth(ty)), a)
 	case llvm.BitCast:
 		// Between a float and an integer of its width the bit pattern is
-		// the value already.
-		if from := in.Operand(0).Type(); from.TypeKind() != llvm.PointerTypeKind && ty.TypeKind() != llvm.PointerTypeKind &&
+		// the value already; so it is between two pointers, whose pointee
+		// the dialect's values do not carry. Clang emits the latter for a
+		// source-level cast even with opaque pointers, as in void * to
+		// struct device *.
+		from := in.Operand(0).Type()
+		if from.TypeKind() == llvm.PointerTypeKind && ty.TypeKind() == llvm.PointerTypeKind {
+			t.vars[in] = t.val(in.Operand(0))
+			return
+		}
+		if from.TypeKind() != llvm.PointerTypeKind && ty.TypeKind() != llvm.PointerTypeKind &&
 			!isAgg(from) && !isAgg(ty) && bitWidth(from) == bitWidth(ty) {
 			t.vars[in] = t.val(in.Operand(0))
 			return
@@ -1520,6 +1560,9 @@ func (t *fnState) g2lCall(in llvm.Value, name string) {
 	}
 	sync := func(op string, args ...int) {
 		next := t.newBlock()
+		// The continuation is a block of its own; its source is the first
+		// instruction after the sync, not the block the sync is in.
+		t.blocks[next].src = ""
 		t.cur.term = fmt.Sprintf(".sync %s %s %d %d", op, list(args), d, next)
 		t.cur = t.blocks[next]
 		t.conc = true
