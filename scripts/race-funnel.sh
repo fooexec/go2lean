@@ -14,8 +14,14 @@
 # in one process instead of one per file: Coccinelle's OCaml scripting
 # is recompiled on every invocation (about 0.4s of fixed overhead), so a
 # whole tree -- the point of this funnel -- needs few invocations, not
-# one per file. ~22,500 files under a real kernel tree's drivers/ take
-# a few minutes this way, not the few hours one-process-per-file would.
+# one per file.
+# spatch also has its own -j/--jobs worker pool (spatch --help's
+# "concurrency" section): on a real kernel tree (gregkh/linux v7.3.9,
+# 37,389 .c files) -j4 ran the unguarded-write rule over the whole tree,
+# not just one subdirectory, in 16m43s wall-clock (42m31s of CPU time,
+# so the workers do run in parallel, not just thread-serialised OCaml)
+# -- against single-threaded's implied several hours. Default to the
+# machine's core count; override with RACE_FUNNEL_JOBS for a shared box.
 # Needs Coccinelle's spatch, with OCaml scripting (spatch's own Python
 # scripting was found broken in the environment this was built in).
 # usage: scripts/race-funnel.sh <dir-or-file>...
@@ -23,6 +29,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v spatch >/dev/null || { echo "race-funnel: spatch (Coccinelle) not found" >&2; exit 1; }
 
+JOBS=${RACE_FUNNEL_JOBS:-$(nproc 2>/dev/null || echo 1)}
 WRITE_RULE=scripts/race-funnel-unguarded-write.cocci
 LOCKED_RULE=scripts/race-funnel-locked-field.cocci
 
@@ -36,9 +43,9 @@ for arg in "$@"; do
 done
 [ ${#targets[@]} -gt 0 ] || { echo "usage: $0 <dir-or-file>..." >&2; exit 1; }
 
-writes=$(spatch --sp-file "$WRITE_RULE" "${targets[@]}" 2>/dev/null | grep '^WRITE' || true)
+writes=$(spatch --sp-file "$WRITE_RULE" -j "$JOBS" "${targets[@]}" 2>/dev/null | grep '^WRITE' || true)
 [ -z "$writes" ] && { echo "race-funnel: no unguarded-write candidates" >&2; exit 1; }
-locked=$(spatch --sp-file "$LOCKED_RULE" "${targets[@]}" 2>/dev/null | grep '^LOCKED' || true)
+locked=$(spatch --sp-file "$LOCKED_RULE" -j "$JOBS" "${targets[@]}" 2>/dev/null | grep '^LOCKED' || true)
 [ -z "$locked" ] && { echo "race-funnel: no locked-field candidates" >&2; exit 1; }
 
 found=0
