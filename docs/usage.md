@@ -967,6 +967,33 @@ under `#line` directives, lives in the Linux checkout's `race-lab/`.
 `spin_unlock_irqrestore`, racing `read_from_buf()`'s write to the same
 field under `spin_lock_irqsave`; both the Linux driver's own names.
 
+A real kbuild build never calls `g2l_kernel.h`'s names: `mutex_lock` and
+the `spin_lock`/`spin_unlock` family stay real, out-of-line, exported
+calls all the way to the kernel's own `kernel/locking/{mutex,spinlock}.c`
+(confirmed against bitcode compiled straight from `ov8865.c` and
+`saa6588.c` by naming their `.o` target to `make` directly and swapping
+its final `-c` for `-emit-llvm -S`, with no source edit). So the LLVM
+frontend also recognises `mutex_lock`/`mutex_unlock`,
+`pthread_mutex_lock`/`pthread_mutex_unlock`, and the whole
+`_raw_spin_lock*`/`_raw_spin_unlock*` family by name, the same way it
+recognises the shim's `__g2l_*` calls, without a header swap or an edit
+to the driver's own source (#395); `_raw_spin_unlock_irqrestore`'s flags
+argument is read but not passed on, since the model has no IRQ state to
+restore. `kernel_symbol_mutex.c` and `kernel_symbol_spin.c` are
+`kernel_late_store.c`/`kernel_spin.c`'s races with no shim at all,
+declaring `mutex_lock`/`mutex_unlock` and
+`_raw_spin_lock_irqsave`/`_raw_spin_unlock_irqrestore` themselves. Two
+things this does not cover, both checked against the real kernel source
+rather than assumed: `atomic_t` on x86-64 (`arch_atomic_read`/`_set`/...)
+is `static __always_inline` and compiles to a plain volatile load or
+store with no call left to recognise; and `pthread_create`/`pthread_join`
+can't share the shim's handle-is-an-address scheme, because `pthread_t`
+is passed to `join` by value, not by address. A function this
+recognition makes `Concurrent` with no `main` in the same model prints
+that it synchronises itself and is not searched, rather than vanishing
+from the report; spawning it as a thread so it can be searched is #396,
+not done yet.
+
 Not modelled yet: condition variables, fences (`g2l_fence` forwards to the
 replay only; accesses ordered by a fence alone can be reported as a race),
 and thread identity beyond a handle's address. A thread may lock a mutex it
