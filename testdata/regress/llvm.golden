@@ -30,6 +30,7 @@ exhausted llvm.parse_u8
 exhausted llvm.clamp
 confirmed llvm.spec_round_trip
 exhausted llvm.spec_clamp
+held lockdom_falsepos.main
 exhausted multi.spec_parse
 confirmed multi.spec_parse_bad
 confirmed offsetof.hdr_len
