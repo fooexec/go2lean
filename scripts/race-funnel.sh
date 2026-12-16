@@ -5,11 +5,14 @@
 # accessed under a lock elsewhere -- the shape ov8865's state->streaming
 # and saa6588's data_available_for_read both have (#395, #398,
 # examples/llvm/race/kernel_late_store.c, kernel_saa6588.c).
-# Stage 2 (not implemented yet, #397) takes each candidate this prints,
-# compiles the flagged file's own .o target to bitcode the way #395
-# showed is feasible, and checks with IR-level lock-dominance whether
-# every access is really covered -- the precise step that drops this
-# stage's false positives.
+# Stage 2 (#397) checks a candidate with IR-level lock-dominance,
+# confirming it only when no lock is held on every path reaching the
+# write -- the precise step that drops this stage's false positives. The
+# analysis itself is internal/frontend/llvm.CheckWrites
+# (internal/frontend/llvm/lockdom.go); wiring it to this script's own
+# CANDIDATE output -- compiling each flagged file's .o target to bitcode
+# the way #395 showed is feasible, then calling CheckWrites on it -- is
+# not done yet.
 # A directory argument is handed to spatch's own --dir, which walks it
 # in one process instead of one per file: Coccinelle's OCaml scripting
 # is recompiled on every invocation (about 0.4s of fixed overhead), so a

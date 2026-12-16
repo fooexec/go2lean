@@ -1651,14 +1651,13 @@ func (t *fnState) g2lCall(in llvm.Value, name string) {
 //     a kernel model come from #396's synthesised entry points instead,
 //     not from a real thread-creation call in driver code.
 func (t *fnState) kernelSyncCall(in llvm.Value, name string) bool {
-	switch name {
-	case "mutex_lock", "pthread_mutex_lock",
-		"_raw_spin_lock", "_raw_spin_lock_bh", "_raw_spin_lock_irq", "_raw_spin_lock_irqsave":
+	isLock, isUnlock := lockCallKind(name)
+	switch {
+	case isLock:
 		_, sync := t.syncPrep(in)
 		sync(".lock", t.val(in.Operand(0)))
 		return true
-	case "mutex_unlock", "pthread_mutex_unlock",
-		"_raw_spin_unlock", "_raw_spin_unlock_bh", "_raw_spin_unlock_irq", "_raw_spin_unlock_irqrestore":
+	case isUnlock:
 		// _raw_spin_unlock_irqrestore's second argument is the flags
 		// _raw_spin_lock_irqsave returned; the model has no IRQ state to
 		// restore, so it is dropped rather than passed to the lock op.
@@ -1667,6 +1666,25 @@ func (t *fnState) kernelSyncCall(in llvm.Value, name string) bool {
 		return true
 	}
 	return false
+}
+
+// lockCallKind names the lock/unlock calls kernelSyncCall recognises
+// (#395's kernel/pthread family) plus the concurrency shim's own names
+// (examples/llvm/race/g2l.h's __g2l_mutex_lock/_unlock): lockdom.go's
+// stage-2 analysis (#397) needs the shim names too, to run against this
+// repo's own shim-based ground truth, but call()'s __g2l_ prefix check
+// dispatches those to g2lCall before kernelSyncCall ever sees them, so
+// listing them here does not change kernelSyncCall's own behaviour.
+func lockCallKind(name string) (isLock, isUnlock bool) {
+	switch name {
+	case "mutex_lock", "pthread_mutex_lock", "__g2l_mutex_lock",
+		"_raw_spin_lock", "_raw_spin_lock_bh", "_raw_spin_lock_irq", "_raw_spin_lock_irqsave":
+		return true, false
+	case "mutex_unlock", "pthread_mutex_unlock", "__g2l_mutex_unlock",
+		"_raw_spin_unlock", "_raw_spin_unlock_bh", "_raw_spin_unlock_irq", "_raw_spin_unlock_irqrestore":
+		return false, true
+	}
+	return false, false
 }
 
 // call: a call to a function of the module is the core's call terminator
