@@ -19,6 +19,8 @@ confirmed heap.uaf
 confirmed heap.dfree
 exhausted heap.grow
 confirmed hooks.via_hooks
+confirmed kernel_late_store.main
+held kernel_spin.main
 confirmed late_store.main
 confirmed llvm.format_u8
 exhausted llvm.parse_u8

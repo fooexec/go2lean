@@ -920,10 +920,14 @@ next lock.
 
 The locations come from standard debug information: the frontend
 compiles with clang's `-g`, and each model block carries the source line
-its debug metadata names, so a report points into the C source (here both
-accesses are `counter = counter + 1;` at line 9). An access made in a
-callee that does not synchronise is attributed to the caller's call
-site, because a big step runs the callee without its own blocks' lines.
+of the first instruction whose debug metadata names one (compiler debug
+intrinsics aside), so a report points into the C source (here both
+accesses are `counter = counter + 1;` at line 9). A block the lowering
+adds for a sync call's continuation takes the first line after the call,
+so an access that follows `mutex_lock()` is reported at its own line
+rather than the lock's; an access made in a callee that does not
+synchronise is attributed to the caller's call site, because a big step
+runs the callee without its own blocks' lines.
 A model built without debug information (a caller's `-g0`) has no
 locations and reports as before; nothing in the source changes.
 
@@ -937,6 +941,27 @@ shared counter; `safe.c` is the same under a mutex and reports
 and is race-free too; `late_store.c` writes after unlocking the mutex and
 still races with a read under it (an unlock does not order accesses that
 come after it), the shape of ov5648's `state->streaming` fix in the kernel.
+
+Kernel code keeps the kernel's names: `examples/llvm/race/g2l_kernel.h`
+defines `mutex_*`, the spinlock forms (`spin_lock`, `_bh`, `_irq`,
+`spin_lock_irqsave`, and the `raw_*` aliases), read-write locks and
+semaphores, `atomic_t`/`atomic_long_t` with `atomic_read`, `atomic_set`,
+`atomic_add`/`_inc`/`_dec` and their `_return`/`_and_test` forms,
+`READ_ONCE`/`WRITE_ONCE`, `smp_load_acquire`/`smp_store_release` and the
+fences, on top of the same markers, so a function copied out of a driver
+needs no edit to its synchronisation. Sleeping and spinning locks are
+both the shim's exclusive mutex (interrupt context is not modelled);
+read-write locks are the same mutex, which only removes interleavings
+among readers; an atomic increment is an atomic load and an atomic store,
+so it is never reported as a race but does not carry the lost-update
+guarantee. `kernel_late_store.c` is `late_store.c` in those names, a
+store after `mutex_unlock` racing a read under `mutex_lock`, and
+`kernel_spin.c` keeps a `WRITE_ONCE` and a `READ_ONCE` under
+`spin_lock_irqsave` and shares an `atomic_t`; it is race-free. A driver
+function can be copied verbatim under `#line` directives, so the report
+names the driver's own `file.c:LINE`; a model of ov8865's post-unlock
+`state->streaming` store against its suspend and resume readers, copied
+under `#line` directives, lives in the Linux checkout's `race-lab/`.
 
 Not modelled yet: condition variables, fences (`g2l_fence` forwards to the
 replay only; accesses ordered by a fence alone can be reported as a race),
