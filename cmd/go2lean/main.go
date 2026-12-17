@@ -62,6 +62,8 @@ func main() {
 		err = cmdSummary(os.Args[2:])
 	case "llvm":
 		err = cmdLLVM(os.Args[2:])
+	case "lockdom":
+		err = cmdLockdom(os.Args[2:], os.Stdout)
 	case "chain":
 		err = cmdChain(os.Args[2:])
 	case "tinygo":
@@ -102,6 +104,8 @@ func usage() {
                                                   agent: propose spec-in-Go properties, run, report
   go2lean llvm    [-workspace out] <file.c|.ll|.bc> C / LLVM IR: model every function, search for UB,
                                                   replay counterexamples under ASan/UBSan (build with -tags llvm18)
+  go2lean lockdom -query file:line[:field][,...] <file.c|.ll|.bc>   stage 2 of the race-candidate funnel (#397):
+                                                  IR-level lock-dominance on stage 1's (scripts/race-funnel.sh) CANDIDATE writes (build with -tags llvm18)
   go2lean tinygo  [-workspace out] [-compare] <package>  Go through TinyGo's LLVM IR (-tags llvm22);
                                                   -compare: also the go/ssa line, side by side`)
 	os.Exit(2)
