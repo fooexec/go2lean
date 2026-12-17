@@ -52,6 +52,41 @@ func TestCmdLockdomCatchesFalsePositive(t *testing.T) {
 	}
 }
 
+// callgraph_caller_context.c's write has no lock()/unlock() call of its
+// own, but its only caller always holds the lock around the call
+// (#404's caller-context gap): lockdom's inlining step should merge the
+// two, so the command reports it "held", not "race".
+func TestCmdLockdomInlinesCallerContext(t *testing.T) {
+	lockdomSkipUnlessToolsPresent(t)
+	file := "../../examples/llvm/race/lockdom/callgraph_caller_context.c"
+	var out bytes.Buffer
+	err := cmdLockdom([]string{"-query", file + ":23:fld", file}, &out)
+	if err == nil {
+		t.Fatalf("cmdLockdom accepted a held lock as a race (output: %s)", out.String())
+	}
+	if want := "held " + file + ":23"; !strings.Contains(out.String(), want) {
+		t.Errorf("output %q missing %q", out.String(), want)
+	}
+}
+
+// callgraph_wrapper_lock.c's write is locked only through my_lock()/
+// my_unlock(), names lockCallKind's fixed table does not recognise
+// (#404's callee-effects gap): lockdom's inlining step should merge
+// their bodies -- a real, recognised lock call each -- into f(), so the
+// command reports it "held", not "race".
+func TestCmdLockdomInlinesWrapperLock(t *testing.T) {
+	lockdomSkipUnlessToolsPresent(t)
+	file := "../../examples/llvm/race/lockdom/callgraph_wrapper_lock.c"
+	var out bytes.Buffer
+	err := cmdLockdom([]string{"-query", file + ":27:fld", file}, &out)
+	if err == nil {
+		t.Fatalf("cmdLockdom accepted a held lock as a race (output: %s)", out.String())
+	}
+	if want := "held " + file + ":27"; !strings.Contains(out.String(), want) {
+		t.Errorf("output %q missing %q", out.String(), want)
+	}
+}
+
 func TestCmdLockdomBadQuery(t *testing.T) {
 	lockdomSkipUnlessToolsPresent(t)
 	var out bytes.Buffer
