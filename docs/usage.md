@@ -1014,7 +1014,15 @@ decides whether some lock is actually held on every path reaching it
 (`internal/frontend/llvm.CheckWrites`, `internal/frontend/llvm/lockdom.go`;
 reachable as `go2lean lockdom -query file:line[:field] <file.c|.ll|.bc>`,
 which prints `race` when no lock dominates the write, `held` naming the
-locks that do, or `not-found` when the line is not a store). Setting
+locks that do, or `not-found` when the line is not a store). The dataflow
+is intraprocedural, so before running it `CheckWrites` runs the file
+through LLVM's own inliner (#404): a write in a small, non-recursive
+helper always called under its caller's lock, or a caller that locks
+only through a wrapper function the dataflow's fixed symbol table does
+not recognise, is merged into the same function the dataflow walks, and
+reported protected instead of a false `race`. A recursive helper or an
+indirect (function-pointer) call is not inlined either, and keeps
+today's conservative, undiagnosed treatment. Setting
 `RACE_FUNNEL_CONFIRM=1` runs stage 2 automatically on each of stage 1's
 candidates, compiling the flagged file alone with plain clang: this
 confirms a candidate whose file compiles standalone (an example under

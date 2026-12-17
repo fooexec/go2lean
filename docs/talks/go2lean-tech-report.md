@@ -322,7 +322,7 @@ Vector clocks and a FastTrack shadow per byte; a mutex lock acquires the writes 
 
 ### The funnel (#397)
 
-A whole tree is too big to compile and search function by function. Stage 1: a cheap textual scan (Coccinelle) flags "write after unlock, read under lock" shapes. Stage 2: IR-level lock-dominance confirms only the ones no lock actually covers on every path.
+A whole tree is too big to compile and search function by function. Stage 1: a cheap textual scan (Coccinelle) flags "write after unlock, read under lock" shapes. Stage 2: IR-level lock-dominance confirms only the ones no lock actually covers on every path — inlined first (#404), so a helper's write under its caller's lock, or a lock taken only through a wrapper function, isn't missed for want of a call graph.
 
 </div>
 </div>

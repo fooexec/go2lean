@@ -4,6 +4,9 @@ package llvm
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"tinygo.org/x/go-llvm"
@@ -29,6 +32,26 @@ import (
 // is not definitely held here). Fixed-point iteration over this
 // monotonically shrinking lattice always terminates on a finite CFG,
 // loops included.
+//
+// Before any of that, CheckWrites runs path through LLVM's own inliner
+// (inlineForAnalysis): the dataflow above is intraprocedural only, so
+// without this a helper function's write looks unguarded whenever the
+// lock is only ever taken by its callers (caller-context), and a caller
+// that locks through a wrapper function lockCallKind's fixed name table
+// does not recognise looks unguarded too (callee-effects) -- #404's two
+// false-"race" gaps. Inlining a small, non-recursive helper or wrapper
+// into its caller merges its blocks (and any lock()/unlock() call it
+// makes) into the same function the dataflow already walks, with no
+// call graph of our own to build or maintain. It does not reach a
+// recursive helper or an indirect (function-pointer) call: LLVM's own
+// inliner does not inline those either, so they keep today's
+// conservative "opaque callee" treatment, undiagnosed, not silently
+// wrong. Inlining can also duplicate one source write into several
+// basic blocks (once per call site that gets inlined, plus the original
+// function if some use keeps it alive); CheckWrites merges those back
+// into one verdict per query -- a race if any instance is unguarded,
+// since that instance is still a real reachable path, held locks
+// (the union of every instance's) only if none is.
 //
 // A lock's identity is canonLock's canonical key, not the raw LLVM SSA
 // value passed to lock()/unlock(): clang recomputes an address expression
@@ -81,8 +104,14 @@ type LockDomReport struct {
 // file:line is not found in path are reported with Found false, not
 // dropped, so a caller can tell "not protected" from "not located".
 func CheckWrites(path string, queries []WriteQuery) ([]LockDomReport, error) {
+	inlined, cleanup, err := inlineForAnalysis(path)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+
 	ctx := llvm.NewContext()
-	buf, err := llvm.NewMemoryBufferFromFile(path)
+	buf, err := llvm.NewMemoryBufferFromFile(inlined)
 	if err != nil {
 		return nil, err
 	}
@@ -99,12 +128,101 @@ func CheckWrites(path string, queries []WriteQuery) ([]LockDomReport, error) {
 		byLoc[loc] = append(byLoc[loc], &reports[i])
 	}
 
+	hits := map[*LockDomReport][]foundAt{}
 	for f := m.FirstFunction(); !f.IsNil(); f = llvm.NextFunction(f) {
 		if !f.IsDeclaration() {
-			checkFunc(f, byLoc)
+			checkFunc(f, byLoc, hits)
+		}
+	}
+
+	// Inlining can give one query several instances (once per call site
+	// merged into its caller, plus the original function if something
+	// else still calls it): merge them into one verdict per the package
+	// comment above CheckWrites's doc, so a caller only sees one report
+	// per WriteQuery as before.
+	for i := range reports {
+		instances := hits[&reports[i]]
+		if len(instances) == 0 {
+			continue
+		}
+		reports[i].Found = true
+		fn := instances[0].fn
+		seen := map[string]bool{}
+		var held []string
+		raced := false
+		for _, inst := range instances {
+			if len(inst.held) == 0 {
+				if !raced {
+					fn = inst.fn
+				}
+				raced = true
+				continue
+			}
+			for _, l := range inst.held {
+				if !seen[l] {
+					seen[l] = true
+					held = append(held, l)
+				}
+			}
+		}
+		reports[i].Func = fn
+		if !raced {
+			reports[i].HeldLocks = held
 		}
 	}
 	return reports, nil
+}
+
+// inlineForAnalysis runs opt's own inliner (then globaldce, to drop a
+// now-fully-inlined static helper so it is not also analysed on its
+// own) on path, producing the module checkFunc's dataflow actually
+// walks. See the package comment above for why: it gives the
+// intraprocedural analysis below most of what a call graph (#404) would,
+// for a small, non-recursive, direct-call helper or wrapper, at no cost
+// beyond one more opt invocation already in this package's own compile
+// pipeline (Compile already runs mem2reg this way). The caller's path
+// itself is never modified; the returned cleanup removes only the
+// temporary copy.
+func inlineForAnalysis(path string) (string, func(), error) {
+	dir, err := os.MkdirTemp("", "go2lean-lockdom-inline-*")
+	if err != nil {
+		return "", nil, err
+	}
+	cleanup := func() { os.RemoveAll(dir) }
+	// Three separate opt invocations, not one pipeline string: opt's
+	// new-pass-manager text syntax nests whatever follows a CGSCC pass
+	// like inline inside that same CGSCC pipeline, and forceattrs and
+	// globaldce (module passes) are not valid members of one.
+	//
+	// clang at -O0 (Compile's own compile line) tags every function
+	// noinline -- -disable-O0-optnone only lifts optnone, not that --
+	// so the inliner below would otherwise leave every call exactly as
+	// it found it. forceattrs' -force-remove-attribute lifts it first.
+	noattr := filepath.Join(dir, "noattr.bc")
+	if b, err := exec.Command("opt", "-passes=forceattrs", "-force-remove-attribute=noinline", path, "-o", noattr).CombinedOutput(); err != nil {
+		cleanup()
+		return "", nil, fmt.Errorf("opt -passes=forceattrs: %v\n%s", err, b)
+	}
+	inlined := filepath.Join(dir, "inlined.bc")
+	if b, err := exec.Command("opt", "-passes=inline", noattr, "-o", inlined).CombinedOutput(); err != nil {
+		cleanup()
+		return "", nil, fmt.Errorf("opt -passes=inline: %v\n%s", err, b)
+	}
+	out := filepath.Join(dir, "inlined.dce.bc")
+	if b, err := exec.Command("opt", "-passes=globaldce", inlined, "-o", out).CombinedOutput(); err != nil {
+		cleanup()
+		return "", nil, fmt.Errorf("opt -passes=globaldce: %v\n%s", err, b)
+	}
+	return out, cleanup, nil
+}
+
+// foundAt is one function's own instance of a query's write: fn names
+// the function checkFunc found it in (the original, or a caller it got
+// inlined into), held the locks that function's dataflow found definitely
+// held there (empty means this instance is unguarded).
+type foundAt struct {
+	fn   string
+	held []string
 }
 
 // lockEvent is one lock()/unlock() call: the lock passed, identified by
@@ -164,9 +282,11 @@ func canonLockRec(v llvm.Value, depth int) string {
 	return fmt.Sprintf("v%p", v.C)
 }
 
-// checkFunc runs the dataflow once per function and fills in every
-// report whose line matches one of this function's own store instructions.
-func checkFunc(f llvm.Value, byLoc map[string][]*LockDomReport) {
+// checkFunc runs the dataflow once per function and records this
+// function's own instance of every query whose line matches one of its
+// store instructions into results (CheckWrites merges instances across
+// functions once every function has run).
+func checkFunc(f llvm.Value, byLoc map[string][]*LockDomReport, results map[*LockDomReport][]foundAt) {
 	var blocks []llvm.BasicBlock
 	index := map[llvm.BasicBlock]int{}
 	for b := f.FirstBasicBlock(); !b.IsNil(); b = llvm.NextBasicBlock(b) {
@@ -277,10 +397,14 @@ func checkFunc(f llvm.Value, byLoc map[string][]*LockDomReport) {
 	}
 
 	for _, h := range hits {
-		h.rep.Func = f.Name()
-		h.rep.Found = true
 		if !visited[h.blockIdx] {
-			continue // unreachable block; nothing meaningful to report
+			// Unreachable block; nothing meaningful about what's held,
+			// but still a real instance of the write (dead code is not
+			// this analysis's problem to flag or clear), so it counts as
+			// an unguarded instance, same as before this function grew
+			// several instances of one query.
+			results[h.rep] = append(results[h.rep], foundAt{fn: f.Name()})
+			continue
 		}
 		// The dataflow gives the block's state at its start; walk forward
 		// to the write's own position, in case the same block also holds
@@ -295,9 +419,11 @@ func checkFunc(f llvm.Value, byLoc map[string][]*LockDomReport) {
 				}
 			}
 		}
+		var names []string
 		for _, v := range held {
-			h.rep.HeldLocks = append(h.rep.HeldLocks, v.String())
+			names = append(names, v.String())
 		}
+		results[h.rep] = append(results[h.rep], foundAt{fn: f.Name(), held: names})
 	}
 }
 

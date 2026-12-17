@@ -75,3 +75,66 @@ func TestLockDominanceCatchesFalsePositive(t *testing.T) {
 		t.Error("dataflow found no lock held, want the real lock() this if-block takes")
 	}
 }
+
+// callgraph_caller_context.c's write has no lock()/unlock() call in its
+// own function, but its only caller always holds the lock around the
+// call (#404's caller-context gap): inlineForAnalysis should merge the
+// two, so lockdom.go reports it protected, not racing.
+func TestLockDominanceInlinesCallerContext(t *testing.T) {
+	for _, tool := range []string{"clang", "opt"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not found", tool)
+		}
+	}
+	file := "../../../examples/llvm/race/lockdom/callgraph_caller_context.c"
+	bc, err := Compile(file, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reports, err := CheckWrites(bc, []WriteQuery{{File: file, Line: 23, Field: "fld"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reports) != 1 {
+		t.Fatalf("got %d reports, want 1", len(reports))
+	}
+	r := reports[0]
+	if !r.Found {
+		t.Fatal("no store found at line 23")
+	}
+	if len(r.HeldLocks) == 0 {
+		t.Error("dataflow found no lock held, want the caller's lock, merged in by inlining")
+	}
+}
+
+// callgraph_wrapper_lock.c's write is locked only through my_lock()/
+// my_unlock(), names lockCallKind's fixed table does not recognise
+// (#404's callee-effects gap): inlineForAnalysis should merge their
+// bodies -- a call each to the real, recognised pthread_mutex_lock/
+// unlock -- into f(), so lockdom.go reports it protected, not racing.
+func TestLockDominanceInlinesWrapperLock(t *testing.T) {
+	for _, tool := range []string{"clang", "opt"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not found", tool)
+		}
+	}
+	file := "../../../examples/llvm/race/lockdom/callgraph_wrapper_lock.c"
+	bc, err := Compile(file, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reports, err := CheckWrites(bc, []WriteQuery{{File: file, Line: 27, Field: "fld"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reports) != 1 {
+		t.Fatalf("got %d reports, want 1", len(reports))
+	}
+	r := reports[0]
+	if !r.Found {
+		t.Fatal("no store found at line 27")
+	}
+	if len(r.HeldLocks) == 0 {
+		t.Error("dataflow found no lock held, want the wrapper's own lock, merged in by inlining")
+	}
+}
