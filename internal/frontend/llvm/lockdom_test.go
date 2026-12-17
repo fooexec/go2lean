@@ -10,6 +10,12 @@ import (
 // kernel_late_store.c and kernel_saa6588.c are real races (examples/llvm/race):
 // stage 1's "unguarded" call is correct, and lockdom.go's real
 // control-flow analysis should confirm it (no lock dominates the write).
+//
+// The five examples/llvm/race/kcsan/*.c cases are #406's ground-truth
+// corpus: real, already-fixed upstream Linux lock bugs (not constructed
+// shapes). lockdom (stage 2) alone confirms all five; scripts/race-funnel.sh
+// (stage 1) does not flag any of them as a candidate at all -- a gap in
+// stage 1's own Coccinelle rule, not this package (#408).
 func TestLockDominanceConfirmsRace(t *testing.T) {
 	for _, tool := range []string{"clang", "opt"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -23,6 +29,11 @@ func TestLockDominanceConfirmsRace(t *testing.T) {
 	}{
 		{"../../../examples/llvm/race/kernel_late_store.c", 45, "streaming"},
 		{"../../../examples/llvm/race/kernel_saa6588.c", 28, "data_available_for_read"},
+		{"../../../examples/llvm/race/kcsan/ipv6_mc_ifc.c", 32, "mc_ifc_count"},
+		{"../../../examples/llvm/race/kcsan/perf_pin_count.c", 31, "pin_count"},
+		{"../../../examples/llvm/race/kcsan/seq_queue_owner.c", 32, "locked"},
+		{"../../../examples/llvm/race/kcsan/timer_running_timer.c", 34, "running_timer"},
+		{"../../../examples/llvm/race/kcsan/workqueue_pwq_stats.c", 37, "stats"},
 	}
 	for _, c := range cases {
 		bc, err := Compile(c.file, t.TempDir())
