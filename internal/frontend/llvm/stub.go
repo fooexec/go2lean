@@ -61,3 +61,20 @@ type Options struct {
 
 func Load(path string, opts Options) (*Model, error)      { return nil, errNoLLVM }
 func WriteModule(model *Model, leanDir, key string) error { return errNoLLVM }
+
+// WriteQuery is one stage-1 WRITE candidate to re-check; needs the LLVM frontend.
+type WriteQuery struct {
+	File  string
+	Line  int
+	Field string
+}
+
+// LockDomReport is stage 2's verdict for one WriteQuery; needs the LLVM frontend.
+type LockDomReport struct {
+	WriteQuery
+	Func      string
+	Found     bool
+	HeldLocks []string
+}
+
+func CheckWrites(path string, queries []WriteQuery) ([]LockDomReport, error) { return nil, errNoLLVM }

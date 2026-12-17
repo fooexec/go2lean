@@ -290,6 +290,7 @@ Measured, not claimed.
 - strings, `ctype`, `strtod`, `errno`
 - floats as IEEE bits, `inttoptr`
 - inputs built from the C types
+- threads: mutex/spinlock/atomic data races
 
 </div>
 <div class="card warn">
@@ -297,7 +298,6 @@ Measured, not claimed.
 ### Not yet
 
 - `sprintf`, `sscanf`
-- threads
 - most of libc beyond the list
 - C++ (the front end compiles `.c`)
 
@@ -305,6 +305,29 @@ Measured, not claimed.
 </div>
 
 <div class="source">Regression: 35 C functions with known outcomes, checked in CI. Every unmodelled call is reported, not guessed.</div>
+
+---
+
+## Races: the model, then a funnel
+
+<div class="two">
+<div class="card ok">
+
+### The model
+
+Vector clocks and a FastTrack shadow per byte; a mutex lock acquires the writes the matching unlock released, so a correctly locked critical section never races. Kernel names (`mutex_lock`, `_raw_spin_lock_irqsave`, `READ_ONCE`, ...) are recognised as they are, no header swap.
+
+</div>
+<div class="card blue">
+
+### The funnel (#397)
+
+A whole tree is too big to compile and search function by function. Stage 1: a cheap textual scan (Coccinelle) flags "write after unlock, read under lock" shapes. Stage 2: IR-level lock-dominance confirms only the ones no lock actually covers on every path.
+
+</div>
+</div>
+
+<div class="source">Stage 1 on a real kernel tree (37,389 .c files, -j4): 16m43s wall-clock. Two real driver races reproduced this way (ov8865's <code>state-&gt;streaming</code>, saa6588's <code>data_available_for_read</code>); one constructed false positive stage 2 alone catches, that stage 1's text cannot.</div>
 
 ---
 
@@ -755,6 +778,7 @@ Confirmed, spurious, inconclusive. Counted, never hidden.
 <li>Model against a fuzzer: <code>docs/eval/search-vs-fuzz.md</code></li>
 <li>Coverage: <code>docs/eval/std-audit.md</code>, <code>docs/reference.md</code></li>
 <li>The property catalog: <code>docs/specs/README.md</code></li>
+<li>Races, the model and the kernel funnel: <code>docs/concurrency.md</code>, <code>docs/usage.md</code>, <code>scripts/race-funnel.sh</code></li>
 </ul>
 
 <p class="small">Counts as of 2026-11-18. Severity is go2lean's own reading, not the projects'.</p>

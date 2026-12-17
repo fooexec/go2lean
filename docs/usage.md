@@ -999,6 +999,33 @@ replay only; accesses ordered by a fence alone can be reported as a race),
 and thread identity beyond a handle's address. A thread may lock a mutex it
 already holds: recursive and plain mutexes are not distinguished.
 
+#### Finding races in a whole tree (#397)
+
+A tree the size of the kernel is too big to compile, model and search
+function by function, so finding candidates there is a two-stage funnel
+instead. Stage 1, `scripts/race-funnel.sh <dir-or-file>...`, is a cheap,
+whole-tree, no-compilation scan (Coccinelle): it flags a struct field
+written somewhere with no textually-visible lock held and accessed
+elsewhere under one, high recall and high false positives by design, since
+it cannot see the real control flow (on a real kernel tree, 37,389 `.c`
+files, `-j4` runs it in 16m43s). Stage 2 re-checks each flagged write with
+the real control-flow graph: a forward "must" dataflow over basic blocks
+decides whether some lock is actually held on every path reaching it
+(`internal/frontend/llvm.CheckWrites`, `internal/frontend/llvm/lockdom.go`;
+reachable as `go2lean lockdom -query file:line[:field] <file.c|.ll|.bc>`,
+which prints `race` when no lock dominates the write, `held` naming the
+locks that do, or `not-found` when the line is not a store). Setting
+`RACE_FUNNEL_CONFIRM=1` runs stage 2 automatically on each of stage 1's
+candidates, compiling the flagged file alone with plain clang: this
+confirms a candidate whose file compiles standalone (an example under
+`examples/llvm/race`, or a driver copied out under `#line` directives as
+`kernel_late_store.c`/`kernel_saa6588.c` are), prints `unconfirmed` for
+one that needs its real build's generated headers instead of aborting the
+scan, and leaves stage 1's candidate standing either way. Compiling a real
+kernel file this way -- naming its own `.o` target to `make` and swapping
+the final `-c` for `-emit-llvm -S`, the way #395 showed is feasible -- is
+not wired in yet.
+
 ### Specs in C
 
 A spec is a C function that returns an `int`, non-zero when its property
