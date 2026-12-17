@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -25,7 +26,8 @@ var lockdomQueryRE = regexp.MustCompile(`^(.+):(\d+)(?::(\w+))?$`)
 func cmdLockdom(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("lockdom", flag.ExitOnError)
 	query := fs.String("query", "", "comma-separated file:line[:field] writes to check, as race-funnel.sh's CANDIDATE lines give them")
-	cflags := fs.String("cflags", "", "flags for compiling a .c source, comma-separated (-Iinclude,-DX=1)")
+	cflags := fs.String("cflags", "", "flags for compiling a .c source standalone, comma-separated (-Iinclude,-DX=1)")
+	kbuild := fs.String("kbuild", "", "configured kernel build tree to compile the file through: name its .o target to make, then re-run kbuild's recorded command with -emit-llvm at -O0 -g (#395), instead of compiling the file standalone")
 	fs.Parse(args)
 	if !llvmfe.Available {
 		return errors.New("this go2lean was built without the LLVM frontend: rebuild with -tags llvm18 (or your LLVM version's tag)")
@@ -53,34 +55,87 @@ func cmdLockdom(args []string, out io.Writer) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	bc, err := llvmfe.Compile(fs.Arg(0), dir, splitList(*cflags)...)
+	var bc, srcArg, srcTree string
+	if *kbuild != "" {
+		bc, srcArg, srcTree, err = kbuildCompile(fs.Arg(0), *kbuild, dir)
+	} else {
+		bc, err = llvmfe.Compile(fs.Arg(0), dir, splitList(*cflags)...)
+		srcArg = fs.Arg(0)
+	}
 	if err != nil {
 		return err
 	}
-	reports, err := llvmfe.CheckWrites(bc, queries)
+	// CheckWrites keys a write by the file name in the IR's debug
+	// information, so give it the path the compile actually recorded,
+	// while reporting each verdict at the location the caller gave.
+	aligned := append([]llvmfe.WriteQuery(nil), queries...)
+	alignQueryFiles(aligned, srcArg, fs.Arg(0), srcTree)
+	reports, err := llvmfe.CheckWrites(bc, aligned)
 	if err != nil {
 		return err
-	}
-	byLoc := make(map[string]*llvmfe.LockDomReport, len(reports))
-	for i := range reports {
-		r := &reports[i]
-		byLoc[fmt.Sprintf("%s:%d", r.File, r.Line)] = r
 	}
 	race := 0
-	for _, q := range queries {
-		r := byLoc[fmt.Sprintf("%s:%d", q.File, q.Line)]
+	for i, q := range queries {
+		r := &reports[i]
+		loc := fmt.Sprintf("%s:%d", q.File, q.Line)
 		switch {
-		case r == nil || !r.Found:
-			fmt.Fprintf(out, "not-found %s:%d\n", q.File, q.Line)
+		case !r.Found:
+			fmt.Fprintf(out, "not-found %s\n", loc)
 		case len(r.HeldLocks) == 0:
 			race++
-			fmt.Fprintf(out, "race %s:%d %s\n", r.File, r.Line, r.Func)
+			fmt.Fprintf(out, "race %s %s\n", loc, r.Func)
 		default:
-			fmt.Fprintf(out, "held %s:%d %s locks=%s\n", r.File, r.Line, r.Func, strings.Join(r.HeldLocks, ","))
+			fmt.Fprintf(out, "held %s %s locks=%s\n", loc, r.Func, strings.Join(r.HeldLocks, ","))
 		}
 	}
 	if race == 0 {
 		return errors.New("lockdom: no query confirmed racing (every write held a lock or was not found)")
 	}
 	return nil
+}
+
+// alignQueryFiles rewrites each query's File to the path the compiled
+// module's debug information names (srcArg) when that query names the
+// same source file. Stage 1 prints a path relative to wherever spatch
+// ran -- the tree root (drivers/net/x.c), a parent directory
+// (linux/drivers/net/x.c), or an absolute one -- while an out-of-tree
+// kbuild command names its source absolutely. Resolve the query from the
+// caller's directory, then from the tree's source root, and compare the
+// real paths: only the kbuild case needs the rewrite in practice, and a
+// query for another file (where CheckWrites reports not-found anyway)
+// is left alone.
+func alignQueryFiles(queries []llvmfe.WriteQuery, srcArg, src, srcTree string) {
+	srcAbs, err := sourceAbs(src, srcTree)
+	if err != nil {
+		return
+	}
+	srcReal := realPath(srcAbs)
+	cwd, _ := os.Getwd()
+	for i := range queries {
+		cands := []string{queries[i].File}
+		if !filepath.IsAbs(queries[i].File) {
+			cands = append(cands, filepath.Join(cwd, queries[i].File))
+			if srcTree != "" {
+				cands = append(cands, filepath.Join(srcTree, queries[i].File))
+			}
+		}
+		for _, c := range cands {
+			abs, err := filepath.Abs(c)
+			if err != nil {
+				continue
+			}
+			if realPath(abs) == srcReal {
+				queries[i].File = srcArg
+				break
+			}
+		}
+	}
+}
+
+// realPath is p with symlinks resolved when possible.
+func realPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return filepath.Clean(p)
 }
