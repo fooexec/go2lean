@@ -1005,16 +1005,24 @@ A tree the size of the kernel is too big to compile, model and search
 function by function, so finding candidates there is a two-stage funnel
 instead. Stage 1, `scripts/race-funnel.sh <dir-or-file>...`, is a cheap,
 whole-tree, no-compilation scan (Coccinelle): it flags a struct field
-written somewhere with no textually-visible lock held and accessed
-elsewhere under one, high recall and high false positives by design, since
-it cannot see the real control flow (on a real kernel tree, 37,389 `.c`
-files, `-j4` runs it in 16m43s). Stage 2 re-checks each flagged write with
+written with no lock held after an `unlock()` earlier in the *same*
+function, and accessed elsewhere under one -- the "drops the lock and
+keeps writing" shape, high recall and high false positives on it by
+design, since it cannot see the real control flow (on a real kernel
+tree, 37,389 `.c` files, `-j4` runs it in 16m43s). It does not flag a
+writer that never takes any lock at all in its own function (the lock
+lives in a different caller or sibling function instead, the far more
+common real-world shape per #406's eval -- 0 of 5 real write-side
+KCSAN bugs there have an unlock-then-write in one function) or a
+`++`/`--`/compound-assignment write (only `X->fld = ...;` is matched);
+both are tracked as #408. Stage 2 re-checks each flagged write with
 the real control-flow graph: a forward "must" dataflow over basic blocks
 decides whether some lock is actually held on every path reaching it
 (`internal/frontend/llvm.CheckWrites`, `internal/frontend/llvm/lockdom.go`;
 reachable as `go2lean lockdom -query file:line[:field] <file.c|.ll|.bc>`,
 which prints `race` when no lock dominates the write, `held` naming the
-locks that do, or `not-found` when the line is not a store). The dataflow
+locks that do, or `not-found` when the line is not a store -- a read
+can't be queried at all yet, #408). The dataflow
 is intraprocedural, so before running it `CheckWrites` runs the file
 through LLVM's own inliner (#404): a write in a small, non-recursive
 helper always called under its caller's lock, or a caller that locks
