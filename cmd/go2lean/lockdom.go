@@ -28,12 +28,26 @@ func cmdLockdom(args []string, out io.Writer) error {
 	query := fs.String("query", "", "comma-separated file:line[:field] writes to check, as race-funnel.sh's CANDIDATE lines give them")
 	cflags := fs.String("cflags", "", "flags for compiling a .c source standalone, comma-separated (-Iinclude,-DX=1)")
 	kbuild := fs.String("kbuild", "", "configured kernel build tree to compile the file through: name its .o target to make, then re-run kbuild's recorded command with -emit-llvm at -O0 -g (#395), instead of compiling the file standalone")
+	spec := fs.String("spec", "", "a lock-discipline spec file (.locks, #410): check each rule on the files it names, instead of -query")
 	fs.Parse(args)
 	if !llvmfe.Available {
 		return errors.New("this go2lean was built without the LLVM frontend: rebuild with -tags llvm18 (or your LLVM version's tag)")
 	}
+	if *spec != "" {
+		if *query != "" || fs.NArg() != 0 {
+			return errors.New("lockdom: -spec takes no -query and no file: the spec names its files")
+		}
+		results, err := checkLockSpecs(*spec, *kbuild, splitList(*cflags))
+		if err != nil {
+			return err
+		}
+		if n := printLockSpecs(results, out); n > 0 {
+			return fmt.Errorf("lockdom: %d of %d specs violated", n, len(results))
+		}
+		return nil
+	}
 	if *query == "" {
-		return errors.New("lockdom: want -query file:line[:field][,...]")
+		return errors.New("lockdom: want -query file:line[:field][,...], or -spec file.locks")
 	}
 	if fs.NArg() != 1 {
 		return errors.New("lockdom: want one .c, .ll or .bc file")

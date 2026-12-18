@@ -98,7 +98,7 @@ func usage() {
   go2lean advisory [-o file] <GHSA-id|CVE-id>      draft a catalog property from an advisory (OSV)
   go2lean mine [-o evidence.json] [-similar p,...] [-github-repo o/n] [-github-json f] [-offline] [dir]   collect the evidence specs are drafted from: advisories, fix commits and pull requests, open bug issues, cited RFC sections, doc contracts
   go2lean propose [-evidence evidence.json] [-o candidates.json] [-llm claude|claude-code|mock:<path>] [dir]   draft candidate properties from the evidence
-  go2lean calibrate -spec <pkg>/<file>_test.go [-spec-before <file>] [-candidates candidates.json] [-o calibration.json] [module]   check each spec is violated before its candidate's fix and holds after
+  go2lean calibrate -spec <pkg>/<file>_test.go|.c|.locks [-spec-before <file>] [-candidates candidates.json] [-o calibration.json] [module]   check each spec is violated before its candidate's fix and holds after
   go2lean triage -spec <pkg>/<file>_test.go [-candidates candidates.json] [-fuzztime 30s] [-o triage.json] [module]   fuzz each candidate's specs before and after its fix, and label every failure class finding, noise or regression
   go2lean agent   [-workspace out] [-llm claude|mock:<file>] <package>
                                                   agent: propose spec-in-Go properties, run, report
@@ -106,6 +106,7 @@ func usage() {
                                                   replay counterexamples under ASan/UBSan (build with -tags llvm18)
   go2lean lockdom -query file:line[:field][,...] <file.c|.ll|.bc>   stage 2 of the race-candidate funnel (#397):
                                                   IR-level lock-dominance on stage 1's (scripts/race-funnel.sh) CANDIDATE writes (build with -tags llvm18)
+  go2lean lockdom -spec <file.locks> [-kbuild tree]   lock-discipline specs (#410): each struct field's accesses hold the lock its rule names
   go2lean tinygo  [-workspace out] [-compare] <package>  Go through TinyGo's LLVM IR (-tags llvm22);
                                                   -compare: also the go/ssa line, side by side`)
 	os.Exit(2)

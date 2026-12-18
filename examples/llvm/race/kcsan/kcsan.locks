@@ -1,0 +1,26 @@
+# Lock-discipline specs (#410) for the five write-side KCSAN bugs of #406:
+# each is the property its upstream fix restores. go2lean lockdom -spec
+# finds each violated in the file here and holding in its .fixed.c twin;
+# go2lean calibrate pairs them with their candidates.
+
+# SpecMcIfcCount: candidate c001 (2e7ef287f07c). mld_ifc_stop_work()'s
+# callers must hold idev->mc_lock; ipv6_mc_down() did not.
+SpecMcIfcCount: write inet6_dev.mc_ifc_count guarded_by inet6_dev.mc_lock in ipv6_mc_ifc.c
+
+# SpecPinCount: candidate c002 (6c605f837115). pin_count changes only under
+# ctx->lock; main's initialisation runs before any thread.
+SpecPinCount: write perf_event_context.pin_count guarded_by perf_event_context.lock in perf_pin_count.c except main
+
+# SpecQueueLocked: candidate c003 (bb51e669fa49). The owner fields are read
+# under q->owner_lock, so they are set under it too.
+SpecQueueLocked: write snd_seq_queue.locked guarded_by snd_seq_queue.owner_lock in seq_queue_owner.c
+# SpecQueueOwner: candidate c003, the other field, every access.
+SpecQueueOwner: access snd_seq_queue.owner guarded_by snd_seq_queue.owner_lock in seq_queue_owner.c except main
+
+# SpecRunningTimer: candidate c004 (bb7262b29547). lock_timer_base() reads
+# running_timer under base->lock; every other access holds it too.
+SpecRunningTimer: access timer_base.running_timer guarded_by timer_base.lock in timer_running_timer.c except main
+
+# SpecPwqStats: candidate c005 (70e1683ca3a6). The per-pwq counters are
+# under the pool's lock, a lock of another struct.
+SpecPwqStats: write pool_workqueue.stats guarded_by pool.lock in workqueue_pwq_stats.c

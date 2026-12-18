@@ -2,7 +2,11 @@
 
 package llvm
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/fooexec/go2lean/internal/lockspec"
+)
 
 // Available says whether this binary was built with the LLVM frontend.
 const Available = false
@@ -78,3 +82,8 @@ type LockDomReport struct {
 }
 
 func CheckWrites(path string, queries []WriteQuery) ([]LockDomReport, error) { return nil, errNoLLVM }
+
+// CheckDisciplines answers lock-discipline rules; needs the LLVM frontend.
+func CheckDisciplines(path string, rules []lockspec.Rule) ([]DisciplineReport, error) {
+	return nil, errNoLLVM
+}

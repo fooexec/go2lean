@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	llvmfe "github.com/fooexec/go2lean/internal/frontend/llvm"
 	"github.com/fooexec/go2lean/internal/mine"
 	"github.com/fooexec/go2lean/internal/repo"
 )
@@ -31,6 +32,7 @@ func cmdCalibrate(args []string) error {
 	atHead := fs.Bool("at-head", true, "a C spec: calibrate on the current code, with the fix reversed for the revision before it (a fix's own revision often no longer builds against the tree); false: check out the fix's files at its revisions")
 	fuzzFor := fs.String("fuzz", "60s", "a C spec: libFuzzer time on each spec the model search did not settle (0: none)")
 	goRoot := fs.String("go2lean-root", "", "a C spec: the go2lean checkout go2lean llvm runs from (default: found by walking up from the working directory; #335)")
+	kbuild := fs.String("kbuild", "", "a .locks spec: the configured kernel build tree to compile its files through (as go2lean lockdom -kbuild)")
 	fs.Parse(args)
 	module := "."
 	if fs.NArg() == 1 {
@@ -73,7 +75,20 @@ func cmdCalibrate(args []string) error {
 		defer os.RemoveAll(dir)
 	}
 	var cals []mine.Calibration
-	if strings.HasSuffix(absSpec, ".c") {
+	if strings.HasSuffix(absSpec, ".locks") {
+		// A lock-discipline spec (#410), checked in-process by lockdom, in
+		// the project's own tree like a C spec (a kernel's generated
+		// headers are not in a worktree).
+		if !llvmfe.Available {
+			return fmt.Errorf("calibrate: a .locks spec runs lockdom, which needs the LLVM frontend: rebuild with -tags llvm18 (or your LLVM version's tag)")
+		}
+		run := lockSpecRunner(*kbuild, splitList(*cflags))
+		if *atHead {
+			cals, err = mine.CalibrateAtHead(absMod, pkg, absSpec, p.Candidates, run)
+		} else {
+			cals, err = mine.CalibrateInTree(absMod, pkg, absSpec, *specBefore, p.Candidates, run)
+		}
+	} else if strings.HasSuffix(absSpec, ".c") {
 		// A C spec, on the LLVM line, in the project's own configured tree
 		// (a worktree lacks the build's generated files): the files the fix
 		// changes are checked out at each revision and put back.

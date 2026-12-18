@@ -97,7 +97,8 @@ under AddressSanitizer (C) is the judge.
   documented contracts, and similar projects' advisories
   ([usage](docs/usage.md#mining-the-evidence)); `go2lean propose` drafts
   candidate properties from it, and `go2lean calibrate` checks that a spec
-  written for a fixed bug is violated before the fix and holds after it.
+  written for a fixed bug is violated before the fix and holds after it; a
+  race fix's spec is a lock discipline (`go2lean lockdom -spec`, #410).
   The basic pipeline needs no API key.
 
 ## Quick start

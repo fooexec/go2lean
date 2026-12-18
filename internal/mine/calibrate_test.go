@@ -36,6 +36,16 @@ func TestSpecsByCandidate(t *testing.T) {
 	}
 }
 
+func TestSpecsByCandidateLocks(t *testing.T) {
+	m, err := SpecsByCandidate("../../examples/llvm/race/kcsan/kcsan.locks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m) != 5 || strings.Join(m["c003"], ",") != "SpecQueueLocked,SpecQueueOwner" || strings.Join(m["c005"], ",") != "SpecPwqStats" {
+		t.Errorf("got %v", m)
+	}
+}
+
 func TestCalibrate(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

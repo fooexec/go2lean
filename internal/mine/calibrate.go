@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/fooexec/go2lean/internal/contract"
+	"github.com/fooexec/go2lean/internal/lockspec"
 )
 
 // Calibration (#315 P3): a spec written for a candidate drafted from a fix
@@ -60,8 +61,24 @@ type Runner func(dir, pkg, file string, specs []string) (map[string]Result, erro
 var candidateMark = regexp.MustCompile(`\bcandidate (c\d{3,})\b`)
 
 // SpecsByCandidate reads a spec file: the specs (functions named Spec* or
-// Seq*) each candidate's doc comments name.
+// Seq*, or a lock-discipline file's rules) each candidate's doc comments
+// name.
 func SpecsByCandidate(specFile string) (map[string][]string, error) {
+	if strings.HasSuffix(specFile, ".locks") {
+		rules, err := lockspec.ParseFile(specFile)
+		if err != nil {
+			return nil, err
+		}
+		out := map[string][]string{}
+		for _, r := range rules {
+			for _, m := range candidateMark.FindAllStringSubmatch(r.Doc, -1) {
+				if !contains(out[m[1]], r.Name) {
+					out[m[1]] = append(out[m[1]], r.Name)
+				}
+			}
+		}
+		return out, nil
+	}
 	if strings.HasSuffix(specFile, ".c") {
 		src, err := os.ReadFile(specFile)
 		if err != nil {
