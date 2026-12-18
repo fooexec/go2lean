@@ -87,3 +87,6 @@ func CheckWrites(path string, queries []WriteQuery) ([]LockDomReport, error) { r
 func CheckDisciplines(path string, rules []lockspec.Rule) ([]DisciplineReport, error) {
 	return nil, errNoLLVM
 }
+
+// CollectAccesses needs LLVM.
+func CollectAccesses(path string) (*FileAccesses, error) { return nil, errNoLLVM }

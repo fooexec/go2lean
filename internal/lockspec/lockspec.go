@@ -129,3 +129,31 @@ func splitComma(s string) []string {
 	}
 	return out
 }
+
+// String is the rule as a spec file line, without its doc; Parse reads it
+// back.
+func (r Rule) String() string {
+	s := fmt.Sprintf("%s: %s %s guarded_by %s in %s", r.Name, r.Kind, r.Target(), r.Lock, strings.Join(r.Files, ","))
+	if len(r.Except) > 0 {
+		s += " except " + strings.Join(r.Except, ",")
+	}
+	return s
+}
+
+// Format writes rules as a spec file: each rule under its doc, as comment
+// lines, with a blank line between rules.
+func Format(rules []Rule) string {
+	var b strings.Builder
+	for i, r := range rules {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		if r.Doc != "" {
+			for _, l := range strings.Split(r.Doc, "\n") {
+				b.WriteString(strings.TrimRight("# "+l, " ") + "\n")
+			}
+		}
+		b.WriteString(r.String() + "\n")
+	}
+	return b.String()
+}

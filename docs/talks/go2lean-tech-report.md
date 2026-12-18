@@ -322,7 +322,7 @@ Vector clocks and a FastTrack shadow per byte; a mutex lock acquires the writes 
 
 ### The funnel (#397)
 
-A whole tree is too big to compile and search function by function. Stage 1: a cheap textual scan (Coccinelle) flags "write after unlock, read under lock" shapes. Stage 2: IR-level lock-dominance confirms only the ones no lock actually covers on every path — inlined first (#404), so a helper's write under its caller's lock, or a lock taken only through a wrapper function, isn't missed for want of a call graph. A race fix becomes a spec: a lock discipline (`struct.field` guarded by its lock, #410), calibrated like any spec on all five write-side KCSAN bugs of #406.
+A whole tree is too big to compile and search function by function. Stage 1: a cheap textual scan (Coccinelle) flags "write after unlock, read under lock" shapes. Stage 2: IR-level lock-dominance confirms only the ones no lock actually covers on every path — inlined first (#404), so a helper's write under its caller's lock, or a lock taken only through a wrapper function, isn't missed for want of a call graph. A race fix becomes a spec: a lock discipline (`struct.field` guarded by its lock, #410), calibrated like any spec on all five write-side KCSAN bugs of #406. To find new races, a rule is checked on every file naming its struct (`-scope`), or read off the code with no fix at all (`-infer`, #411): the lock most paths to a field hold, and the writes that do not. On the five pre-fix files, inference alone finds every one of those disciplines, each with its racing line.
 
 </div>
 </div>

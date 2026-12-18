@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	llvmfe "github.com/fooexec/go2lean/internal/frontend/llvm"
+	"github.com/fooexec/go2lean/internal/lockspec"
 )
 
 // lockdomQueryRE parses one -query entry: file:line[:field], as
@@ -29,15 +30,53 @@ func cmdLockdom(args []string, out io.Writer) error {
 	cflags := fs.String("cflags", "", "flags for compiling a .c source standalone, comma-separated (-Iinclude,-DX=1)")
 	kbuild := fs.String("kbuild", "", "configured kernel build tree to compile the file through: name its .o target to make, then re-run kbuild's recorded command with -emit-llvm at -O0 -g (#395), instead of compiling the file standalone")
 	spec := fs.String("spec", "", "a lock-discipline spec file (.locks, #410): check each rule on the files it names, instead of -query")
+	scope := fs.String("scope", "", "with -spec: also check each rule on every .c file under this directory that names its struct (#411)")
+	infer := fs.Bool("infer", false, "read lock disciplines off the .c files and directories given (#411): a field most paths reach under a lock, written somewhere without it; prints them as a .locks file")
+	reads := fs.Bool("reads", false, "with -infer: a read without the lock deviates too (access rules)")
+	minGuarded := fs.Int("min", 1, "with -infer: the fewest paths under the lock that make it a field's discipline")
+	outFile := fs.String("o", "", "with -infer: write the .locks file here (its files relative to it) instead of standard output")
 	fs.Parse(args)
 	if !llvmfe.Available {
 		return errors.New("this go2lean was built without the LLVM frontend: rebuild with -tags llvm18 (or your LLVM version's tag)")
+	}
+	if *infer {
+		if *spec != "" || *query != "" || fs.NArg() == 0 {
+			return errors.New("lockdom: -infer takes .c files or directories, and no -spec or -query")
+		}
+		outDir := "."
+		if *outFile != "" {
+			outDir = filepath.Dir(*outFile)
+		}
+		infs, n, failed, err := inferLockSpecs(fs.Args(), *kbuild, splitList(*cflags), llvmfe.InferOptions{Reads: *reads, MinGuarded: *minGuarded}, outDir)
+		if err != nil {
+			return err
+		}
+		var rules []lockspec.Rule
+		for _, inf := range infs {
+			rules = append(rules, inf.Rule)
+		}
+		text := fmt.Sprintf("# Lock disciplines inferred by go2lean lockdom -infer from %d files (#411):\n# candidates, each with the paths that break it; check with lockdom -spec.\n\n", n) + lockspec.Format(rules)
+		for _, f := range failed {
+			fmt.Fprintf(os.Stderr, "lockdom: skipped, did not build: %s\n", f)
+		}
+		if *outFile == "" {
+			_, err := io.WriteString(out, text)
+			return err
+		}
+		if err := os.WriteFile(*outFile, []byte(text), 0o644); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "lockdom: %d disciplines inferred from %d files (%d did not build), written to %s\n", len(rules), n, len(failed), *outFile)
+		return nil
+	}
+	if *scope != "" && *spec == "" {
+		return errors.New("lockdom: -scope goes with -spec")
 	}
 	if *spec != "" {
 		if *query != "" || fs.NArg() != 0 {
 			return errors.New("lockdom: -spec takes no -query and no file: the spec names its files")
 		}
-		results, err := checkLockSpecs(*spec, *kbuild, splitList(*cflags))
+		results, err := checkLockSpecs(*spec, *kbuild, splitList(*cflags), *scope)
 		if err != nil {
 			return err
 		}
@@ -47,7 +86,7 @@ func cmdLockdom(args []string, out io.Writer) error {
 		return nil
 	}
 	if *query == "" {
-		return errors.New("lockdom: want -query file:line[:field][,...], or -spec file.locks")
+		return errors.New("lockdom: want -query file:line[:field][,...], -spec file.locks or -infer")
 	}
 	if fs.NArg() != 1 {
 		return errors.New("lockdom: want one .c, .ll or .bc file")

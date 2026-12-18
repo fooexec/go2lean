@@ -50,3 +50,23 @@ func TestParseErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatRoundTrip(t *testing.T) {
+	rules, err := Parse([]byte(spec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := Parse([]byte(Format(rules)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(again) != len(rules) {
+		t.Fatalf("got %d rules back", len(again))
+	}
+	for i := range rules {
+		a, b := rules[i], again[i]
+		if a.String() != b.String() || a.Doc != b.Doc {
+			t.Errorf("rule %d: %q / %q, doc %q / %q", i, a, b, a.Doc, b.Doc)
+		}
+	}
+}
