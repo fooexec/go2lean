@@ -3,8 +3,11 @@ package main
 import (
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 
 	llvmfe "github.com/fooexec/go2lean/internal/frontend/llvm"
@@ -22,6 +25,9 @@ type lockSpecResult struct {
 	Diagnostics []string
 	// BuildErr: a file the rule names did not compile.
 	BuildErr string
+	// Scanned is how many files beyond the rule's own were checked
+	// (-scope).
+	Scanned int
 }
 
 func (r lockSpecResult) violations() []llvmfe.DisciplineAccess {
@@ -38,63 +44,187 @@ func (r lockSpecResult) violations() []llvmfe.DisciplineAccess {
 // file; through kbuild when tree is set) once, and checks the rules naming
 // it. A file that does not build is reported on its rules, not as an error:
 // calibration counts it as "no build" at that revision.
-func checkLockSpecs(specPath, tree string, cflags []string) ([]lockSpecResult, error) {
+//
+// With scope set (#411), each rule is also checked on every .c file under
+// scope that names its struct: the same discipline, wider, for the second
+// writer a fix missed. An access found only there is marked Beyond; a scope
+// file that does not build is skipped, and counted in the diagnostics.
+func checkLockSpecs(specPath, tree string, cflags []string, scope string) ([]lockSpecResult, error) {
 	rules, err := lockspec.ParseFile(specPath)
 	if err != nil {
 		return nil, err
-	}
-	results := make([]lockSpecResult, len(rules))
-	byFile := map[string][]int{}
-	var files []string
-	for i, r := range rules {
-		results[i].Rule = r
-		for _, f := range r.Files {
-			if _, ok := byFile[f]; !ok {
-				files = append(files, f)
-			}
-			byFile[f] = append(byFile[f], i)
-		}
 	}
 	dir, err := os.MkdirTemp("", "go2lean-lockspec-*")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	for n, f := range files {
-		src := filepath.Join(filepath.Dir(specPath), f)
-		work := filepath.Join(dir, fmt.Sprint(n))
-		if err := os.MkdirAll(work, 0o755); err != nil {
+	c := &accessCache{tree: tree, cflags: cflags, dir: dir, done: map[string]*compiled{}}
+	var scoped []string
+	if scope != "" {
+		if scoped, err = cFiles(scope); err != nil {
 			return nil, err
 		}
-		var bc string
-		if tree != "" {
-			bc, _, _, err = kbuildCompile(src, tree, work)
-		} else {
-			bc, err = llvmfe.Compile(src, work, cflags...)
+	}
+	results := make([]lockSpecResult, len(rules))
+	for i, r := range rules {
+		res := &results[i]
+		res.Rule = r
+		var own []*llvmfe.FileAccesses
+		ownPath := map[string]bool{}
+		for _, f := range r.Files {
+			src := f
+			if !filepath.IsAbs(src) {
+				src = filepath.Join(filepath.Dir(specPath), f)
+			}
+			ownPath[realPath(absPath(src))] = true
+			cp, err := c.get(src, f)
+			if err != nil {
+				return nil, err
+			}
+			if cp.err != nil {
+				res.BuildErr = strings.TrimSpace(f + ": " + firstLines(cp.err.Error(), 3))
+				continue
+			}
+			own = append(own, cp.fa)
 		}
-		idx := byFile[f]
-		if err != nil {
-			for _, i := range idx {
-				results[i].BuildErr = strings.TrimSpace(f + ": " + firstLines(err.Error(), 3))
+		if res.BuildErr != "" {
+			continue
+		}
+		rep := llvmfe.JudgeDisciplines([]lockspec.Rule{r}, own...)[0]
+		if scope == "" {
+			res.Accesses = rep.Accesses
+			if rep.Diagnostic != "" {
+				res.Diagnostics = append(res.Diagnostics, rep.Diagnostic)
 			}
 			continue
 		}
-		var rs []lockspec.Rule
-		for _, i := range idx {
-			rs = append(rs, rules[i])
+		ownSites := map[string]bool{}
+		for _, a := range rep.Accesses {
+			ownSites[siteOf(a)] = true
 		}
-		reps, err := llvmfe.CheckDisciplines(bc, rs)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", f, err)
-		}
-		for k, i := range idx {
-			results[i].Accesses = append(results[i].Accesses, reps[k].Accesses...)
-			if reps[k].Diagnostic != "" {
-				results[i].Diagnostics = append(results[i].Diagnostics, reps[k].Diagnostic)
+		all := append([]*llvmfe.FileAccesses(nil), own...)
+		names := structRE(r.Struct)
+		skipped := 0
+		for _, src := range scoped {
+			if ownPath[realPath(absPath(src))] || !fileMatches(src, names) {
+				continue
 			}
+			cp, err := c.get(src, src)
+			if err != nil {
+				return nil, err
+			}
+			if cp.err != nil {
+				skipped++
+				continue
+			}
+			all = append(all, cp.fa)
+		}
+		wide := llvmfe.JudgeDisciplines([]lockspec.Rule{r}, all...)[0]
+		for k := range wide.Accesses {
+			wide.Accesses[k].Beyond = !ownSites[siteOf(wide.Accesses[k])]
+		}
+		res.Accesses = wide.Accesses
+		res.Scanned = len(all) - len(own)
+		if wide.Diagnostic != "" && len(wide.Accesses) == 0 {
+			res.Diagnostics = append(res.Diagnostics, wide.Diagnostic)
+		}
+		if skipped > 0 {
+			res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("%d files in scope naming %s did not build", skipped, r.Struct))
 		}
 	}
 	return results, nil
+}
+
+func siteOf(a llvmfe.DisciplineAccess) string {
+	return fmt.Sprintf("%s:%d:%v", a.File, a.Line, a.Write)
+}
+
+// accessCache compiles each source once and keeps its accesses.
+type accessCache struct {
+	tree   string
+	cflags []string
+	dir    string
+	done   map[string]*compiled
+}
+
+type compiled struct {
+	fa  *llvmfe.FileAccesses
+	err error // the file did not build
+}
+
+// get compiles src (through kbuild when the cache has a tree) and collects
+// its accesses, naming them name. A build failure is kept, not returned;
+// the error returned is the analysis's own.
+func (c *accessCache) get(src, name string) (*compiled, error) {
+	key := realPath(absPath(src))
+	if cp, ok := c.done[key]; ok {
+		return cp, nil
+	}
+	work := filepath.Join(c.dir, fmt.Sprint(len(c.done)))
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		return nil, err
+	}
+	var bc string
+	var err error
+	if c.tree != "" {
+		bc, _, _, err = kbuildCompile(src, c.tree, work)
+	} else {
+		bc, err = llvmfe.Compile(src, work, c.cflags...)
+	}
+	cp := &compiled{err: err}
+	if err == nil {
+		if cp.fa, err = llvmfe.CollectAccesses(bc); err != nil {
+			return nil, fmt.Errorf("%s: %w", src, err)
+		}
+		cp.fa.Path = name
+	}
+	c.done[key] = cp
+	return cp, nil
+}
+
+func absPath(p string) string {
+	if a, err := filepath.Abs(p); err == nil {
+		return a
+	}
+	return p
+}
+
+// cFiles lists the .c files under root (root itself, if it is one).
+func cFiles(root string) ([]string, error) {
+	st, err := os.Stat(root)
+	if err != nil {
+		return nil, err
+	}
+	if !st.IsDir() {
+		return []string{root}, nil
+	}
+	var out []string
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && p != root && strings.HasPrefix(d.Name(), ".") {
+			return filepath.SkipDir
+		}
+		if !d.IsDir() && strings.HasSuffix(p, ".c") {
+			out = append(out, p)
+		}
+		return nil
+	})
+	sort.Strings(out)
+	return out, err
+}
+
+// structRE matches a source that names a struct, as a word (struct S, or
+// S alone for a typedef name): a cheap filter before compiling.
+func structRE(s string) *regexp.Regexp {
+	return regexp.MustCompile(`\b` + regexp.QuoteMeta(s) + `\b`)
+}
+
+func fileMatches(path string, re *regexp.Regexp) bool {
+	b, err := os.ReadFile(path)
+	return err == nil && re.Match(b)
 }
 
 func firstLines(s string, n int) string {
@@ -119,7 +249,17 @@ func (r lockSpecResult) describe() (status string, lines []string) {
 		}
 		return "not-run", []string{fmt.Sprintf("not-run %s: %s", rule.Name, why)}
 	case len(v) > 0:
-		lines = append(lines, fmt.Sprintf("violated %s: %d of %d accesses to %s not under %s", rule.Name, len(v), len(r.Accesses), rule.Target(), rule.Lock))
+		head := fmt.Sprintf("violated %s: %d of %d accesses to %s not under %s", rule.Name, len(v), len(r.Accesses), rule.Target(), rule.Lock)
+		if r.Scanned > 0 {
+			beyond := 0
+			for _, a := range v {
+				if a.Beyond {
+					beyond++
+				}
+			}
+			head += fmt.Sprintf(" (%d beyond the rule's files, %d more files scanned)", beyond, r.Scanned)
+		}
+		lines = append(lines, head)
 		for _, a := range v {
 			kind := "read"
 			if a.Write {
@@ -133,11 +273,19 @@ func (r lockSpecResult) describe() (status string, lines []string) {
 			if len(a.Held) > 0 {
 				held = strings.Join(a.Held, ",")
 			}
-			lines = append(lines, fmt.Sprintf("  %s %s %s:%d %s (held: %s)", a.Verdict, kind, a.File, a.Line, where, held))
+			mark := ""
+			if a.Beyond {
+				mark = " [beyond]"
+			}
+			lines = append(lines, fmt.Sprintf("  %s %s %s:%d %s (held: %s)%s", a.Verdict, kind, a.File, a.Line, where, held, mark))
 		}
 		return "violated", lines
 	default:
-		return "held", []string{fmt.Sprintf("held %s: %d accesses to %s, all under %s", rule.Name, len(r.Accesses), rule.Target(), rule.Lock)}
+		head := fmt.Sprintf("held %s: %d accesses to %s, all under %s", rule.Name, len(r.Accesses), rule.Target(), rule.Lock)
+		if r.Scanned > 0 {
+			head += fmt.Sprintf(" (%d more files scanned)", r.Scanned)
+		}
+		return "held", []string{head}
 	}
 }
 
@@ -162,7 +310,7 @@ func printLockSpecs(results []lockSpecResult, out io.Writer) int {
 // hold) or no build. The verdict is static, the dataflow's; no replay.
 func lockSpecRunner(tree string, cflags []string) mine.Runner {
 	return func(dir, pkg, file string, specs []string) (map[string]mine.Result, error) {
-		results, err := checkLockSpecs(filepath.Join(dir, pkg, file), tree, cflags)
+		results, err := checkLockSpecs(filepath.Join(dir, pkg, file), tree, cflags, "")
 		if err != nil {
 			return nil, err
 		}
@@ -179,4 +327,48 @@ func lockSpecRunner(tree string, cflags []string) mine.Runner {
 		}
 		return res, nil
 	}
+}
+
+// inferLockSpecs compiles each .c file under the paths given (through
+// kbuild when tree is set) and reads lock disciplines off the code (#411):
+// a field most paths reach holding a lock, and some write (or, with reads,
+// some access) without it. The rules come out as a .locks file whose files
+// are relative to outDir, so `lockdom -spec` checks them as written.
+func inferLockSpecs(paths []string, tree string, cflags []string, opts llvmfe.InferOptions, outDir string) ([]llvmfe.Inference, int, []string, error) {
+	dir, err := os.MkdirTemp("", "go2lean-lockinfer-*")
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	defer os.RemoveAll(dir)
+	c := &accessCache{tree: tree, cflags: cflags, dir: dir, done: map[string]*compiled{}}
+	var fas []*llvmfe.FileAccesses
+	var failed []string
+	seen := map[string]bool{}
+	for _, p := range paths {
+		srcs, err := cFiles(p)
+		if err != nil {
+			return nil, 0, nil, err
+		}
+		for _, src := range srcs {
+			if k := realPath(absPath(src)); seen[k] {
+				continue
+			} else {
+				seen[k] = true
+			}
+			name := src
+			if rel, err := filepath.Rel(absPath(outDir), absPath(src)); err == nil {
+				name = filepath.ToSlash(rel)
+			}
+			cp, err := c.get(src, name)
+			if err != nil {
+				return nil, 0, nil, err
+			}
+			if cp.err != nil {
+				failed = append(failed, src+": "+firstLines(cp.err.Error(), 1))
+				continue
+			}
+			fas = append(fas, cp.fa)
+		}
+	}
+	return llvmfe.InferDisciplines(fas, opts), len(fas), failed, nil
 }

@@ -98,7 +98,9 @@ under AddressSanitizer (C) is the judge.
   ([usage](docs/usage.md#mining-the-evidence)); `go2lean propose` drafts
   candidate properties from it, and `go2lean calibrate` checks that a spec
   written for a fixed bug is violated before the fix and holds after it; a
-  race fix's spec is a lock discipline (`go2lean lockdom -spec`, #410).
+  race fix's spec is a lock discipline (`go2lean lockdom -spec`, #410),
+  checked wider than the fix's files or read off the code itself to find
+  new races (`-scope`, `-infer`, #411).
   The basic pipeline needs no API key.
 
 ## Quick start

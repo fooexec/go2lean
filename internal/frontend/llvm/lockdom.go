@@ -7,7 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -212,10 +212,16 @@ func inlineForAnalysis(path string) (string, func(), error) {
 		cleanup()
 		return "", nil, fmt.Errorf("opt -passes=inline: %v\n%s", err, b)
 	}
+	// sroa then promotes what inlining left in memory: a callee's
+	// struct-typed locals, above all the kernel's scope-based lock guard
+	// (guard(spinlock_irq)(&pool->lock) keeps the lock pointer in a
+	// one-field class_*_t on the stack, so at -O0 the lock and unlock
+	// calls each reload it: neither the same lock to the dataflow nor
+	// pool.lock to a discipline until it is a plain value).
 	out := filepath.Join(dir, "inlined.dce.bc")
-	if b, err := exec.Command("opt", "-passes=globaldce", inlined, "-o", out).CombinedOutput(); err != nil {
+	if b, err := exec.Command("opt", "-passes=function(sroa),globaldce", inlined, "-o", out).CombinedOutput(); err != nil {
 		cleanup()
-		return "", nil, fmt.Errorf("opt -passes=globaldce: %v\n%s", err, b)
+		return "", nil, fmt.Errorf("opt -passes=function(sroa),globaldce: %v\n%s", err, b)
 	}
 	return out, cleanup, nil
 }
@@ -484,13 +490,23 @@ func (s heldSet) equal(o heldSet) bool {
 	return true
 }
 
-// CheckDisciplines answers lock-discipline rules (#410) on path (a .ll/.bc
-// file, as CheckWrites reads one): every load or store the rule covers
-// whose address lies in the rule's field, in every function, gets the
-// must-held dataflow's verdict for the rule's own lock, not for any lock.
-// Inlining (#404) runs first, as in CheckWrites; an access inlining copied
-// into several functions is guarded only if every copy is.
+// CheckDisciplines answers lock-discipline rules (#410) on a compiled
+// file: every access a rule covers, with the rule's own lock held there,
+// another lock only, or none.
 func CheckDisciplines(path string, rules []lockspec.Rule) ([]DisciplineReport, error) {
+	fa, err := CollectAccesses(path)
+	if err != nil {
+		return nil, err
+	}
+	return JudgeDisciplines(rules, fa), nil
+}
+
+// CollectAccesses lists every load and store of a struct field in a
+// compiled file, after inlining (so a lock taken by a caller is seen), with
+// the locks the must-held dataflow says are held on every path to it.
+// Path names the result; the caller may rename it to the source it
+// compiled.
+func CollectAccesses(path string) (*FileAccesses, error) {
 	inlined, cleanup, err := inlineForAnalysis(path)
 	if err != nil {
 		return nil, err
@@ -508,35 +524,28 @@ func CheckDisciplines(path string, rules []lockspec.Rule) ([]DisciplineReport, e
 	td := llvm.NewTargetData(m.DataLayout())
 	defer td.Dispose()
 	r := &resolver{di: parseDI(m.String()), td: td}
-
-	type key struct {
-		file  string
-		line  int
-		write bool
-	}
-	reports := make([]DisciplineReport, len(rules))
-	merged := make([]map[key]*DisciplineAccess, len(rules))
-	for i, rule := range rules {
-		reports[i].Rule = rule
-		merged[i] = map[key]*DisciplineAccess{}
-		if !r.di.hasStruct(rule.Struct) {
-			reports[i].Diagnostic = fmt.Sprintf("no struct %s in the debug information of %s", rule.Struct, path)
-		}
-	}
-	type access struct {
-		rule  int
-		block int
-		instr llvm.Value
-		DisciplineAccess
-	}
+	fa := &FileAccesses{Path: path, structs: r.di.structNames(), pointees: map[FieldRef]string{}, lockFields: map[FieldRef]bool{}}
 	for f := m.FirstFunction(); !f.IsNil(); f = llvm.NextFunction(f) {
 		if f.IsDeclaration() {
 			continue
 		}
 		blocks, index := funcBlocks(f)
-		var accs []access
+		var inSet []heldSet
+		var visited []bool
+		locks := map[llvm.Value]HeldLock{}
 		for bi, b := range blocks {
+			var held heldSet
 			for in := b.FirstInstruction(); !in.IsNil(); in = llvm.NextInstruction(in) {
+				if e, ok := asLockEvent(in); ok {
+					if held != nil {
+						if e.lock {
+							held[e.key] = e.raw
+						} else {
+							delete(held, e.key)
+						}
+					}
+					continue
+				}
 				var ptr llvm.Value
 				var width uint64
 				write := false
@@ -548,91 +557,55 @@ func CheckDisciplines(path string, rules []lockspec.Rule) ([]DisciplineReport, e
 				default:
 					continue
 				}
-				var refs []FieldRef
-				for i, rule := range rules {
-					if write && !rule.Writes() || !write && !rule.Reads() {
-						continue
-					}
-					if refs == nil {
-						if refs, _ = r.refs(ptr, int64(width)); refs == nil {
-							break
+				refs, _ := r.refs(ptr, int64(width))
+				if refs == nil {
+					continue
+				}
+				for _, ref := range refs {
+					if _, ok := fa.pointees[ref]; !ok {
+						fa.pointees[ref] = r.di.memberPointee(ref)
+						if r.di.memberLockish(ref) {
+							fa.lockFields[ref] = true
 						}
 					}
-					if !hasRef(refs, rule.Struct, rule.Field) {
-						continue
-					}
-					file, line := instrLoc(in)
-					if file == "" {
-						continue
-					}
-					fn := r.di.funcAt(file, line)
-					if fn == "" {
-						fn = f.Name()
-					}
-					if slices.Contains(rule.Except, fn) {
-						continue
-					}
-					via := ""
-					if f.Name() != fn {
-						via = f.Name()
-					}
-					accs = append(accs, access{i, bi, in, DisciplineAccess{File: file, Line: line, Func: fn, Via: via, Write: write}})
 				}
-			}
-		}
-		if len(accs) == 0 {
-			continue
-		}
-		inSet, visited := flowOf(blocks, index)
-		for _, a := range accs {
-			rule := rules[a.rule]
-			a.Verdict = Unguarded
-			if visited[a.block] {
-				for _, raw := range heldAt(blocks[a.block], inSet[a.block], a.instr) {
-					a.Held = append(a.Held, r.lockName(raw))
-					if r.isLock(raw, rule.Lock) {
-						a.Verdict = Guarded
+				file, line := instrLoc(in)
+				if file == "" {
+					continue
+				}
+				if inSet == nil {
+					// The dataflow, once per function, and only for one
+					// that touches a field at all.
+					inSet, visited = flowOf(blocks, index)
+				}
+				if held == nil {
+					held = heldSet{}
+					if visited[bi] {
+						held = heldAt(b, inSet[bi], in)
 					}
 				}
-				sort.Strings(a.Held)
-				if a.Verdict != Guarded && len(a.Held) > 0 {
-					a.Verdict = WrongLock
+				fn := r.di.funcAt(file, line)
+				if fn == "" {
+					fn = f.Name()
 				}
-			}
-			k := key{a.File, a.Line, a.Write}
-			if prev, ok := merged[a.rule][k]; !ok || verdictRank[a.Verdict] > verdictRank[prev.Verdict] {
-				acc := a.DisciplineAccess
-				merged[a.rule][k] = &acc
+				a := FieldAccess{Refs: refs, File: file, Line: line, Func: fn, Write: write, Reached: visited[bi], Unshared: unshared(ptr)}
+				if f.Name() != fn {
+					a.Via = f.Name()
+				}
+				for _, raw := range held {
+					h, ok := locks[raw]
+					if !ok {
+						h = r.heldLock(raw)
+						locks[raw] = h
+					}
+					a.Held = append(a.Held, h)
+				}
+				sort.Slice(a.Held, func(i, j int) bool { return a.Held[i].Name < a.Held[j].Name })
+				fa.Accesses = append(fa.Accesses, a)
 			}
 		}
 	}
-	for i := range reports {
-		for _, a := range merged[i] {
-			reports[i].Accesses = append(reports[i].Accesses, *a)
-		}
-		sort.Slice(reports[i].Accesses, func(x, y int) bool {
-			a, b := reports[i].Accesses[x], reports[i].Accesses[y]
-			if a.File != b.File {
-				return a.File < b.File
-			}
-			if a.Line != b.Line {
-				return a.Line < b.Line
-			}
-			return !a.Write && b.Write
-		})
-	}
-	return reports, nil
-}
-
-var verdictRank = map[string]int{Guarded: 0, WrongLock: 1, Unguarded: 2}
-
-func hasRef(refs []FieldRef, s, f string) bool {
-	for _, r := range refs {
-		if r.Struct == s && r.Field == f {
-			return true
-		}
-	}
-	return false
+	return fa, nil
 }
 
 // instrLoc is an instruction's source file and line, or "".
@@ -762,24 +735,100 @@ indices:
 	return out, global
 }
 
-// isLock: the lock value is the rule's lock, a field of its struct or a
-// global of its name.
-func (r *resolver) isLock(v llvm.Value, want lockspec.Lock) bool {
-	refs, global := r.refs(v, 1)
-	if want.Global != "" {
-		return global == want.Global
-	}
-	return hasRef(refs, want.Struct, want.Field)
+// allocRE: a function returning a new object (malloc, the kernel's
+// kzalloc family as their noprof/__kmalloc bodies, kmem_cache_alloc,
+// vmalloc, ...).
+var allocRE = regexp.MustCompile(`(?i)alloc`)
+
+// unshared says whether an address is in an object this function owns
+// alone, as far as it shows: a stack object ("local"), or one an
+// allocator call in it returned ("fresh"), before any publication the
+// analysis does not track (#413). The address is followed through
+// getelementptr and casts to the object it starts from.
+func unshared(v llvm.Value) string {
+	return unsharedRec(v, 0, map[llvm.Value]bool{})
 }
 
-// lockName is a held lock, readable: its outermost field, or its global.
-func (r *resolver) lockName(v llvm.Value) string {
-	refs, global := r.refs(v, 1)
-	switch {
-	case len(refs) > 0:
-		return refs[0].String()
-	case global != "":
-		return global
+func unsharedRec(v llvm.Value, depth int, seen map[llvm.Value]bool) string {
+	for ; depth < 32 && !v.IsNil(); depth++ {
+		if !v.IsAAllocaInst().IsNil() {
+			return "local"
+		}
+		op := v.InstructionOpcode()
+		if ce := v.IsAConstantExpr(); !ce.IsNil() {
+			op = ce.Opcode()
+		}
+		switch op {
+		case llvm.GetElementPtr, llvm.BitCast:
+			v = v.Operand(0)
+		case llvm.Call:
+			if callee := v.CalledValue(); !callee.IsAFunction().IsNil() && allocRE.MatchString(callee.Name()) {
+				return "fresh"
+			}
+			return ""
+		case llvm.PHI, llvm.Select:
+			// An inlined allocator returns along several paths
+			// (kzalloc's constant-size and general cases): fresh when
+			// every value merged is, a null failure aside.
+			if seen[v] {
+				return ""
+			}
+			seen[v] = true
+			first := 0
+			if op == llvm.Select {
+				first = 1
+			}
+			kind := ""
+			for i := first; i < v.OperandsCount(); i++ {
+				in := v.Operand(i)
+				if !in.IsAConstantPointerNull().IsNil() {
+					continue
+				}
+				k := unsharedRec(in, depth+1, seen)
+				if k == "" || kind != "" && k != kind {
+					return ""
+				}
+				kind = k
+			}
+			return kind
+		default:
+			return ""
+		}
 	}
-	return "?"
+	return ""
+}
+
+// heldLock reads a held lock's address: the fields it lies in, the global,
+// and its identity as a rule would name it.
+func (r *resolver) heldLock(v llvm.Value) HeldLock {
+	frames, global := r.frames(v, 0)
+	h := HeldLock{Global: global}
+	seen := map[FieldRef]bool{}
+	for _, fr := range frames {
+		for _, f := range r.di.fieldsAt(fr.s, fr.off, 1) {
+			if !seen[f] {
+				seen[f] = true
+				h.Refs = append(h.Refs, f)
+			}
+		}
+		// A frame that is the lock object itself (a global mutex, the
+		// spinlock_t a field-0 address folded into) names no member.
+		if h.ID == "" && !lockish(fr.s) {
+			if l, ok := r.di.lockAt(fr.s, fr.off); ok {
+				h.ID = l.String()
+			}
+		}
+	}
+	if h.ID == "" && global != "" {
+		h.ID = global
+	}
+	switch {
+	case len(h.Refs) > 0:
+		h.Name = h.Refs[0].String()
+	case global != "":
+		h.Name = global
+	default:
+		h.Name = "?"
+	}
+	return h
 }

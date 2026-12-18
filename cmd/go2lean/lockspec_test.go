@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fooexec/go2lean/internal/lockspec"
 	"github.com/fooexec/go2lean/internal/mine"
 )
 
@@ -28,6 +29,86 @@ func TestCmdLockdomSpec(t *testing.T) {
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output missing %q:\n%s", want, out.String())
+		}
+	}
+}
+
+// lockdom -spec -scope (#411): the rule written from the fixed file alone
+// holds there; checked over the directory, it finds the unfixed writer in
+// another file, marked beyond the rule's own files.
+func TestCmdLockdomScope(t *testing.T) {
+	lockdomSkipUnlessToolsPresent(t)
+	kcsan, err := filepath.Abs("../../examples/llvm/race/kcsan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := filepath.Join(t.TempDir(), "one.locks")
+	rule := "SpecMcIfcCount: write inet6_dev.mc_ifc_count guarded_by inet6_dev.mc_lock in " + filepath.Join(kcsan, "ipv6_mc_ifc.fixed.c") + "\n"
+	if err := os.WriteFile(spec, []byte(rule), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := cmdLockdom([]string{"-spec", spec}, &out); err != nil || !strings.Contains(out.String(), "held SpecMcIfcCount") {
+		t.Fatalf("without -scope: %v\n%s", err, out.String())
+	}
+	out.Reset()
+	err = cmdLockdom([]string{"-spec", spec, "-scope", kcsan}, &out)
+	if err == nil || !strings.Contains(err.Error(), "1 of 1 specs violated") {
+		t.Fatalf("with -scope: %v\n%s", err, out.String())
+	}
+	for _, want := range []string{
+		"(1 beyond the rule's files, 1 more files scanned)",
+		"ipv6_mc_ifc.c:32 mld_ifc_stop_work via down_thread (held: none) [beyond]",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output missing %q:\n%s", want, out.String())
+		}
+	}
+}
+
+// lockdom -infer (#411) reads every discipline of kcsan.locks off the
+// pre-fix files, with no fix and no spec, and its output is a spec:
+// lockdom -spec finds each racing line again.
+func TestCmdLockdomInfer(t *testing.T) {
+	lockdomSkipUnlessToolsPresent(t)
+	dir := "../../examples/llvm/race/kcsan"
+	want, err := lockspec.ParseFile(filepath.Join(dir, "kcsan.locks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var srcs []string
+	for _, r := range want {
+		srcs = append(srcs, filepath.Join(dir, r.Files[0]))
+	}
+	outFile := filepath.Join(t.TempDir(), "inferred.locks")
+	var out bytes.Buffer
+	if err := cmdLockdom(append([]string{"-infer", "-o", outFile}, srcs...), &out); err != nil {
+		t.Fatalf("-infer: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "6 disciplines inferred from 5 files (0 did not build)") {
+		t.Errorf("summary: %s", out.String())
+	}
+	got, err := lockspec.ParseFile(outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range want {
+		found := false
+		for _, g := range got {
+			found = found || g.Target() == w.Target() && g.Lock == w.Lock
+		}
+		if !found {
+			t.Errorf("%s guarded_by %s not inferred", w.Target(), w.Lock)
+		}
+	}
+	out.Reset()
+	err = cmdLockdom([]string{"-spec", outFile}, &out)
+	if err == nil || !strings.Contains(err.Error(), "6 of 6 specs violated") {
+		t.Fatalf("-spec on the inferred file: %v\n%s", err, out.String())
+	}
+	for _, line := range []string{"ipv6_mc_ifc.c:32", "perf_pin_count.c:31", "seq_queue_owner.c:32", "seq_queue_owner.c:33", "timer_running_timer.c:34", "workqueue_pwq_stats.c:37"} {
+		if !strings.Contains(out.String(), line+" ") {
+			t.Errorf("racing line %s not reported:\n%s", line, out.String())
 		}
 	}
 }

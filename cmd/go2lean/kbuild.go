@@ -136,7 +136,11 @@ func kbuildSrcTree(tree string) (string, error) {
 		if strings.Contains(text, "export KBUILD_OUTPUT") {
 			for _, line := range strings.Split(text, "\n") {
 				line = strings.TrimSpace(line)
-				if strings.HasPrefix(line, "include ") && strings.HasSuffix(line, "/Makefile") {
+				// The generated Makefile of an O= directory includes the
+				// source tree's by a literal path; the kernel's own
+				// Makefile (which also exports KBUILD_OUTPUT) includes
+				// $(srctree)/... ones, and is an in-tree build.
+				if strings.HasPrefix(line, "include ") && strings.HasSuffix(line, "/Makefile") && !strings.Contains(line, "$(") {
 					return strings.TrimSuffix(strings.TrimPrefix(line, "include "), "/Makefile"), nil
 				}
 			}

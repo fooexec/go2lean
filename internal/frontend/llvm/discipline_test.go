@@ -138,3 +138,64 @@ SpecRing: write ring.slot guarded_by table_lock in ident.c
 		t.Errorf("SpecRing: got %v, want %s", got, want)
 	}
 }
+
+// Inference (#411) reads the same disciplines off the buggy code alone,
+// with no fix and no spec: every rule of kcsan.locks is inferred from its
+// pre-fix file, with the racing line among the deviant sites, and in the
+// fixed twin the only deviant left is main's initialisation, before any
+// thread starts (#413).
+func TestInferDisciplinesKCSAN(t *testing.T) {
+	for _, tool := range []string{"clang", "opt"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not found", tool)
+		}
+	}
+	dir := "../../../examples/llvm/race/kcsan"
+	rules, err := lockspec.ParseFile(filepath.Join(dir, "kcsan.locks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	racing := map[string]int{"SpecMcIfcCount": 32, "SpecPinCount": 31, "SpecQueueLocked": 32, "SpecQueueOwner": 33, "SpecRunningTimer": 34, "SpecPwqStats": 37}
+	infer := func(src string) []Inference {
+		bc, err := Compile(src, t.TempDir())
+		if err != nil {
+			t.Fatalf("%s: %v", src, err)
+		}
+		fa, err := CollectAccesses(bc)
+		if err != nil {
+			t.Fatalf("%s: %v", src, err)
+		}
+		return InferDisciplines([]*FileAccesses{fa}, InferOptions{})
+	}
+	for _, rule := range rules {
+		src := filepath.Join(dir, rule.Files[0])
+		var found *Inference
+		infs := infer(src)
+		for i, inf := range infs {
+			if inf.Rule.Target() == rule.Target() && inf.Rule.Lock == rule.Lock {
+				found = &infs[i]
+			}
+		}
+		if found == nil {
+			t.Errorf("%s: %s guarded_by %s not inferred from %s", rule.Name, rule.Target(), rule.Lock, src)
+			continue
+		}
+		hit := false
+		for _, d := range found.Deviant {
+			hit = hit || d.Write && d.Line == racing[rule.Name]
+		}
+		if !hit {
+			t.Errorf("%s: racing line %d not among %s's deviants: %s", rule.Name, racing[rule.Name], found.Rule.Name, found.Rule.Doc)
+		}
+		for _, inf := range infer(strings.TrimSuffix(src, ".c") + ".fixed.c") {
+			if inf.Rule.Target() != rule.Target() {
+				continue
+			}
+			for _, d := range inf.Deviant {
+				if d.Func != "main" {
+					t.Errorf("%s fixed: deviant %s:%d in %s", rule.Name, filepath.Base(d.File), d.Line, d.Func)
+				}
+			}
+		}
+	}
+}

@@ -39,6 +39,9 @@ type DisciplineAccess struct {
 	Write   bool
 	Verdict string
 	Held    []string // the locks held there, readable
+	// Beyond: found only in a file the rule does not name (lockdom
+	// -scope, #411): a site the fix's own files did not show.
+	Beyond bool
 }
 
 // DisciplineReport is one rule's result on one compiled file.
@@ -332,4 +335,116 @@ func (d *diInfo) funcAt(file string, line int) string {
 		return ""
 	}
 	return fs[i-1].name
+}
+
+// lockAt is the member that is a lock at byte off of a struct: the
+// outermost member there whose type (or a typedef on the way to it) is
+// named like a lock. A lock call's argument points at the lock, often
+// deeper (the inner mutex of a kernel spinlock_t, a wrapper's own field),
+// and the rule names the member of the object that holds it.
+func (d *diInfo) lockAt(structName string, off int64) (FieldRef, bool) {
+	id, ok := d.byName[structName]
+	if !ok {
+		return FieldRef{}, false
+	}
+	return d.lockIn(d.resolve(id), off*8, 0)
+}
+
+func (d *diInfo) lockIn(id string, off int64, depth int) (FieldRef, bool) {
+	n := d.nodes[id]
+	if !isRecord(n) || depth > 8 {
+		return FieldRef{}, false
+	}
+	name := d.display[id]
+	for _, mid := range d.lists[n.f["elements"]] {
+		m := d.nodes[mid]
+		if m.kind != "DIDerivedType" || m.f["tag"] != "DW_TAG_member" {
+			continue
+		}
+		mo, ms := d.num(m, "offset"), d.num(m, "size")
+		if off < mo || off >= mo+ms {
+			continue
+		}
+		if name != "" && m.f["name"] != "" && d.typeNamed(m.f["baseType"], lockish) {
+			return FieldRef{name, m.f["name"]}, true
+		}
+		t, rel := d.resolve(m.f["baseType"]), off-mo
+		if tn := d.nodes[t]; tn.kind == "DICompositeType" && tn.f["tag"] == "DW_TAG_array_type" {
+			t = d.resolve(tn.f["baseType"])
+			if es := d.num(d.nodes[t], "size"); es > 0 {
+				rel %= es
+			}
+		}
+		if r, ok := d.lockIn(t, rel, depth+1); ok {
+			return r, true
+		}
+	}
+	return FieldRef{}, false
+}
+
+// typeNamed says whether a type, or a typedef on the way to it, has a
+// name pred accepts.
+func (d *diInfo) typeNamed(id string, pred func(string) bool) bool {
+	for i := 0; i < 16; i++ {
+		n, ok := d.nodes[id]
+		if !ok {
+			return false
+		}
+		if name := n.f["name"]; name != "" && pred(name) {
+			return true
+		}
+		if n.kind != "DIDerivedType" {
+			return false
+		}
+		switch n.f["tag"] {
+		case "DW_TAG_typedef", "DW_TAG_const_type", "DW_TAG_volatile_type", "DW_TAG_atomic_type":
+			id = n.f["baseType"]
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// structNames is every struct, union and typedef name described.
+func (d *diInfo) structNames() map[string]bool {
+	s := make(map[string]bool, len(d.byName))
+	for n := range d.byName {
+		s[n] = true
+	}
+	return s
+}
+
+// member is a struct's member of that name, at the top level.
+func (d *diInfo) member(f FieldRef) (diNode, bool) {
+	id, ok := d.byName[f.Struct]
+	if !ok {
+		return diNode{}, false
+	}
+	for _, mid := range d.lists[d.nodes[d.resolve(id)].f["elements"]] {
+		if m := d.nodes[mid]; m.kind == "DIDerivedType" && m.f["tag"] == "DW_TAG_member" && m.f["name"] == f.Field {
+			return m, true
+		}
+	}
+	return diNode{}, false
+}
+
+// memberPointee is the struct a pointer member points to, or "".
+func (d *diInfo) memberPointee(f FieldRef) string {
+	m, ok := d.member(f)
+	if !ok {
+		return ""
+	}
+	if t := d.nodes[d.resolve(m.f["baseType"])]; t.kind == "DIDerivedType" && t.f["tag"] == "DW_TAG_pointer_type" {
+		return d.display[d.resolve(t.f["baseType"])]
+	}
+	return ""
+}
+
+// memberLockish says whether a member's type is named like a lock or an
+// atomic: a field accessed through its own primitives, not guarded by
+// another lock.
+func (d *diInfo) memberLockish(f FieldRef) bool {
+	m, ok := d.member(f)
+	return ok && d.typeNamed(m.f["baseType"], lockish)
 }

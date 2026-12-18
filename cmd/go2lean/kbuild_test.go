@@ -85,11 +85,12 @@ func TestKbuildSrcTree(t *testing.T) {
 		t.Errorf("O= build source tree = %q, want /src", got)
 	}
 
-	// An in-tree build: its Makefile includes sub-Makefiles but declares
-	// no KBUILD_OUTPUT, so the tree itself is the source tree.
+	// An in-tree build: the kernel's own Makefile, which names
+	// KBUILD_OUTPUT (in its usage comment) and includes sub-Makefiles
+	// through $(srctree), so the tree itself is the source tree.
 	inTree := t.TempDir()
 	if err := os.WriteFile(filepath.Join(inTree, "Makefile"),
-		[]byte("include $(srctree)/arch/$(SRCARCH)/Makefile\n"), 0o644); err != nil {
+		[]byte("# export KBUILD_OUTPUT=dir/to/store/output/files/; make\ninclude $(srctree)/arch/$(SRCARCH)/Makefile\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	got, err = kbuildSrcTree(inTree)

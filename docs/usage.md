@@ -1038,7 +1038,11 @@ through LLVM's own inliner (#404): a write in a small, non-recursive
 helper always called under its caller's lock, or a caller that locks
 only through a wrapper function the dataflow's fixed symbol table does
 not recognise, is merged into the same function the dataflow walks, and
-reported protected instead of a false `race`. A recursive helper or an
+reported protected instead of a false `race`. SROA then promotes the
+locals inlining leaves in memory, the kernel's scope-based
+`guard(spinlock_irq)(&pool->lock)` above all: it keeps the lock pointer
+in a one-field struct on the stack, which at -O0 hid the lock from the
+dataflow (#411). A recursive helper or an
 indirect (function-pointer) call is not inlined either, and keeps
 today's conservative, undiagnosed treatment. Setting
 `RACE_FUNNEL_CONFIRM=1` runs stage 2 automatically on each of stage 1's
@@ -1107,6 +1111,67 @@ The verdict is static: nothing replays it yet (a concurrent entry point,
 #396, would let the model and ThreadSanitizer confirm it). Marked
 (`READ_ONCE`/`WRITE_ONCE`) accesses and writes before an object is
 published are not told apart yet (#413).
+
+#### From a discipline to new races (#411)
+
+A calibrated rule says what one fix restored, in its own files. Two ways
+take it further.
+
+**The same rule, wider.** `go2lean lockdom -spec x.locks -scope <dir>`
+also checks each rule on every `.c` file under `dir` that names its
+struct (a word match, then the debug information decides), compiling
+each once (through kbuild with `-kbuild`). This finds the classic
+variant, the second writer the fix missed: an access found only in such
+a file is marked `[beyond]`, and the summary counts them (`1 of 2
+accesses ... not under ... (1 beyond the rule's files, 1 more files
+scanned)`). A scope file that does not build is skipped and counted.
+
+**Rules read off the code.** `go2lean lockdom -infer [-reads] [-min n]
+[-o out.locks] [-kbuild <tree>] <file.c|dir>...` asks the code itself
+which lock guards a field, with no fix and no spec, in the manner of
+Engler et al.'s "bugs as deviant behavior": it collects every field
+access of every file with the locks held on every path to it, and for
+each field takes the lock held on the most paths, counting each inlined
+copy as one path (a helper written once and called with and without the
+lock is the commonest real shape). A field gets a rule when some write
+(with `-reads`, some access) is not under that lock; any access under it
+counts as evidence, so a reader that locks says the setter should too.
+A field with a lock held on every path, readers' included, gets none:
+that lock already orders them, whichever is held most.
+Fields are joined by struct type across all the files given, not by
+name within one file as stage 1 does (#408). The output is a `.locks`
+file, each rule with its evidence and its deviant paths as its doc,
+ranked by the share of paths under the lock, with files relative to the
+output file:
+
+```
+# inferred: inet6_dev.mc_ifc_count under inet6_dev.mc_lock on 1 of 2 paths; not at ipv6_mc_ifc.c:32 (write, mld_ifc_stop_work via down_thread)
+InferInet6DevMcIfcCount: write inet6_dev.mc_ifc_count guarded_by inet6_dev.mc_lock in ipv6_mc_ifc.c
+```
+
+so `lockdom -spec` (with `-scope`) checks the candidates as written. On
+#406's five pre-fix files, inference finds every discipline of
+`kcsan.locks`, each with the racing line among its deviant paths; in the
+fixed twins, the only deviant paths left are `main`'s initialisation,
+before any thread starts. Not taken as a field: a lock's own bytes, a
+field whose type is a lock or an atomic (or a struct that is one), and
+a pointer field that leads to the lock; not taken as a path: an access
+to a stack object, or to one an allocator call in the same function
+returned (written before it is published; a rule checked with `-spec`
+still covers both) (`pwq->pool` read to reach `pool.lock`). A
+non-inlined function's own body is a path with no caller's locks, so a
+helper documented "caller must hold" that is not static shows up as
+deviant (#413 tracks the other known noise).
+
+On a real tree, through kbuild, `lockdom -infer -kbuild <tree>
+sound/core/seq` reads 26 files of a current kernel in about ten minutes
+and ranks 71 candidate rules. Most remaining noise is a function whose
+callers the file does not show: one called from another file
+(`snd_seq_timer_open`) or through a function-pointer table (the ioctl
+handlers, called under `client->ioctl_mutex`), whose own body is a path
+without the caller's lock; then generic and message structs
+(`list_head`, `snd_seq_event`), where one owner's lock is no discipline
+of the type. The candidates are not triaged yet.
 
 ### Specs in C
 

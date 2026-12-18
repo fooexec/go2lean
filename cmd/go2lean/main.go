@@ -106,7 +106,9 @@ func usage() {
                                                   replay counterexamples under ASan/UBSan (build with -tags llvm18)
   go2lean lockdom -query file:line[:field][,...] <file.c|.ll|.bc>   stage 2 of the race-candidate funnel (#397):
                                                   IR-level lock-dominance on stage 1's (scripts/race-funnel.sh) CANDIDATE writes (build with -tags llvm18)
-  go2lean lockdom -spec <file.locks> [-kbuild tree]   lock-discipline specs (#410): each struct field's accesses hold the lock its rule names
+  go2lean lockdom -spec <file.locks> [-scope dir] [-kbuild tree]   lock-discipline specs (#410): each struct field's accesses hold the lock its rule names;
+                                                  -scope: also every .c file under dir naming the struct (#411)
+  go2lean lockdom -infer [-reads] [-min n] [-o out.locks] [-kbuild tree] <file.c|dir>...   lock disciplines read off the code (#411)
   go2lean tinygo  [-workspace out] [-compare] <package>  Go through TinyGo's LLVM IR (-tags llvm22);
                                                   -compare: also the go/ssa line, side by side`)
 	os.Exit(2)
