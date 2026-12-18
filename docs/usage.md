@@ -403,6 +403,15 @@ as a crash, as a sanitizer report does.
 `-lib` links more of the project's C files into the model, the replay and
 the fuzzer, as on `go2lean llvm`.
 
+A lock-discipline spec (`-spec x.locks`, #410, [below](#lock-disciplines-a-race-fix-as-a-spec-410))
+is the spec of a race fix. It runs in-process through `lockdom`, in the
+project's own tree as a C spec does (`-cflags`, or `-kbuild <tree>` for a
+kernel file): with the fix reversed a rule is violated when some access
+to its field is not under its lock, and at the fix it holds when every
+access is; a rule that finds no access is not run, not held. On
+#406's five write-side KCSAN bugs (one commit per upstream fix in a test
+repository) all five candidates calibrate.
+
 A spec has to build on both revisions. When the fix changed the signature
 of a function the spec calls (quic-go's QPACK header limit added a
 parameter to `requestFromHeaders`), `-spec-before <file>` gives the spec
@@ -463,7 +472,7 @@ go2lean agent   [-workspace out] [-llm claude|mock:<path>] [-model id] [-base-ur
 go2lean advisory [-o file] [-llm ...] <GHSA-id|CVE-id>   draft a catalog property (docs/specs) from a published advisory (OSV)
 go2lean mine    [-o evidence.json] [-osv-package eco:name] [-similar p,...] [-github-repo o/n] [-github-json f] [-offline] [-max-commits n] [dir]   collect the evidence properties are drafted from (below)
 go2lean propose [-evidence evidence.json] [-o candidates.json] [-llm ...] [-kinds k,...] [-limit n] [-siblings] [dir]   candidate properties from the evidence (below)
-go2lean calibrate -spec <file> [-spec-before <file>] [-candidates candidates.json] [-o calibration.json] [-run-flags "..."] [module]   each spec violated before its candidate's fix, held after (above)
+go2lean calibrate -spec <file> [-spec-before <file>] [-candidates candidates.json] [-o calibration.json] [-run-flags "..."] [-kbuild tree] [module]   each spec (Go, C or .locks) violated before its candidate's fix, held after (above)
 go2lean triage  -spec <file> [-candidates candidates.json] [-fuzztime 30s] [-o triage.json] [module]   fuzz each candidate's specs before and after its fix; label every failure class finding, noise or regression (below)
 go2lean chain   [-repo <checkout>] [-at <rev>] [-live] [-matrix] [-tags t,...] [-impact <kind>] [-chain id] [-fetch] [-cflags ...] [-lib globs] [-interproc] [-llvm-link prog] [-out dir] <files...>   attack-chain liveness, version matrix and source-to-sink scan (below)
 go2lean fuzz    [-workspace out] [-fuzztime 30s] [-property id] [-spec-file f] <package>   the package's specs as go test -fuzz targets (below)
@@ -1056,6 +1065,48 @@ this path confirms `ov8865.c:2643` (the post-`mutex_unlock`
 `state->streaming` store) and `saa6588.c:312` (the post-
 `spin_unlock_irqrestore` `data_available_for_read` store) while calling
 `saa6588.c:214`, the same field under the lock, `held`.
+
+#### Lock disciplines: a race fix as a spec (#410)
+
+Stage 2 answers one line at a time, and counts any lock as protection.
+The property a race fix restores is wider and more precise: every access
+to a field holds the one lock that guards it. A `.locks` file writes that
+down, one rule per line, with the comment lines above a rule as its doc:
+
+```
+# SpecMcIfcCount: candidate c001. mc_ifc_count changes only under mc_lock.
+SpecMcIfcCount: write inet6_dev.mc_ifc_count guarded_by inet6_dev.mc_lock in ipv6_mc_ifc.c
+SpecPinCount: write perf_event_context.pin_count guarded_by perf_event_context.lock in perf_pin_count.c except main
+```
+
+`write`, `read` or `access` (both) says which accesses count; the field
+is named by its struct, the lock by a field of a struct (of the same
+struct or another, as `pool.lock` guards `pool_workqueue.stats`) or by a
+global's name; `in` names the files, relative to the `.locks` file;
+`except` names functions whose accesses do not count (initialisation
+before any thread starts). `go2lean lockdom -spec x.locks [-kbuild
+<tree>] [-cflags ...]` compiles each file once, inlines as above, finds
+every load and store whose address lies in the field, and runs the same
+dataflow asking for the rule's own lock: `guarded`, `wrong-lock` (other
+locks are held) or `unguarded`. It prints each rule `violated` (with each
+access not under the lock, the function it is written in and the one it
+was inlined into, the path that reaches it unlocked), `held`, `not-run`
+(nothing to check: a struct the file's debug information does not
+describe is reported, not taken as a hold) or `no-build`, and exits
+non-zero when a rule is violated. An address is matched through the
+debug layout: the struct and byte offset it lies at (from a typed
+`getelementptr`, a global's type, or a pointer loaded from a member
+whose type points to a struct) name the fields, so a field-0 lock the
+inliner folded into its base, a lock reached through another struct's
+pointer, a bitfield or a union member all resolve. `examples/llvm/race/kcsan/kcsan.locks`
+holds a rule for each of #406's five write-side KCSAN bugs; each is
+violated in the pre-fix file at the line the upstream fix changed and
+holds in its `.fixed.c` twin.
+
+The verdict is static: nothing replays it yet (a concurrent entry point,
+#396, would let the model and ThreadSanitizer confirm it). Marked
+(`READ_ONCE`/`WRITE_ONCE`) accesses and writes before an object is
+published are not told apart yet (#413).
 
 ### Specs in C
 

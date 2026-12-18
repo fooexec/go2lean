@@ -7,8 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
 	"strings"
 
+	"github.com/fooexec/go2lean/internal/lockspec"
 	"tinygo.org/x/go-llvm"
 )
 
@@ -287,12 +291,7 @@ func canonLockRec(v llvm.Value, depth int) string {
 // store instructions into results (CheckWrites merges instances across
 // functions once every function has run).
 func checkFunc(f llvm.Value, byLoc map[string][]*LockDomReport, results map[*LockDomReport][]foundAt) {
-	var blocks []llvm.BasicBlock
-	index := map[llvm.BasicBlock]int{}
-	for b := f.FirstBasicBlock(); !b.IsNil(); b = llvm.NextBasicBlock(b) {
-		index[b] = len(blocks)
-		blocks = append(blocks, b)
-	}
+	blocks, index := funcBlocks(f)
 	if len(blocks) == 0 {
 		return
 	}
@@ -323,6 +322,57 @@ func checkFunc(f llvm.Value, byLoc map[string][]*LockDomReport, results map[*Loc
 		return
 	}
 
+	inSet, visited := flowOf(blocks, index)
+	for _, h := range hits {
+		if !visited[h.blockIdx] {
+			// Unreachable block; nothing meaningful about what's held,
+			// but still a real instance of the write (dead code is not
+			// this analysis's problem to flag or clear), so it counts as
+			// an unguarded instance, same as before this function grew
+			// several instances of one query.
+			results[h.rep] = append(results[h.rep], foundAt{fn: f.Name()})
+			continue
+		}
+		held := heldAt(blocks[h.blockIdx], inSet[h.blockIdx], h.instr)
+		var names []string
+		for _, v := range held {
+			names = append(names, v.String())
+		}
+		results[h.rep] = append(results[h.rep], foundAt{fn: f.Name(), held: names})
+	}
+}
+
+// funcBlocks lists f's basic blocks and their positions.
+func funcBlocks(f llvm.Value) ([]llvm.BasicBlock, map[llvm.BasicBlock]int) {
+	var blocks []llvm.BasicBlock
+	index := map[llvm.BasicBlock]int{}
+	for b := f.FirstBasicBlock(); !b.IsNil(); b = llvm.NextBasicBlock(b) {
+		index[b] = len(blocks)
+		blocks = append(blocks, b)
+	}
+	return blocks, index
+}
+
+// heldAt walks a block from the locks held at its start up to stop, in
+// case the same block also holds the matching lock() call before it.
+func heldAt(b llvm.BasicBlock, start heldSet, stop llvm.Value) heldSet {
+	held := start.clone()
+	for in := b.FirstInstruction(); in != stop && !in.IsNil(); in = llvm.NextInstruction(in) {
+		if e, ok := asLockEvent(in); ok {
+			if e.lock {
+				held[e.key] = e.raw
+			} else {
+				delete(held, e.key)
+			}
+		}
+	}
+	return held
+}
+
+// flowOf runs the must-held dataflow over a function's blocks: the locks
+// definitely held at the start of each block, and whether the block is
+// reachable from the entry at all.
+func flowOf(blocks []llvm.BasicBlock, index map[llvm.BasicBlock]int) ([]heldSet, []bool) {
 	preds := make([][]int, len(blocks))
 	for bi, b := range blocks {
 		term := b.LastInstruction()
@@ -396,35 +446,7 @@ func checkFunc(f llvm.Value, byLoc map[string][]*LockDomReport, results map[*Loc
 		}
 	}
 
-	for _, h := range hits {
-		if !visited[h.blockIdx] {
-			// Unreachable block; nothing meaningful about what's held,
-			// but still a real instance of the write (dead code is not
-			// this analysis's problem to flag or clear), so it counts as
-			// an unguarded instance, same as before this function grew
-			// several instances of one query.
-			results[h.rep] = append(results[h.rep], foundAt{fn: f.Name()})
-			continue
-		}
-		// The dataflow gives the block's state at its start; walk forward
-		// to the write's own position, in case the same block also holds
-		// the matching lock() call before the write.
-		held := inSet[h.blockIdx].clone()
-		for in := blocks[h.blockIdx].FirstInstruction(); in != h.instr && !in.IsNil(); in = llvm.NextInstruction(in) {
-			if e, ok := asLockEvent(in); ok {
-				if e.lock {
-					held[e.key] = e.raw
-				} else {
-					delete(held, e.key)
-				}
-			}
-		}
-		var names []string
-		for _, v := range held {
-			names = append(names, v.String())
-		}
-		results[h.rep] = append(results[h.rep], foundAt{fn: f.Name(), held: names})
-	}
+	return inSet, visited
 }
 
 // heldSet is the set of locks, keyed by canonLock, a dataflow point
@@ -460,4 +482,304 @@ func (s heldSet) equal(o heldSet) bool {
 		}
 	}
 	return true
+}
+
+// CheckDisciplines answers lock-discipline rules (#410) on path (a .ll/.bc
+// file, as CheckWrites reads one): every load or store the rule covers
+// whose address lies in the rule's field, in every function, gets the
+// must-held dataflow's verdict for the rule's own lock, not for any lock.
+// Inlining (#404) runs first, as in CheckWrites; an access inlining copied
+// into several functions is guarded only if every copy is.
+func CheckDisciplines(path string, rules []lockspec.Rule) ([]DisciplineReport, error) {
+	inlined, cleanup, err := inlineForAnalysis(path)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+	ctx := llvm.NewContext()
+	buf, err := llvm.NewMemoryBufferFromFile(inlined)
+	if err != nil {
+		return nil, err
+	}
+	m, err := ctx.ParseIR(buf)
+	if err != nil {
+		return nil, err
+	}
+	td := llvm.NewTargetData(m.DataLayout())
+	defer td.Dispose()
+	r := &resolver{di: parseDI(m.String()), td: td}
+
+	type key struct {
+		file  string
+		line  int
+		write bool
+	}
+	reports := make([]DisciplineReport, len(rules))
+	merged := make([]map[key]*DisciplineAccess, len(rules))
+	for i, rule := range rules {
+		reports[i].Rule = rule
+		merged[i] = map[key]*DisciplineAccess{}
+		if !r.di.hasStruct(rule.Struct) {
+			reports[i].Diagnostic = fmt.Sprintf("no struct %s in the debug information of %s", rule.Struct, path)
+		}
+	}
+	type access struct {
+		rule  int
+		block int
+		instr llvm.Value
+		DisciplineAccess
+	}
+	for f := m.FirstFunction(); !f.IsNil(); f = llvm.NextFunction(f) {
+		if f.IsDeclaration() {
+			continue
+		}
+		blocks, index := funcBlocks(f)
+		var accs []access
+		for bi, b := range blocks {
+			for in := b.FirstInstruction(); !in.IsNil(); in = llvm.NextInstruction(in) {
+				var ptr llvm.Value
+				var width uint64
+				write := false
+				switch in.InstructionOpcode() {
+				case llvm.Store:
+					ptr, width, write = in.Operand(1), td.TypeAllocSize(in.Operand(0).Type()), true
+				case llvm.Load:
+					ptr, width = in.Operand(0), td.TypeAllocSize(in.Type())
+				default:
+					continue
+				}
+				var refs []FieldRef
+				for i, rule := range rules {
+					if write && !rule.Writes() || !write && !rule.Reads() {
+						continue
+					}
+					if refs == nil {
+						if refs, _ = r.refs(ptr, int64(width)); refs == nil {
+							break
+						}
+					}
+					if !hasRef(refs, rule.Struct, rule.Field) {
+						continue
+					}
+					file, line := instrLoc(in)
+					if file == "" {
+						continue
+					}
+					fn := r.di.funcAt(file, line)
+					if fn == "" {
+						fn = f.Name()
+					}
+					if slices.Contains(rule.Except, fn) {
+						continue
+					}
+					via := ""
+					if f.Name() != fn {
+						via = f.Name()
+					}
+					accs = append(accs, access{i, bi, in, DisciplineAccess{File: file, Line: line, Func: fn, Via: via, Write: write}})
+				}
+			}
+		}
+		if len(accs) == 0 {
+			continue
+		}
+		inSet, visited := flowOf(blocks, index)
+		for _, a := range accs {
+			rule := rules[a.rule]
+			a.Verdict = Unguarded
+			if visited[a.block] {
+				for _, raw := range heldAt(blocks[a.block], inSet[a.block], a.instr) {
+					a.Held = append(a.Held, r.lockName(raw))
+					if r.isLock(raw, rule.Lock) {
+						a.Verdict = Guarded
+					}
+				}
+				sort.Strings(a.Held)
+				if a.Verdict != Guarded && len(a.Held) > 0 {
+					a.Verdict = WrongLock
+				}
+			}
+			k := key{a.File, a.Line, a.Write}
+			if prev, ok := merged[a.rule][k]; !ok || verdictRank[a.Verdict] > verdictRank[prev.Verdict] {
+				acc := a.DisciplineAccess
+				merged[a.rule][k] = &acc
+			}
+		}
+	}
+	for i := range reports {
+		for _, a := range merged[i] {
+			reports[i].Accesses = append(reports[i].Accesses, *a)
+		}
+		sort.Slice(reports[i].Accesses, func(x, y int) bool {
+			a, b := reports[i].Accesses[x], reports[i].Accesses[y]
+			if a.File != b.File {
+				return a.File < b.File
+			}
+			if a.Line != b.Line {
+				return a.Line < b.Line
+			}
+			return !a.Write && b.Write
+		})
+	}
+	return reports, nil
+}
+
+var verdictRank = map[string]int{Guarded: 0, WrongLock: 1, Unguarded: 2}
+
+func hasRef(refs []FieldRef, s, f string) bool {
+	for _, r := range refs {
+		if r.Struct == s && r.Field == f {
+			return true
+		}
+	}
+	return false
+}
+
+// instrLoc is an instruction's source file and line, or "".
+func instrLoc(in llvm.Value) (string, int) {
+	src := instrSrc(in)
+	i := strings.LastIndexByte(src, ':')
+	if i < 0 {
+		return "", 0
+	}
+	line, err := strconv.Atoi(src[i+1:])
+	if err != nil {
+		return "", 0
+	}
+	return src[:i], line
+}
+
+// resolver tells which struct fields an address lies in. With opaque
+// pointers an address says little by itself, and the inliner folds a
+// field-0 address into its base (&idev->mc_lock, mc_lock first, becomes
+// @idev once idev is a global), so an address is read as frames: "off
+// bytes into an object of struct s", from a typed getelementptr, a
+// global's own type, or a pointer loaded from a member whose debug type
+// points to a struct; the debug layout then names the fields at that
+// offset.
+type resolver struct {
+	di *diInfo
+	td llvm.TargetData
+}
+
+type frame struct {
+	s   string
+	off int64
+}
+
+// refs are the fields the bytes [v, v+width) lie in, outermost object
+// first, and the global v is in, if any.
+func (r *resolver) refs(v llvm.Value, width int64) ([]FieldRef, string) {
+	frames, global := r.frames(v, 0)
+	var out []FieldRef
+	seen := map[FieldRef]bool{}
+	for _, fr := range frames {
+		for _, f := range r.di.fieldsAt(fr.s, fr.off, width) {
+			if !seen[f] {
+				seen[f] = true
+				out = append(out, f)
+			}
+		}
+	}
+	return out, global
+}
+
+func (r *resolver) frames(v llvm.Value, depth int) ([]frame, string) {
+	if depth > 16 || v.IsNil() {
+		return nil, ""
+	}
+	if g := v.IsAGlobalVariable(); !g.IsNil() {
+		var fs []frame
+		if t := g.GlobalValueType(); t.TypeKind() == llvm.StructTypeKind {
+			if s := r.di.structOf(t.StructName()); s != "" {
+				fs = append(fs, frame{s, 0})
+			}
+		}
+		return fs, g.Name()
+	}
+	op := v.InstructionOpcode()
+	if ce := v.IsAConstantExpr(); !ce.IsNil() {
+		op = ce.Opcode()
+	}
+	switch op {
+	case llvm.BitCast:
+		return r.frames(v.Operand(0), depth+1)
+	case llvm.Load:
+		addr, _ := r.frames(v.Operand(0), depth+1)
+		for _, fr := range addr {
+			if p := r.di.pointeeAt(fr.s, fr.off); p != "" {
+				return []frame{{p, 0}}, ""
+			}
+		}
+	case llvm.GetElementPtr:
+		return r.gepFrames(v, depth)
+	}
+	return nil, ""
+}
+
+// gepFrames reads a getelementptr: relative to its own source type when
+// that is a struct, and relative to its base's frames when the offset
+// from the base is known. A variable array index counts as element 0:
+// fieldsAt reads an array member's elements modulo their size, so the
+// member, and the field inside the element, are named all the same.
+func (r *resolver) gepFrames(v llvm.Value, depth int) ([]frame, string) {
+	base, global := r.frames(v.Operand(0), depth+1)
+	src := v.GEPSourceElementType()
+	cur := src
+	var intra int64
+	known := true
+indices:
+	for i := 2; i < v.OperandsCount(); i++ {
+		c := v.Operand(i).IsAConstantInt()
+		switch cur.TypeKind() {
+		case llvm.StructTypeKind:
+			k := int(c.ZExtValue()) // a struct index is always constant
+			intra += int64(r.td.ElementOffset(cur, k))
+			cur = cur.StructElementTypes()[k]
+		case llvm.ArrayTypeKind:
+			elem := cur.ElementType()
+			if !c.IsNil() {
+				intra += c.SExtValue() * int64(r.td.TypeAllocSize(elem))
+			}
+			cur = elem
+		default:
+			known = false
+			break indices
+		}
+	}
+	var out []frame
+	if first := v.Operand(1).IsAConstantInt(); known && !first.IsNil() {
+		delta := first.SExtValue()*int64(r.td.TypeAllocSize(src)) + intra
+		for _, b := range base {
+			out = append(out, frame{b.s, b.off + delta})
+		}
+	}
+	if src.TypeKind() == llvm.StructTypeKind {
+		if s := r.di.structOf(src.StructName()); s != "" {
+			out = append(out, frame{s, intra})
+		}
+	}
+	return out, global
+}
+
+// isLock: the lock value is the rule's lock, a field of its struct or a
+// global of its name.
+func (r *resolver) isLock(v llvm.Value, want lockspec.Lock) bool {
+	refs, global := r.refs(v, 1)
+	if want.Global != "" {
+		return global == want.Global
+	}
+	return hasRef(refs, want.Struct, want.Field)
+}
+
+// lockName is a held lock, readable: its outermost field, or its global.
+func (r *resolver) lockName(v llvm.Value) string {
+	refs, global := r.refs(v, 1)
+	switch {
+	case len(refs) > 0:
+		return refs[0].String()
+	case global != "":
+		return global
+	}
+	return "?"
 }
