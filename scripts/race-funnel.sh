@@ -11,15 +11,24 @@
 # analysis itself is internal/frontend/llvm.CheckWrites
 # (internal/frontend/llvm/lockdom.go), reachable as `go2lean lockdom`
 # (cmd/go2lean/lockdom.go). RACE_FUNNEL_CONFIRM=1 runs it on each
-# CANDIDATE here, compiling the flagged file alone with plain clang: this
-# confirms a candidate whose file compiles standalone (every example
-# under examples/llvm/race, or a driver copied out under #line
-# directives as kernel_late_store.c/kernel_saa6588.c are) but not one
-# that needs its kbuild target's generated headers -- compiling that the
-# way #395 showed is feasible, naming the file's own .o target to `make`
-# and swapping its final -c for -emit-llvm -S, is not wired in yet. A
-# file that fails to compile standalone is reported unconfirmed, not
+# CANDIDATE here. By default the flagged file is compiled alone with
+# plain clang, which confirms a candidate whose file compiles standalone
+# (every example under examples/llvm/race, or a driver copied out under
+# #line directives as kernel_late_store.c/kernel_saa6588.c are). Set
+# RACE_FUNNEL_KBUILD to a configured kernel build tree (in-tree, or an
+# O= directory prepared with `make O=<dir> LLVM=1 defconfig
+# modules_prepare`, with clang 17+ and opt on PATH) to compile a real
+# kernel file the way #395 established instead: name the file's own .o
+# target
+# to make -- bypassing the obj-$(CONFIG) gating but still using the
+# tree's generated headers and config -- then re-run the exact command
+# kbuild recorded with -emit-llvm at -O0 -g (`go2lean lockdom -kbuild`).
+# A file that fails to compile either way is reported unconfirmed, not
 # dropped: stage 1's own candidate still stands.
+# GO2LEAN_LLVM_TAGS overrides the go2lean build tags used by
+# RACE_FUNNEL_CONFIRM (llvm18), as in scripts/llvm-regress.sh: set it to
+# "byollvm llvm18" with CGO flags for a static LLVM install that is not
+# found through llvm-config.
 # A directory argument is handed to spatch's own --dir, which walks it
 # in one process instead of one per file: Coccinelle's OCaml scripting
 # is recompiled on every invocation (about 0.4s of fixed overhead), so a
@@ -49,8 +58,8 @@ if [ -n "${RACE_FUNNEL_CONFIRM:-}" ]; then
   GO2LEAN_TMP=$(mktemp -d)
   trap 'rm -rf "$GO2LEAN_TMP"' EXIT
   GO2LEAN_BIN="$GO2LEAN_TMP/go2lean"
-  go build -tags llvm18 -o "$GO2LEAN_BIN" ./cmd/go2lean \
-    || { echo "race-funnel: building go2lean -tags llvm18 failed" >&2; exit 1; }
+  go build -tags "${GO2LEAN_LLVM_TAGS:-llvm18}" -o "$GO2LEAN_BIN" ./cmd/go2lean \
+    || { echo "race-funnel: building go2lean -tags ${GO2LEAN_LLVM_TAGS:-llvm18} failed" >&2; exit 1; }
 fi
 
 targets=()
@@ -115,7 +124,13 @@ while IFS= read -r line; do
   echo "$matches" | sed 's/^LOCKED /  racing locked access at /'
   if [ -n "$GO2LEAN_BIN" ]; then
     wline=${loc##*:}
-    if verdict=$("$GO2LEAN_BIN" lockdom -query "$wfile:$wline:$field" "$wfile" 2>&1); then
+    lockdom_args=(lockdom -query "$wfile:$wline:$field")
+    # A real kernel file needs kbuild's generated headers; #395's path
+    # asks make for the file's own .o target and re-runs the recorded
+    # command with -emit-llvm (go2lean lockdom -kbuild).
+    [ -n "${RACE_FUNNEL_KBUILD:-}" ] && lockdom_args+=(-kbuild "$RACE_FUNNEL_KBUILD")
+    lockdom_args+=("$wfile")
+    if verdict=$("$GO2LEAN_BIN" "${lockdom_args[@]}" 2>&1); then
       echo "  stage 2: $verdict"
     else
       echo "  stage 2: unconfirmed ($(echo "$verdict" | tail -1))"
