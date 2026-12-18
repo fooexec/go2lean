@@ -327,7 +327,7 @@ A whole tree is too big to compile and search function by function. Stage 1: a c
 </div>
 </div>
 
-<div class="source">Stage 1 on a real kernel tree (37,389 .c files, -j4): 16m43s wall-clock. Two real driver races reproduced this way (ov8865's <code>state-&gt;streaming</code>, saa6588's <code>data_available_for_read</code>); one constructed false positive stage 2 alone catches, that stage 1's text cannot.</div>
+<div class="source">Stage 1 on a real kernel tree (37,389 .c files, -j4): 16m43s wall-clock. Two real driver races reproduced this way (ov8865's <code>state-&gt;streaming</code>, saa6588's <code>data_available_for_read</code>); one constructed false positive stage 2 alone catches, that stage 1's text cannot. For a real file, stage 2 compiles through its own kbuild <code>.o</code> target, re-run as <code>-emit-llvm</code> at <code>-O0 -g</code>, so the IR carries the driver's own <code>file:line</code> from the tree's real generated headers (#395).</div>
 
 ---
 

@@ -971,8 +971,9 @@ A real kbuild build never calls `g2l_kernel.h`'s names: `mutex_lock` and
 the `spin_lock`/`spin_unlock` family stay real, out-of-line, exported
 calls all the way to the kernel's own `kernel/locking/{mutex,spinlock}.c`
 (confirmed against bitcode compiled straight from `ov8865.c` and
-`saa6588.c` by naming their `.o` target to `make` directly and swapping
-its final `-c` for `-emit-llvm -S`, with no source edit). So the LLVM
+`saa6588.c` by naming their `.o` target to `make` directly and re-running
+its final `-c -o x.o` as `-emit-llvm -c -o x.bc`, with no source edit;
+`go2lean lockdom -kbuild` now does exactly this). So the LLVM
 frontend also recognises `mutex_lock`/`mutex_unlock`,
 `pthread_mutex_lock`/`pthread_mutex_unlock`, and the whole
 `_raw_spin_lock*`/`_raw_spin_unlock*` family by name, the same way it
@@ -1032,15 +1033,29 @@ reported protected instead of a false `race`. A recursive helper or an
 indirect (function-pointer) call is not inlined either, and keeps
 today's conservative, undiagnosed treatment. Setting
 `RACE_FUNNEL_CONFIRM=1` runs stage 2 automatically on each of stage 1's
-candidates, compiling the flagged file alone with plain clang: this
-confirms a candidate whose file compiles standalone (an example under
-`examples/llvm/race`, or a driver copied out under `#line` directives as
-`kernel_late_store.c`/`kernel_saa6588.c` are), prints `unconfirmed` for
-one that needs its real build's generated headers instead of aborting the
-scan, and leaves stage 1's candidate standing either way. Compiling a real
-kernel file this way -- naming its own `.o` target to `make` and swapping
-the final `-c` for `-emit-llvm -S`, the way #395 showed is feasible -- is
-not wired in yet.
+candidates. By default it compiles the flagged file alone with plain
+clang: this confirms a candidate whose file compiles standalone (an
+example under `examples/llvm/race`, or a driver copied out under `#line`
+directives as `kernel_late_store.c`/`kernel_saa6588.c` are), and prints
+`unconfirmed` for one that needs its real build's generated headers
+instead of aborting the scan; stage 1's candidate stands either way.
+`RACE_FUNNEL_KBUILD=<tree>` (equivalently, `go2lean lockdom -kbuild
+<tree>`) closes that gap the way #395 showed: it names the file's own
+`.o` target to `make`, which supplies the tree's generated headers and
+configuration (and bypasses the `obj-$(CONFIG)` gating), then re-runs
+the exact command kbuild recorded in its `.cmd` file with the final
+`-c -o x.o` turned into `-emit-llvm -c -o x.bc`, at `-O0 -g`, so stage 2
+reads the driver's own `file:line` from real kbuild flags (`make` is run
+with `LLVM=1`, so the tree needs a clang 17+ and `opt` on `PATH`; `opt`
+then runs `mem2reg` so a lock and its matching unlock see the same SSA
+pointer). `<tree>` is a
+configured kernel build tree -- in-tree, or an `O=` directory prepared
+once with `make O=<tree> LLVM=1 defconfig modules_prepare`. A file that
+still fails to compile is reported `unconfirmed`. On the v7.3.9 tree,
+this path confirms `ov8865.c:2643` (the post-`mutex_unlock`
+`state->streaming` store) and `saa6588.c:312` (the post-
+`spin_unlock_irqrestore` `data_available_for_read` store) while calling
+`saa6588.c:214`, the same field under the lock, `held`.
 
 ### Specs in C
 

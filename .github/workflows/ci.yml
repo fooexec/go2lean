@@ -49,7 +49,7 @@ jobs:
               echo code=false
             fi
             # The LLVM line, and the shared core and IR it is built on.
-            if grep -qE '^(internal/frontend/llvm/|internal/llvmhunt/|internal/ir/|lean-llvm/|lean/Go2Lean/(SSA|Search)|examples/llvm/|testdata/regress/llvm|scripts/llvm-regress\.sh|cmd/go2lean/llvm|\.github/workflows/ci\.yml|go\.mod)' <<< "$files"; then
+            if grep -qE '^(internal/frontend/llvm/|internal/llvmhunt/|internal/ir/|lean-llvm/|lean/Go2Lean/(SSA|Search)|examples/llvm/|testdata/regress/llvm|scripts/llvm-regress\.sh|cmd/go2lean/|\.github/workflows/ci\.yml|go\.mod)' <<< "$files"; then
               echo llvm=true
             else
               echo llvm=false
