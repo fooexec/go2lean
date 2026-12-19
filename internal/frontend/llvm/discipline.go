@@ -33,7 +33,13 @@ type FieldAccess struct {
 	// shows: "local" (a stack object) or "fresh" (returned by an
 	// allocator in this function, written before it is published).
 	// Inference leaves such accesses out; a rule still covers them.
+	// "caller": every caller passes such an object (#415).
 	Unshared string
+	// Exposed: the function's callers are not all in the file (it is
+	// external, or its address escapes), so nothing is known held at its
+	// entry; in a function whose callers are all seen, Held has what
+	// they all hold at the call (#415).
+	Exposed bool
 }
 
 // HeldLock is one lock held at an access.
@@ -67,6 +73,8 @@ type FileAccesses struct {
 	pointees map[FieldRef]string
 	// lockFields: the fields accessed whose type is a lock or an atomic.
 	lockFields map[FieldRef]bool
+	// components: the structs embedded by value in another struct.
+	components map[string]bool
 }
 
 // HasStruct says whether the file's debug information describes a struct,
@@ -211,7 +219,16 @@ func InferDisciplines(files []*FileAccesses, opts InferOptions) []Inference {
 	lockIDs := map[string]bool{}
 	pointee := map[FieldRef]string{}
 	lockField := map[FieldRef]bool{}
+	component := map[string]bool{}
+	// seen: a site with a copy in a function whose callers are all in
+	// the file; its copies in exposed functions are left out (#415).
+	seen := map[key]bool{}
 	var order []key
+	for _, fa := range files {
+		for c := range fa.components {
+			component[c] = true
+		}
+	}
 	for fi, fa := range files {
 		for r, p := range fa.pointees {
 			pointee[r] = p
@@ -238,13 +255,19 @@ func InferDisciplines(files []*FileAccesses, opts InferOptions) []Inference {
 				fn = a.Func
 			}
 			for _, ref := range a.Refs {
-				if lockish(ref.Struct) {
+				// A struct embedded in another (a list_head, an event
+				// carried in a cell) is named through its owner: one
+				// owner's lock is no discipline of the type.
+				if lockish(ref.Struct) || component[ref.Struct] {
 					continue
 				}
 				k := key{ref, siteKey{a.File, a.Line, a.Write}, fi, fn}
+				if !a.Exposed {
+					seen[key{ref: ref, siteKey: k.siteKey}] = true
+				}
 				c, ok := copies[k]
 				if !ok {
-					copies[k] = &copyAt{DisciplineAccess{File: a.File, Line: a.Line, Func: a.Func, Via: a.Via, Write: a.Write, Held: held}, ids, fa.Path}
+					copies[k] = &copyAt{DisciplineAccess{File: a.File, Line: a.Line, Func: a.Func, Via: a.Via, Write: a.Write, Held: held, Exposed: a.Exposed}, ids, fa.Path}
 					order = append(order, k)
 					continue
 				}
@@ -266,6 +289,12 @@ func InferDisciplines(files []*FileAccesses, opts InferOptions) []Inference {
 	for _, k := range order {
 		if lockIDs[k.ref.String()] || lockField[k.ref] {
 			continue // a lock, or an atomic: not a field a lock guards
+		}
+		// A function whose callers are not all seen, at a site also
+		// reached from one whose callers are: its unknown entry says
+		// nothing the seen paths do not.
+		if copies[k].Exposed && seen[key{ref: k.ref, siteKey: k.siteKey}] {
+			continue
 		}
 		if _, ok := byField[k.ref]; !ok {
 			fields = append(fields, k.ref)
@@ -372,8 +401,21 @@ func InferDisciplines(files []*FileAccesses, opts InferOptions) []Inference {
 		}
 		out = append(out, inf)
 	}
+	// A deviant path from a seen entry is a stronger candidate than one
+	// in a function whose callers are not all shown (#415).
+	strong := func(inf Inference) bool {
+		for _, d := range inf.Deviant {
+			if !d.Exposed {
+				return true
+			}
+		}
+		return false
+	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
+		if sa, sb := strong(a), strong(b); sa != sb {
+			return sa
+		}
 		ra := float64(len(a.Guarded)) / float64(len(a.Guarded)+len(a.Deviant))
 		rb := float64(len(b.Guarded)) / float64(len(b.Guarded)+len(b.Deviant))
 		if ra != rb {
@@ -420,6 +462,9 @@ func siteList(as []DisciplineAccess) string {
 		where := a.Func
 		if a.Via != "" {
 			where += " via " + a.Via
+		}
+		if a.Exposed {
+			where += ", callers not seen"
 		}
 		parts = append(parts, fmt.Sprintf("%s:%d (%s, %s)", a.File, a.Line, kind, where))
 	}

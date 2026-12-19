@@ -199,3 +199,98 @@ func TestInferDisciplinesKCSAN(t *testing.T) {
 		}
 	}
 }
+
+// Callers the file shows (#415): a handler called through a local table
+// under the dispatcher's lock holds it at entry, and fills the
+// dispatcher's stack buffer (unshared); a recursive helper called under
+// a lock holds it on every level; a handler whose address escapes to a
+// registration call has an unknown entry (exposed).
+func TestCollectAccessesCallers(t *testing.T) {
+	for _, tool := range []string{"clang", "opt"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not found", tool)
+		}
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "callers.c")
+	code := `#include <pthread.h>
+struct node { struct node *next; };
+struct dev { pthread_mutex_t lock; int n; int mode; int depth; struct node nd; };
+struct out { int a; };
+typedef int (*handler_t)(struct dev *, void *);
+static int h_set(struct dev *d, void *arg) { d->n = 1; ((struct out *)arg)->a = 7; return 0; }
+static int h_get(struct dev *d, void *arg) { ((struct out *)arg)->a = d->n; return 0; }
+static const struct { int cmd; handler_t fn; } table[] = { {1, h_set}, {2, h_get} };
+int dispatch(struct dev *d, int cmd) {
+	struct out buf = {0};
+	int r = -1;
+	pthread_mutex_lock(&d->lock);
+	for (unsigned i = 0; i < 2; i++)
+		if (table[i].cmd == cmd) r = table[i].fn(d, &buf);
+	pthread_mutex_unlock(&d->lock);
+	return r + buf.a;
+}
+extern void register_handler(handler_t);
+static int h_esc(struct dev *d, void *arg) { d->mode = 2; return 0; }
+void init(void) { register_handler(h_esc); }
+static void walk(struct dev *d, int k) { if (k > 0) { d->depth = k; walk(d, k - 1); } }
+void walker(struct dev *d) { pthread_mutex_lock(&d->lock); walk(d, 3); d->nd.next = 0; pthread_mutex_unlock(&d->lock); }
+`
+	if err := os.WriteFile(src, []byte(code), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bc, err := Compile(src, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fa, err := CollectAccesses(bc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type summary struct {
+		held     bool // dev.lock held
+		exposed  bool
+		unshared string
+		n        int
+	}
+	got := map[string]*summary{}
+	for _, a := range fa.Accesses {
+		if !a.Write {
+			continue
+		}
+		for _, ref := range a.Refs {
+			s := got[ref.String()]
+			if s == nil {
+				s = &summary{held: true}
+				got[ref.String()] = s
+			}
+			held := false
+			for _, h := range a.Held {
+				held = held || h.ID == "dev.lock"
+			}
+			s.held = s.held && held
+			s.exposed = s.exposed || a.Exposed
+			s.unshared = a.Unshared
+			s.n++
+		}
+	}
+	check := func(field string, held, exposed bool, unshared string) {
+		t.Helper()
+		s := got[field]
+		if s == nil {
+			t.Errorf("%s: no write found (got %v)", field, got)
+			return
+		}
+		if s.held != held || s.exposed != exposed || s.unshared != unshared {
+			t.Errorf("%s: held %v exposed %v unshared %q, want %v %v %q", field, s.held, s.exposed, s.unshared, held, exposed, unshared)
+		}
+	}
+	check("dev.n", true, false, "")
+	check("out.a", true, false, "caller")
+	check("dev.mode", false, true, "")
+	check("dev.depth", true, false, "")
+	// node is embedded in dev: a component, which inference skips.
+	if !fa.components["node"] || fa.components["dev"] {
+		t.Errorf("components %v", fa.components)
+	}
+}

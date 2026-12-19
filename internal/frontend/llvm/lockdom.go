@@ -254,12 +254,41 @@ func asLockEvent(in llvm.Value) (lockEvent, bool) {
 	if callee.IsAFunction().IsNil() || in.OperandsCount() < 1 {
 		return lockEvent{}, false
 	}
-	isLock, isUnlock := lockCallKind(callee.Name())
+	isLock, isUnlock := lockdomCallKind(callee.Name())
 	if !isLock && !isUnlock {
 		return lockEvent{}, false
 	}
 	raw := in.Operand(0)
 	return lockEvent{key: canonLock(raw), raw: raw, lock: isLock}, true
+}
+
+// lockdomCallKind is lockCallKind and the other lock calls a kernel built
+// from its own tree makes that the analysis can read the same way, held
+// from the call to its unlock: the lockdep and interruptible mutex
+// variants, rw_semaphores, rwlocks, nested spinlocks (#415). The model
+// (kernelSyncCall) keeps lockCallKind's narrower table: these return a
+// value, or do not exclude each other (two readers), which it does not
+// model.
+func lockdomCallKind(name string) (isLock, isUnlock bool) {
+	if isLock, isUnlock = lockCallKind(name); isLock || isUnlock {
+		return isLock, isUnlock
+	}
+	switch name {
+	case "mutex_lock_nested", "mutex_lock_interruptible", "mutex_lock_interruptible_nested",
+		"mutex_lock_killable", "mutex_lock_killable_nested", "mutex_lock_io", "mutex_lock_io_nested",
+		"down_read", "down_write", "down_read_nested", "down_write_nested",
+		"down_read_killable", "down_read_interruptible", "down_write_killable",
+		"_raw_spin_lock_nested", "_raw_spin_lock_irqsave_nested", "_raw_spin_lock_bh_nested",
+		"_raw_read_lock", "_raw_read_lock_bh", "_raw_read_lock_irq", "_raw_read_lock_irqsave",
+		"_raw_write_lock", "_raw_write_lock_bh", "_raw_write_lock_irq", "_raw_write_lock_irqsave",
+		"_raw_write_lock_nested":
+		return true, false
+	case "up_read", "up_write",
+		"_raw_read_unlock", "_raw_read_unlock_bh", "_raw_read_unlock_irq", "_raw_read_unlock_irqrestore",
+		"_raw_write_unlock", "_raw_write_unlock_bh", "_raw_write_unlock_irq", "_raw_write_unlock_irqrestore":
+		return false, true
+	}
+	return false, false
 }
 
 // canonLock gives v's canonical lock-identity key: see the package
@@ -524,16 +553,27 @@ func CollectAccesses(path string) (*FileAccesses, error) {
 	td := llvm.NewTargetData(m.DataLayout())
 	defer td.Dispose()
 	r := &resolver{di: parseDI(m.String()), td: td}
-	fa := &FileAccesses{Path: path, structs: r.di.structNames(), pointees: map[FieldRef]string{}, lockFields: map[FieldRef]bool{}}
+	fa := &FileAccesses{Path: path, structs: r.di.structNames(), pointees: map[FieldRef]string{}, lockFields: map[FieldRef]bool{}, components: r.di.components()}
+	g := buildCallGraph(m)
+	locks := map[llvm.Value]HeldLock{}
+	lockOf := func(raw llvm.Value) HeldLock {
+		h, ok := locks[raw]
+		if !ok {
+			h = r.heldLock(raw)
+			locks[raw] = h
+		}
+		return h
+	}
+	entry := g.entryLocks(lockOf)
+	params := g.paramKinds()
+	param := func(p llvm.Value) string { return params[p] }
 	for f := m.FirstFunction(); !f.IsNil(); f = llvm.NextFunction(f) {
 		if f.IsDeclaration() {
 			continue
 		}
-		blocks, index := funcBlocks(f)
-		var inSet []heldSet
-		var visited []bool
-		locks := map[llvm.Value]HeldLock{}
-		for bi, b := range blocks {
+		fl := g.flows[f]
+		exposed := !g.closed[f] || len(g.sites[f]) == 0
+		for bi, b := range fl.blocks {
 			var held heldSet
 			for in := b.FirstInstruction(); !in.IsNil(); in = llvm.NextInstruction(in) {
 				if e, ok := asLockEvent(in); ok {
@@ -573,32 +613,33 @@ func CollectAccesses(path string) (*FileAccesses, error) {
 				if file == "" {
 					continue
 				}
-				if inSet == nil {
-					// The dataflow, once per function, and only for one
-					// that touches a field at all.
-					inSet, visited = flowOf(blocks, index)
-				}
 				if held == nil {
 					held = heldSet{}
-					if visited[bi] {
-						held = heldAt(b, inSet[bi], in)
+					if fl.visited[bi] {
+						held = heldAt(b, fl.inSet[bi], in)
 					}
 				}
 				fn := r.di.funcAt(file, line)
 				if fn == "" {
 					fn = f.Name()
 				}
-				a := FieldAccess{Refs: refs, File: file, Line: line, Func: fn, Write: write, Reached: visited[bi], Unshared: unshared(ptr)}
+				a := FieldAccess{Refs: refs, File: file, Line: line, Func: fn, Write: write, Reached: fl.visited[bi], Unshared: unsharedWith(ptr, param), Exposed: exposed}
 				if f.Name() != fn {
 					a.Via = f.Name()
 				}
+				ids := map[string]bool{}
 				for _, raw := range held {
-					h, ok := locks[raw]
-					if !ok {
-						h = r.heldLock(raw)
-						locks[raw] = h
+					h := lockOf(raw)
+					if h.ID != "" {
+						ids[h.ID] = true
 					}
 					a.Held = append(a.Held, h)
+				}
+				// The locks every caller holds (#415).
+				for _, h := range entry[f] {
+					if !ids[h.ID] {
+						a.Held = append(a.Held, h)
+					}
 				}
 				sort.Slice(a.Held, func(i, j int) bool { return a.Held[i].Name < a.Held[j].Name })
 				fa.Accesses = append(fa.Accesses, a)
@@ -745,14 +786,24 @@ var allocRE = regexp.MustCompile(`(?i)alloc`)
 // allocator call in it returned ("fresh"), before any publication the
 // analysis does not track (#413). The address is followed through
 // getelementptr and casts to the object it starts from.
-func unshared(v llvm.Value) string {
-	return unsharedRec(v, 0, map[llvm.Value]bool{})
+func unshared(v llvm.Value) string { return unsharedWith(v, nil) }
+
+// unsharedWith is unshared with what the callers pass (#415): a
+// parameter every caller fills with an unshared object is "caller".
+func unsharedWith(v llvm.Value, param func(llvm.Value) string) string {
+	return unsharedRec(v, 0, map[llvm.Value]bool{}, param)
 }
 
-func unsharedRec(v llvm.Value, depth int, seen map[llvm.Value]bool) string {
+func unsharedRec(v llvm.Value, depth int, seen map[llvm.Value]bool, param func(llvm.Value) string) string {
 	for ; depth < 32 && !v.IsNil(); depth++ {
 		if !v.IsAAllocaInst().IsNil() {
 			return "local"
+		}
+		if !v.IsAArgument().IsNil() {
+			if param == nil {
+				return ""
+			}
+			return param(v)
 		}
 		op := v.InstructionOpcode()
 		if ce := v.IsAConstantExpr(); !ce.IsNil() {
@@ -784,7 +835,7 @@ func unsharedRec(v llvm.Value, depth int, seen map[llvm.Value]bool) string {
 				if !in.IsAConstantPointerNull().IsNil() {
 					continue
 				}
-				k := unsharedRec(in, depth+1, seen)
+				k := unsharedRec(in, depth+1, seen, param)
 				if k == "" || kind != "" && k != kind {
 					return ""
 				}

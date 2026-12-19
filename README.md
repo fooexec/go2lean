@@ -100,7 +100,8 @@ under AddressSanitizer (C) is the judge.
   written for a fixed bug is violated before the fix and holds after it; a
   race fix's spec is a lock discipline (`go2lean lockdom -spec`, #410),
   checked wider than the fix's files or read off the code itself to find
-  new races (`-scope`, `-infer`, #411).
+  new races (`-scope`, `-infer`, #411), with each function's locks at
+  entry taken from the callers the file shows (#415).
   The basic pipeline needs no API key.
 
 ## Quick start
