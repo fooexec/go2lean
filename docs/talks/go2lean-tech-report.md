@@ -4,7 +4,7 @@ theme: default
 paginate: true
 size: 16:9
 title: "go2lean: a Lean model, a fuzzer, and real execution"
-description: "What go2lean uses Lean for, how much semantics it covers, how it relates to fuzzing, and what it found: security advisories turned into properties."
+description: "What go2lean uses Lean for, how much semantics it covers, how it relates to fuzzing, and what it found: advisories, fixes and race fixes turned into properties."
 style: |
   :root {
     --bg: #f8fafc;
@@ -116,41 +116,55 @@ style: |
 
 # A Lean model, a fuzzer, and real execution
 
-<div class="subtitle">What the model is for, how much of Go and C it covers, what it finds that fuzzing does not, and what turning advisories into properties found.</div>
+<div class="subtitle">What the model is for, how much of Go and C it covers, what it finds that fuzzing does not, and what turning fixes into properties found, races included.</div>
 
-<span class="pill">Go + C</span><span class="pill">Lean 4</span><span class="pill">2026-11</span>
+<span class="pill">Go + C</span><span class="pill">Lean 4</span><span class="pill">Linux kernel</span><span class="pill">2026-12</span>
 
 ---
 
-## Four questions this talk answers
+## Six parts
 
-<div class="four">
+<div class="three">
 <div class="card blue">
 
-### What is Lean for?
+### 1 · What is Lean for?
 
 A model that searches. Real code that judges.
 
 </div>
 <div class="card blue">
 
-### How much is covered?
+### 2 · How much is covered?
 
 How faithful the model is, in Go and in C.
 
 </div>
 <div class="card blue">
 
-### Why not just fuzz?
+### 3 · Why not just fuzz?
 
 One spec, two searchers.
 
 </div>
 <div class="card blue">
 
-### What did it find?
+### 4 · What did it find?
 
-And the method: an advisory becomes a property.
+75 confirmed defects, in 30 projects.
+
+</div>
+<div class="card blue">
+
+### 5 · From a fix to its relatives
+
+Advisories, issues and fixes become properties.
+
+</div>
+<div class="card blue">
+
+### 6 · From a race fix to the next race
+
+The same method, on the kernel.
 
 </div>
 </div>
@@ -258,18 +272,19 @@ Measured, not claimed.
 
 ### Checked against Go
 
-- **685** semantics tests from Goose
-- the model agrees on **672**
-- **13** known disagreements, each listed with its reason
+- **368** semantics tests: Goose's, and go2lean's own
+- the model agrees on **354**
+- **14** known disagreements, each listed with its reason
 
 </div>
 <div class="card warn">
 
 ### Where it differs, on purpose
 
-- `math/big` sizing uses `math.Log`
+- `math/big` sizing uses `math.Log`; `sync.Pool` keeps nothing
 - `math/rand` draws are havoc in range
 - network and ticker tests are sampled
+- one spurious: a method value through a pointer
 
 </div>
 </div>
@@ -290,7 +305,7 @@ Measured, not claimed.
 - strings, `ctype`, `strtod`, `errno`
 - floats as IEEE bits, `inttoptr`
 - inputs built from the C types
-- threads: mutex/spinlock/atomic data races
+- threads: data races, replayed under ThreadSanitizer
 
 </div>
 <div class="card warn">
@@ -304,30 +319,7 @@ Measured, not claimed.
 </div>
 </div>
 
-<div class="source">Regression: 35 C functions with known outcomes, checked in CI. Every unmodelled call is reported, not guessed.</div>
-
----
-
-## Races: the model, then a funnel
-
-<div class="two">
-<div class="card ok">
-
-### The model
-
-Vector clocks and a FastTrack shadow per byte; a mutex lock acquires the writes the matching unlock released, so a correctly locked critical section never races. Kernel names (`mutex_lock`, `_raw_spin_lock_irqsave`, `READ_ONCE`, ...) are recognised as they are, no header swap.
-
-</div>
-<div class="card blue">
-
-### The funnel (#397)
-
-A whole tree is too big to compile and search function by function. Stage 1: a cheap textual scan (Coccinelle) flags "write after unlock, read under lock" shapes. Stage 2: IR-level lock-dominance confirms only the ones no lock actually covers on every path — inlined first (#404), so a helper's write under its caller's lock, or a lock taken only through a wrapper function, isn't missed for want of a call graph. A race fix becomes a spec: a lock discipline (`struct.field` guarded by its lock, #410), calibrated like any spec on all five write-side KCSAN bugs of #406. To find new races, a rule is checked on every file naming its struct (`-scope`), or read off the code with no fix at all (`-infer`, #411): the lock most paths to a field hold, and the writes that do not. On the five pre-fix files, inference alone finds every one of those disciplines, each with its racing line. A function the inliner leaves alone takes, as its locks at entry, those all its callers in the file hold, a handler table's indirect calls included (#415); one with callers outside the file is marked and ranked last. On a current kernel's `sound/core/seq` that cuts 71 rules to 29, among them one inconsistent locking of `snd_midi_event.lastcmd`.
-
-</div>
-</div>
-
-<div class="source">Stage 1 on a real kernel tree (37,389 .c files, -j4): 16m43s wall-clock. Two real driver races reproduced this way (ov8865's <code>state-&gt;streaming</code>, saa6588's <code>data_available_for_read</code>); one constructed false positive stage 2 alone catches, that stage 1's text cannot. For a real file, stage 2 compiles through its own kbuild <code>.o</code> target, re-run as <code>-emit-llvm</code> at <code>-O0 -g</code>, so the IR carries the driver's own <code>file:line</code> from the tree's real generated headers (#395).</div>
+<div class="source">Regression: 49 C functions with known outcomes, checked in CI. Every unmodelled call is reported, not guessed.</div>
 
 ---
 
@@ -384,6 +376,57 @@ Complementary, and we measured it.
 </div>
 
 <div class="source">docs/eval/search-vs-fuzz.md: 29 real fix commits, protocol written before the run, rerun after fixes. Model-only: 1. Fuzzer-only: 6.</div>
+
+---
+
+## quic-go: each searcher found what the other missed
+
+<div class="two">
+<div class="card blue">
+
+### The fuzzer: 4, in `http3`
+
+- an empty `content-length` accepted
+- CONNECT without a port accepted
+- field values not trimmed
+- reserved SETTINGS ids accepted
+
+</div>
+<div class="card blue">
+
+### The model: 2, in `wire`
+
+- the ACK delay wraps instead of saturating
+- `max_idle_timeout` wraps to 5 s
+- both at trial 0; the unseeded fuzzer held, 2.7M and 0.47M runs
+
+</div>
+</div>
+
+<p class="small">124 specs, all low severity, drafted and not filed. The model's <code>http3</code> counterexamples were all spurious: gaps in its <code>net/http</code>. Seeding the fuzzer from the model closed the gap the other way (#290).</p>
+
+---
+
+## Known defects, searched again
+
+<div class="two">
+<div class="card ok">
+
+### The spec given
+
+Five known parser defects. The model found **2 of 5**, then **5 of 5** after two model fixes (function tables built at init, `encoding/asn1`). The fuzzer violated all five.
+
+</div>
+<div class="card warn">
+
+### The agent blind
+
+It wrote an oracle of the right class on **4 of 5**, and reached the defect on the three smaller packages. On the larger ones, template specs crowded its own out (fixed since).
+
+</div>
+</div>
+
+<div class="source">docs/eval/retest-known.md. Three of the five are unreported and not named.</div>
 
 ---
 
@@ -445,17 +488,17 @@ Severity is our own reading. Mostly in other people's code.
 ## The numbers
 
 <div class="three">
-<div><div class="big">69</div><div class="lbl">confirmed defects, in 29 projects</div></div>
-<div><div class="big green">40</div><div class="lbl">new: not known to the project</div></div>
+<div><div class="big">75</div><div class="lbl">confirmed defects, in 30 projects</div></div>
+<div><div class="big green">46</div><div class="lbl">new: not known to the project</div></div>
 <div><div class="big red">7</div><div class="lbl">rated high</div></div>
 </div>
 
 <table>
 <tr><th>high</th><th>medium</th><th>low</th><th>minor</th></tr>
-<tr><td class="r">7</td><td class="a">20</td><td>29</td><td>13</td></tr>
+<tr><td class="r">7</td><td class="a">20</td><td>35</td><td>13</td></tr>
 </table>
 
-<div class="source">docs/findings.md, 2026-11-18. Every defect reproduced by hand outside the tool. 16 more were already reported upstream.</div>
+<div class="source">docs/findings.md, 2026-11-23. Every defect reproduced by hand outside the tool. 16 more were already reported upstream; 13 re-found from advisories.</div>
 
 ---
 
@@ -584,7 +627,7 @@ It follows the portable code. Different build, different bugs found.
 
 <div class="num">5</div>
 
-# From a CVE to its relatives
+# From a fix to its relatives
 
 The method behind the best results.
 
@@ -604,6 +647,51 @@ The method behind the best results.
 <li>The property is kept in a catalog and reused on other projects</li>
 <li>The same spec file runs <b>unchanged</b> on every version</li>
 </ul>
+
+---
+
+## Beyond advisories: mined evidence
+
+<div class="chain">
+<div class="step"><b>mine</b><span>advisories, fixes, PRs, issues, RFCs; no LLM</span></div>
+<div class="step"><b>propose</b><span>candidate properties, open issues first</span></div>
+<div class="step"><b>agent</b><span>specs, reading each fix's diff</span></div>
+<div class="step hl"><b>calibrate</b><span>violated before the fix, held after</span></div>
+<div class="step"><b>triage</b><span>finding, noise or regression</span></div>
+</div>
+
+<div class="callout">
+<p>Calibration is the test of a spec: one that does not tell the fix apart is dropped before it searches today's code.</p>
+</div>
+
+<div class="source">go2lean mine, propose, calibrate, triage (docs/usage.md). <code>-siblings</code> targets the code a fix did not reach.</div>
+
+---
+
+## Calibrated on two projects
+
+<div class="two">
+<div class="card blue">
+
+### quic-go (Go)
+
+- 3 of 3 advisories in reach calibrate
+- a spec from an open issue: violated before its fix (#4174), held after
+- 112 candidates from 300 PRs and 146 issues
+
+</div>
+<div class="card blue">
+
+### FRR (C, routing)
+
+- 55 advisories mined from 46,290 commits in 4.5 min
+- CVE-2026-37457: stack overflow write, confirmed before its fix
+- 7 of 9 bgpd specs calibrate; the 2 wrong ones rejected
+
+</div>
+</div>
+
+<p class="small">The calibrated specs then searched today's code: quic-go's six low findings, a few FRR drafts (pim6d, isisd). Nothing high.</p>
 
 ---
 
@@ -685,6 +773,149 @@ Held on v1.7.18 and HEAD, 13M fuzzer runs each.
 
 ---
 
+<!-- _class: part -->
+<!-- _paginate: false -->
+
+<div class="num">6</div>
+
+# From a race fix to the next race
+
+The same method, on the Linux kernel.
+
+---
+
+## Races in C: the model, and real kernel races
+
+<div class="two">
+<div class="card ok">
+
+### The model
+
+- vector clocks, a FastTrack shadow per byte
+- a lock acquires what its unlock released
+- kernel names as they are: `mutex_lock`, `_raw_spin_lock_irqsave`
+- a race is replayed under ThreadSanitizer
+
+</div>
+<div class="card blue">
+
+### Two real driver races
+
+- ov8865: `state->streaming`, stored after `mutex_unlock`
+- saa6588: `data_available_for_read`, after `spin_unlock_irqrestore`
+- confirmed on a real tree, no source edit
+
+</div>
+</div>
+
+<p class="small">But a whole kernel is too big to compile and search function by function.</p>
+
+---
+
+## The funnel: text first, then IR
+
+<div class="chain">
+<div class="step"><b>Tree</b><span>37,389 .c files</span></div>
+<div class="step"><b>Stage 1</b><span>Coccinelle: a write unlocked, a read locked</span></div>
+<div class="step hl"><b>Stage 2</b><span>is a lock held on every path to the write?</span></div>
+<div class="step"><b>kbuild</b><span>the file's own .o, as LLVM IR</span></div>
+<div class="step"><b>Verdict</b><span>race, held, unconfirmed</span></div>
+</div>
+
+<div class="three">
+<div><div class="big">16m43s</div><div class="lbl">stage 1 on the whole tree, 4 workers</div></div>
+<div><div class="big green">2 of 2</div><div class="lbl">real driver races confirmed end to end</div></div>
+<div><div class="big amber">0 of 5</div><div class="lbl">KCSAN write-side bugs caught by stage 1's text</div></div>
+</div>
+
+<div class="source">Stage 2 inlines helpers first (#404), so a write under the caller's lock is not missed. Stage 1's misses are #408.</div>
+
+---
+
+## A race fix is a spec too
+
+<pre class="flow"># candidate c003 (bb51e669fa49): the owner fields are read
+# under q->owner_lock, so they are set under it too.
+SpecQueueLocked: write snd_seq_queue.locked
+    guarded_by snd_seq_queue.owner_lock in seq_queue_owner.c</pre>
+
+<div class="three">
+<div class="card danger"><h3>Before the fix</h3><p>violated, at the racing line</p></div>
+<div class="card ok"><h3>After the fix</h3><p>holds</p></div>
+<div class="card blue"><h3>KCSAN bugs</h3><p><b>5 of 5</b> write-side fixes calibrated</p></div>
+</div>
+
+<div class="source">examples/llvm/race/kcsan/kcsan.locks. Fields are named from the debug information, locks by struct and field (#410).</div>
+
+---
+
+## From one rule to new races
+
+<div class="two">
+<div class="card blue">
+
+### The same rule, wider
+
+`lockdom -spec -scope dir`: every file that names the struct. The second writer the fix missed is marked `[beyond]`.
+
+</div>
+<div class="card blue">
+
+### Rules read off the code
+
+`lockdom -infer`: per field, the lock most paths hold, and the writes without it. No fix, no spec (Engler's "deviant behavior").
+
+</div>
+</div>
+
+<div class="callout ok">
+<p>On the five pre-fix files, inference alone finds all five disciplines, each with its racing line.</p>
+</div>
+
+---
+
+## On a real kernel: noise first
+
+<div class="three">
+<div><div class="big">116</div><div class="lbl">rules on <code>sound/core/seq</code>, 26 files</div></div>
+<div><div class="big amber">71</div><div class="lbl">stack and fresh objects, atomics, SROA (#411)</div></div>
+<div><div class="big green">29</div><div class="lbl">locks at entry from the callers, embedded structs (#415)</div></div>
+</div>
+
+<div class="callout">
+<p>A function the inliner leaves alone takes the locks all its callers hold, a handler table's indirect calls included.</p>
+</div>
+
+<div class="source">About ten minutes through kbuild. A function with callers outside the file is marked "callers not seen" and ranked last.</div>
+
+---
+
+## What the 13 first-ranked rules hold
+
+<div class="two">
+<div class="card danger">
+
+### One inconsistent locking
+
+`snd_midi_event_decode` sets `dev->lastcmd` under `dev->lock`. The two decoders it calls through its `extra_event` table set it with no lock.
+
+</div>
+<div class="card warn">
+
+### Twelve explained
+
+- an object filled before it is published
+- writes that another lock orders
+- rules from one locked path
+- paths that never reach the same object
+
+</div>
+</div>
+
+<p class="small">Six <code>sound/core</code> files: 47 rules in 2 minutes, no bug among the first. Nothing reported upstream yet. The noise classes are #413 and #418.</p>
+
+---
+
 ## What did not work
 
 <div class="three">
@@ -721,6 +952,7 @@ A spec broke a documented contract. Another expected a result a release changed 
 ### We claim
 
 - advisory properties find relatives, and did
+- calibration rejects a spec that misses the fix
 - the model's "none exists" is a certificate
 - every finding was run in real code
 
@@ -731,6 +963,7 @@ A spec broke a documented contract. Another expected a result a release changed 
 
 - that the model beats a fuzzer: it does not
 - that no counterexample means correct
+- that an inferred lock rule is a race: it is a candidate
 - coverage of C++ or of Rust, yet
 
 </div>
@@ -750,22 +983,22 @@ It is searched by a model and a fuzzer, and survives across versions.
 </div>
 <div class="card blue">
 
-### An advisory is an oracle
+### A fix is an oracle
 
-Stated generally, it finds its variants and the fixes that missed.
+An advisory, an issue, a race fix: stated generally, each finds its variants.
 
 </div>
 <div class="card blue">
 
-### Real code decides
+### Calibrate first
 
-Confirmed, spurious, inconclusive. Counted, never hidden.
+A spec earns its search by telling the fix apart, before and after.
 
 </div>
 </div>
 
 <div class="callout">
-<p>Next: properties a fuzzer cannot state, such as round trips, idempotence, and two implementations that must agree.</p>
+<p>Next: replay an inferred race on a real schedule, and cut the noise of #413 and #418.</p>
 </div>
 
 ---
@@ -775,10 +1008,11 @@ Confirmed, spurious, inconclusive. Counted, never hidden.
 <ul>
 <li>All findings, with severity and status: <code>docs/findings.md</code></li>
 <li>Advisory method, Go: <code>docs/eval/cve-specs.md</code>; C: <code>docs/eval/cjson.md</code></li>
-<li>Model against a fuzzer: <code>docs/eval/search-vs-fuzz.md</code></li>
+<li>Mined evidence and calibration: <code>docs/eval/quic-go.md</code>, <code>docs/eval/frr.md</code></li>
+<li>Model against a fuzzer: <code>docs/eval/search-vs-fuzz.md</code>, <code>docs/eval/retest-known.md</code></li>
 <li>Coverage: <code>docs/eval/std-audit.md</code>, <code>docs/reference.md</code></li>
 <li>The property catalog: <code>docs/specs/README.md</code></li>
-<li>Races, the model and the kernel funnel: <code>docs/concurrency.md</code>, <code>docs/usage.md</code>, <code>scripts/race-funnel.sh</code></li>
+<li>Races, the funnel and lock disciplines: <code>docs/concurrency.md</code>, <code>docs/usage.md</code>, <code>examples/llvm/race/kcsan/kcsan.locks</code></li>
 </ul>
 
-<p class="small">Counts as of 2026-11-18. Severity is go2lean's own reading, not the projects'.</p>
+<p class="small">Counts as of 2026-12-19. Severity is go2lean's own reading, not the projects'.</p>

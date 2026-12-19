@@ -14,9 +14,9 @@ method. The drafts for the unreported defects are in
 [blog/upstream-reports.md](blog/upstream-reports.md), to be filed by
 hand.
 
-**73 defects in 30 projects** (as of 2026-11-20):
-- **44 new** (1 high, 10 medium, 21 low, 12 minor):
-  - 36 drafted, not yet filed;
+**75 defects in 30 projects** (as of 2026-11-23):
+- **46 new** (1 high, 10 medium, 23 low, 12 minor):
+  - 38 drafted, not yet filed;
   - 4 not drafted;
   - 1 filed;
   - 2 dropped as too minor;
@@ -25,7 +25,7 @@ hand.
 - **13 re-found from security advisories** or a known issue, all fixed
   upstream since.
 
-By severity: **7 high, 20 medium, 33 low, 13 minor**. The severity is
+By severity: **7 high, 20 medium, 35 low, 13 minor**. The severity is
 go2lean's own reading, not the project's (the advisories have their own
 scores):
 - **high**: an attacker's input breaks a security property (a spoofed
