@@ -444,6 +444,19 @@ func (d *diInfo) memberPointee(f FieldRef) string {
 	return ""
 }
 
+// varPointee is the struct a pointer variable (a DILocalVariable)
+// points to, or "".
+func (d *diInfo) varPointee(id string) string {
+	n, ok := d.nodes[id]
+	if !ok || n.kind != "DILocalVariable" {
+		return ""
+	}
+	if t := d.nodes[d.resolve(n.f["type"])]; t.kind == "DIDerivedType" && t.f["tag"] == "DW_TAG_pointer_type" {
+		return d.display[d.resolve(t.f["baseType"])]
+	}
+	return ""
+}
+
 // memberLockish says whether a member's type is named like a lock or an
 // atomic: a field accessed through its own primitives, not guarded by
 // another lock.
@@ -452,8 +465,25 @@ func (d *diInfo) memberLockish(f FieldRef) bool {
 	return ok && d.typeNamed(m.f["baseType"], lockish)
 }
 
+// ownLockRE: a member type that is a lock proper (not an atomic or a
+// reference count): a struct with one is a unit of locking of its own.
+var ownLockRE = regexp.MustCompile(`(?i)(lock_t$|^(raw_)?spinlock$|mutex(_t)?$|semaphore$)`)
+
+// hasOwnLock says whether a record has a lock among its top-level
+// members.
+func (d *diInfo) hasOwnLock(id string) bool {
+	for _, mid := range d.lists[d.nodes[id].f["elements"]] {
+		if m := d.nodes[mid]; m.kind == "DIDerivedType" && m.f["tag"] == "DW_TAG_member" && d.typeNamed(m.f["baseType"], ownLockRE.MatchString) {
+			return true
+		}
+	}
+	return false
+}
+
 // components are the structs and unions embedded by value in another
-// (a member of that type, or an array of it).
+// (a member of that type, or an array of it). A struct with a lock of
+// its own is no component: it is a unit of locking wherever it sits (a
+// port in a device's array of ports, with its own mutex).
 func (d *diInfo) components() map[string]bool {
 	out := map[string]bool{}
 	for _, n := range d.nodes {
@@ -464,7 +494,7 @@ func (d *diInfo) components() map[string]bool {
 		if tn := d.nodes[t]; tn.kind == "DICompositeType" && tn.f["tag"] == "DW_TAG_array_type" {
 			t = d.resolve(tn.f["baseType"])
 		}
-		if isRecord(d.nodes[t]) {
+		if isRecord(d.nodes[t]) && !d.hasOwnLock(t) {
 			if name := d.display[t]; name != "" {
 				out[name] = true
 			}
