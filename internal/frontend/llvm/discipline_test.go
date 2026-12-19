@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/fooexec/go2lean/internal/lockspec"
+	"tinygo.org/x/go-llvm"
 )
 
 // The five write-side KCSAN bugs of #406 (examples/llvm/race/kcsan): each
@@ -235,6 +236,10 @@ static int h_esc(struct dev *d, void *arg) { d->mode = 2; return 0; }
 void init(void) { register_handler(h_esc); }
 static void walk(struct dev *d, int k) { if (k > 0) { d->depth = k; walk(d, k - 1); } }
 void walker(struct dev *d) { pthread_mutex_lock(&d->lock); walk(d, 3); d->nd.next = 0; pthread_mutex_unlock(&d->lock); }
+struct port { pthread_mutex_t mutex; int enabled; };
+struct hub { int n; struct port port[2]; };
+void port_set(struct hub *h, int i) { pthread_mutex_lock(&h->port[i].mutex); h->port[i].enabled = 1; pthread_mutex_unlock(&h->port[i].mutex); }
+void port_drop(struct hub *h) { h->port[0].enabled = 0; }
 `
 	if err := os.WriteFile(src, []byte(code), 0o644); err != nil {
 		t.Fatal(err)
@@ -289,8 +294,112 @@ void walker(struct dev *d) { pthread_mutex_lock(&d->lock); walk(d, 3); d->nd.nex
 	check("out.a", true, false, "caller")
 	check("dev.mode", false, true, "")
 	check("dev.depth", true, false, "")
-	// node is embedded in dev: a component, which inference skips.
-	if !fa.components["node"] || fa.components["dev"] {
+	// node is embedded in dev: a component, which inference skips. port
+	// sits in hub's array but has its own mutex: a unit of locking.
+	if !fa.components["node"] || fa.components["dev"] || fa.components["port"] {
 		t.Errorf("components %v", fa.components)
+	}
+}
+
+// A lock that is its struct's first member, locked through a pointer
+// loaded from a void * member (netdev_priv, a driver's private data):
+// the address has no type of its own, so the lock is named from the
+// source variable the pointer is bound to. Its callers' lock then
+// carries into a helper they all call under it.
+func TestCollectAccessesVoidPrivLock(t *testing.T) {
+	for _, tool := range []string{"clang", "opt"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not found", tool)
+		}
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "voidpriv.c")
+	code := `#include <pthread.h>
+struct priv { pthread_mutex_t lock; int q; int r; };
+struct netdev { void *p; };
+static void __attribute__((noinline)) start(struct priv *pv) { pv->q = 1; }
+static void lock_priv(struct netdev *d) { struct priv *pv = d->p; pthread_mutex_lock((pthread_mutex_t *)pv); start(pv); pthread_mutex_unlock((pthread_mutex_t *)pv); }
+void xmit(struct netdev *d) { lock_priv(d); }
+void other(struct netdev *d) { struct priv *pv = d->p; pthread_mutex_lock((pthread_mutex_t *)pv); pv->r = 2; pthread_mutex_unlock((pthread_mutex_t *)pv); }
+`
+	if err := os.WriteFile(src, []byte(code), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bc, err := Compile(src, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fa, err := CollectAccesses(bc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := map[string]bool{}
+	for _, a := range fa.Accesses {
+		if !a.Write {
+			continue
+		}
+		for _, ref := range a.Refs {
+			ok := false
+			for _, h := range a.Held {
+				ok = ok || h.ID == "priv.lock"
+			}
+			held[ref.String()] = ok
+		}
+	}
+	for _, f := range []string{"priv.q", "priv.r"} {
+		if ok, found := held[f]; !found || !ok {
+			t.Errorf("%s: found %v, held priv.lock %v (got %v)", f, found, ok, held)
+		}
+	}
+}
+
+// dbgVarsOf numbers a function's values as the printer does: every
+// instruction's slot name is the name it prints with.
+func TestDbgVarsSlotNames(t *testing.T) {
+	for _, tool := range []string{"clang", "opt"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not found", tool)
+		}
+	}
+	bc, err := Compile("../../../examples/llvm/race/kcsan/seq_queue_owner.c", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inlined, cleanup, err := inlineForAnalysis(bc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	buf, err := llvm.NewMemoryBufferFromFile(inlined)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := llvm.NewContext()
+	m, err := ctx.ParseIR(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &resolver{}
+	n := 0
+	for f := m.FirstFunction(); !f.IsNil(); f = llvm.NextFunction(f) {
+		if f.IsDeclaration() {
+			continue
+		}
+		vars := r.dbgVarsOf(f)
+		for b := f.FirstBasicBlock(); !b.IsNil(); b = llvm.NextBasicBlock(b) {
+			for in := b.FirstInstruction(); !in.IsNil(); in = llvm.NextInstruction(in) {
+				name, ok := vars.slot[in]
+				if !ok {
+					continue
+				}
+				if text := strings.TrimSpace(in.String()); !strings.HasPrefix(text, name+" = ") {
+					t.Fatalf("%s: slot %s, prints %q", f.Name(), name, text)
+				}
+				n++
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no instruction named")
 	}
 }

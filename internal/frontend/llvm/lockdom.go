@@ -674,6 +674,9 @@ func instrLoc(in llvm.Value) (string, int) {
 type resolver struct {
 	di *diInfo
 	td llvm.TargetData
+	// dbgVars caches, per function, the source variable each SSA value
+	// is bound to by llvm.dbg.value (see usedAsFrames).
+	dbgVars map[llvm.Value]*fnDbgVars
 }
 
 type frame struct {
@@ -728,7 +731,120 @@ func (r *resolver) frames(v llvm.Value, depth int) ([]frame, string) {
 	case llvm.GetElementPtr:
 		return r.gepFrames(v, depth)
 	}
-	return nil, ""
+	return r.usedAsFrames(v), ""
+}
+
+// usedAsFrames names a pointer that carries no type of its own (loaded
+// from a void * member, returned by a call) by what the code says it
+// is: the struct its own getelementptrs index from offset 0, or the
+// struct the source variable it is bound to (llvm.dbg.value) points to.
+// A lock that is a struct's first member is locked through such a bare
+// pointer (spin_lock(&priv->lock), with lock at offset 0, is
+// spin_lock(priv)), and priv is often loaded from a void * member
+// (netdev_priv, a driver's private data). Exactly one struct must come
+// out, or nothing is named.
+func (r *resolver) usedAsFrames(v llvm.Value) []frame {
+	var fn llvm.Value
+	switch {
+	case !v.IsAInstruction().IsNil():
+		fn = v.InstructionParent().Parent()
+	case !v.IsAArgument().IsNil():
+		fn = v.ParamParent()
+	default:
+		return nil
+	}
+	name := ""
+	add := func(s string) bool {
+		if s == "" {
+			return true
+		}
+		if name != "" && name != s {
+			return false
+		}
+		name = s
+		return true
+	}
+	for u := v.FirstUse(); !u.IsNil(); u = u.NextUse() {
+		user := u.User()
+		if user.IsAInstruction().IsNil() || user.InstructionOpcode() != llvm.GetElementPtr || user.Operand(0) != v {
+			continue
+		}
+		src := user.GEPSourceElementType()
+		first := user.Operand(1).IsAConstantInt()
+		if src.TypeKind() != llvm.StructTypeKind || first.IsNil() || first.SExtValue() != 0 {
+			continue
+		}
+		if !add(r.di.structOf(src.StructName())) {
+			return nil
+		}
+	}
+	vars := r.dbgVarsOf(fn)
+	for _, id := range vars.byValue[vars.slot[v]] {
+		// A variable that points to the lock itself (the lock
+		// parameter of an inlined spinlock_check) says nothing of
+		// the object around it.
+		if p := r.di.varPointee(id); p != "" && !lockish(p) && !add(p) {
+			return nil
+		}
+	}
+	if name == "" {
+		return nil
+	}
+	return []frame{{name, 0}}
+}
+
+var (
+	// dbgValueRE: an llvm.dbg.value binding a plain pointer (no
+	// DIExpression that offsets it) to a variable.
+	dbgValueRE = regexp.MustCompile(`@llvm\.dbg\.value\(metadata ptr (%[-\w.$]+), metadata (![0-9]+), metadata !DIExpression\(\)\)`)
+)
+
+// fnDbgVars is one function's slot names and the variables
+// llvm.dbg.value binds each to.
+type fnDbgVars struct {
+	slot    map[llvm.Value]string
+	byValue map[string][]string
+}
+
+// dbgVarsOf reads fn's llvm.dbg.value bindings. A debug intrinsic is no
+// use of its value, so this reads the function's text once, and names
+// its values the way the printer does (unnamed arguments, blocks and
+// non-void instructions numbered in order).
+func (r *resolver) dbgVarsOf(fn llvm.Value) *fnDbgVars {
+	if m, ok := r.dbgVars[fn]; ok {
+		return m
+	}
+	m := &fnDbgVars{slot: map[llvm.Value]string{}, byValue: map[string][]string{}}
+	n := 0
+	name := func(v llvm.Value) string {
+		if nm := v.Name(); nm != "" {
+			return "%" + nm
+		}
+		s := "%" + strconv.Itoa(n)
+		n++
+		return s
+	}
+	for _, p := range fn.Params() {
+		m.slot[p] = name(p)
+	}
+	for b := fn.FirstBasicBlock(); !b.IsNil(); b = llvm.NextBasicBlock(b) {
+		if b.AsValue().Name() == "" {
+			n++
+		}
+		for in := b.FirstInstruction(); !in.IsNil(); in = llvm.NextInstruction(in) {
+			if in.Type().TypeKind() != llvm.VoidTypeKind {
+				m.slot[in] = name(in)
+			}
+		}
+	}
+	for _, mm := range dbgValueRE.FindAllStringSubmatch(fn.String(), -1) {
+		m.byValue[mm[1]] = append(m.byValue[mm[1]], mm[2])
+	}
+	if r.dbgVars == nil {
+		r.dbgVars = map[llvm.Value]*fnDbgVars{}
+	}
+	r.dbgVars[fn] = m
+	return m
 }
 
 // gepFrames reads a getelementptr: relative to its own source type when

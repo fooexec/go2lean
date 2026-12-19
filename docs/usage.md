@@ -1176,10 +1176,18 @@ caller the file does show takes that caller's locks only, and a rule
 with a deviant from a seen entry ranks first. A struct embedded by value
 in another (a `list_head`, an event carried in a cell) is no unit of
 locking of its own, named as it is through many owners, and gets no
-rule. Lock calls take the kernel's sleeping-lock variants too
-(`mutex_lock_nested`, `_interruptible`, `_killable`, `down_read`,
-`down_write`, the `_raw_read`/`_raw_write` lock calls). The other known
-noise is #413's.
+rule, unless it has a lock of its own: a port in a device's array of
+ports, with its own mutex, keeps its rules (#421). Lock calls take
+the kernel's sleeping-lock variants too (`mutex_lock_nested`,
+`_interruptible`, `_killable`, `down_read`, `down_write`, the
+`_raw_read`/`_raw_write` lock calls). A lock that is its struct's
+first member is locked through the bare struct pointer
+(`spin_lock(&priv->lock)` is `spin_lock(priv)`), often one loaded
+from a `void *` member such as `netdev_priv()`'s; such a pointer is
+named by the struct its own field accesses index, or by the source
+variable `llvm.dbg.value` binds it to (#422), so the lock keeps its
+name and carries from callers into the helpers they call under it.
+The other known noise is #413's.
 
 On a real tree, through kbuild, `lockdom -infer -kbuild <tree>
 sound/core/seq` reads 26 files of a current kernel in about ten minutes
