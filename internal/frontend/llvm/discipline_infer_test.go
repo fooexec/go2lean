@@ -112,3 +112,46 @@ func TestInferDisciplines(t *testing.T) {
 		t.Errorf("reads: %+v", infs[0])
 	}
 }
+
+// Callers (#415): an exposed copy of a line also reached from a seen
+// entry adds nothing; a rule whose deviant comes from a seen entry ranks
+// before one whose deviants all have unknown callers; a struct embedded
+// by value in another is no unit of locking of its own.
+func TestInferDisciplinesCallers(t *testing.T) {
+	a, b, hd := FieldRef{"dev", "a"}, FieldRef{"dev", "b"}, FieldRef{"list_head", "next"}
+	exposed := func(f FieldAccess) FieldAccess { f.Exposed = true; return f }
+	fa := &FileAccesses{Path: "d.c", components: map[string]bool{"list_head": true}, Accesses: []FieldAccess{
+		// b: the deviant's callers are unknown.
+		acc(b, 5, "setb", "x", true, "dev.lock"),
+		acc(b, 5, "setb", "y", true, "dev.lock"),
+		exposed(acc(b, 6, "rawb", "", true)),
+		// a: line 10 inlined into a locked caller whose callers are seen;
+		// the exported function's own exposed copy is dropped; line 11
+		// deviates from a seen entry.
+		acc(a, 10, "seta", "caller", true, "dev.lock"),
+		exposed(acc(a, 10, "seta", "", true)),
+		acc(a, 12, "seta2", "", true, "dev.lock"),
+		acc(a, 11, "rawa", "", true),
+		// list_head: embedded, skipped.
+		acc(hd, 20, "add", "", true, "dev.lock"),
+		acc(hd, 21, "add", "", true, "dev.lock"),
+		acc(hd, 22, "del", "", true),
+	}}
+	infs := InferDisciplines([]*FileAccesses{fa}, InferOptions{})
+	var got []string
+	for _, inf := range infs {
+		got = append(got, inf.Rule.Struct+"."+inf.Rule.Field)
+	}
+	if strings.Join(got, " ") != "dev.a dev.b" {
+		t.Fatalf("rules %v", got)
+	}
+	if d := infs[0].Deviant; len(d) != 1 || d[0].Line != 11 || d[0].Exposed {
+		t.Errorf("a deviants: %+v", d)
+	}
+	if d := infs[1].Deviant; len(d) != 1 || !d[0].Exposed {
+		t.Errorf("b deviants: %+v", d)
+	}
+	if !strings.Contains(infs[1].Rule.Doc, "callers not seen") {
+		t.Errorf("b doc: %q", infs[1].Rule.Doc)
+	}
+}

@@ -1158,20 +1158,55 @@ field whose type is a lock or an atomic (or a struct that is one), and
 a pointer field that leads to the lock; not taken as a path: an access
 to a stack object, or to one an allocator call in the same function
 returned (written before it is published; a rule checked with `-spec`
-still covers both) (`pwq->pool` read to reach `pool.lock`). A
-non-inlined function's own body is a path with no caller's locks, so a
-helper documented "caller must hold" that is not static shows up as
-deviant (#413 tracks the other known noise).
+still covers both) (`pwq->pool` read to reach `pool.lock`).
+
+A function the inliner leaves alone (recursive, too big, or called
+through a pointer) is a path of its own, and its locks at entry are
+those every caller holds at every call the file shows (#415): a greatest
+fixpoint over the file's call graph, which covers recursion. A call
+through a pointer counts as a call of every function of that type whose
+address goes only into direct calls or into a read-only table internal
+to the file, the shape of an ioctl handler table; a pointer parameter
+into which every such call passes a stack object or a fresh one is
+unshared too (the output struct a handler fills). A function that is
+exported, or whose address escapes (to a registration call, say), has
+callers the file does not show: its body is still a path, with no locks
+at entry, and is marked `callers not seen`; a line also reached from a
+caller the file does show takes that caller's locks only, and a rule
+with a deviant from a seen entry ranks first. A struct embedded by value
+in another (a `list_head`, an event carried in a cell) is no unit of
+locking of its own, named as it is through many owners, and gets no
+rule. Lock calls take the kernel's sleeping-lock variants too
+(`mutex_lock_nested`, `_interruptible`, `_killable`, `down_read`,
+`down_write`, the `_raw_read`/`_raw_write` lock calls). The other known
+noise is #413's.
 
 On a real tree, through kbuild, `lockdom -infer -kbuild <tree>
 sound/core/seq` reads 26 files of a current kernel in about ten minutes
-and ranks 71 candidate rules. Most remaining noise is a function whose
-callers the file does not show: one called from another file
-(`snd_seq_timer_open`) or through a function-pointer table (the ioctl
-handlers, called under `client->ioctl_mutex`), whose own body is a path
-without the caller's lock; then generic and message structs
-(`list_head`, `snd_seq_event`), where one owner's lock is no discipline
-of the type. The candidates are not triaged yet.
+and ranks 29 candidate rules (71 before #415's callers and components,
+116 before #411's unshared filters). Read by hand, the thirteen
+rules with a deviant from a seen entry, ranked first, hold one
+inconsistent locking: `snd_midi_event_decode` checks and sets
+`dev->lastcmd` under `dev->lock`, but the two decoders it reaches
+through its `extra_event` table (`extra_decode_ctrl14`,
+`extra_decode_xrpn`) set it with no lock. The rest are a port filled
+out of `snd_seq_create_port` before `snd_seq_insert_port` publishes it
+(#413's case), a union member written before its client is published,
+writes another lock orders (`pool->size`/`room` under
+`client->ioctl_mutex`, `preferred_resolution` under `q->timer_mutex`),
+rules from a single locked path (`seq_oss_chinfo`, `midi_version`), and
+handlers whose other caller, `call_seq_client_ctl`, serves kernel
+clients only, objects the user ioctl path never reaches. Below them,
+every deviant has callers not seen: event cells handed from one owner's
+list to another's, functions called from another file
+(`snd_seq_timer_open`, under `q->timer_mutex` in `seq_queue.c`).
+On six files of `sound/core` (`timer.c`, `control.c`, `pcm*.c`,
+`init.c`), two minutes and 47 rules, the first ranked are a lock taken
+only when a slave timer is linked to a master, an instance fresh from
+`snd_timer_instance_new` (#413), writes another lock orders, rules
+from two paths, and a lockless flag (`snd_ctl_file.subscribed`) read
+under `read_lock`: no bug among them. Nothing here was reported
+upstream.
 
 ### Specs in C
 

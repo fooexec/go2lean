@@ -42,6 +42,9 @@ type DisciplineAccess struct {
 	// Beyond: found only in a file the rule does not name (lockdom
 	// -scope, #411): a site the fix's own files did not show.
 	Beyond bool
+	// Exposed: in a function whose callers the file does not all show
+	// (#415).
+	Exposed bool
 }
 
 // DisciplineReport is one rule's result on one compiled file.
@@ -447,4 +450,25 @@ func (d *diInfo) memberPointee(f FieldRef) string {
 func (d *diInfo) memberLockish(f FieldRef) bool {
 	m, ok := d.member(f)
 	return ok && d.typeNamed(m.f["baseType"], lockish)
+}
+
+// components are the structs and unions embedded by value in another
+// (a member of that type, or an array of it).
+func (d *diInfo) components() map[string]bool {
+	out := map[string]bool{}
+	for _, n := range d.nodes {
+		if n.kind != "DIDerivedType" || n.f["tag"] != "DW_TAG_member" {
+			continue
+		}
+		t := d.resolve(n.f["baseType"])
+		if tn := d.nodes[t]; tn.kind == "DICompositeType" && tn.f["tag"] == "DW_TAG_array_type" {
+			t = d.resolve(tn.f["baseType"])
+		}
+		if isRecord(d.nodes[t]) {
+			if name := d.display[t]; name != "" {
+				out[name] = true
+			}
+		}
+	}
+	return out
 }
