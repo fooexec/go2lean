@@ -392,11 +392,14 @@ func fuzzLog(ws contract.Workspace, src, key string, fn llvmfe.Func, opts Option
 
 // concResult is the JSON line the concurrent search driver prints.
 type concResult struct {
-	Found       bool     `json:"found"`
-	Engine      string   `json:"engine"`
-	Trial       int      `json:"trial"`
-	Seed        int      `json:"seed"`
-	PanicAt     string   `json:"panic_at"`
+	Found       bool   `json:"found"`
+	Engine      string `json:"engine"`
+	Trial       int    `json:"trial"`
+	Seed        int    `json:"seed"`
+	PanicAt     string `json:"panic_at"`
+	ModelOutput struct {
+		Panic contract.PanicKind `json:"panic"`
+	} `json:"model_output"`
 	Schedule    []RaceOp `json:"schedule"`
 	Assumptions []string `json:"assumptions"`
 	// HavocDependent: the race needs an unmodelled call's value.
@@ -491,6 +494,9 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 	for _, st := range res.Schedule {
 		trace = append(trace, fmt.Sprintf("t%d %s", st.Thread, st.Op))
 	}
+	if k := res.ModelOutput.Panic; k != "" && k != contract.PanicDataRace {
+		return scheduleFailure(ws, src, key, prop, fuel, res, trace, opts, log)
+	}
 	cx := &contract.Counterexample{
 		ID:                fmt.Sprintf("cx_llvm_%s_race_conc_s%d", key, res.Seed),
 		Property:          prop,
@@ -518,6 +524,115 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 	}
 	fmt.Fprintf(log, "    -> %s %s\n", v.Status, firstLine(v.Evidence.PanicMsg))
 	return nil
+}
+
+// scheduleFailure reports a schedule on which the program panics without a
+// data race (#427): an abort or failed assertion after the joins, or a
+// memory error, that only this interleaving reaches. Its replay makes the
+// real program take the model's schedule (the shim's G2L_SCHEDULE).
+func scheduleFailure(ws contract.Workspace, src, key, prop string, fuel int, res concResult, trace []string, opts Options, log io.Writer) error {
+	k := res.ModelOutput.Panic
+	cx := &contract.Counterexample{
+		ID:                fmt.Sprintf("cx_llvm_%s_sched_conc_s%d", key, res.Seed),
+		Property:          prop,
+		Frontend:          "llvm",
+		Engine:            "conc",
+		Fuel:              fuel,
+		Inputs:            map[string]string{"schedule": strings.Join(trace, "\n")},
+		ModelOutput:       &contract.ModelOutput{Res: "panic", Panic: k},
+		RevalidatedInLean: true,
+		PanicAt:           res.PanicAt,
+	}
+	if err := ws.WriteCounterexample(cx); err != nil {
+		return err
+	}
+	at := ""
+	if res.PanicAt != "" {
+		at = ", at " + res.PanicAt
+	}
+	fmt.Fprintf(log, "    conc: model %s on a schedule at trial %d (%d steps)%s\n", k, res.Trial, len(res.Schedule), at)
+	for _, a := range res.Assumptions {
+		fmt.Fprintf(log, "      rests on: %s\n", a)
+	}
+	if res.HavocDependent {
+		fmt.Fprintf(log, "      rests on: unmodelled code (every candidate did)\n")
+	}
+	threads := make([]string, len(res.Schedule))
+	for i, st := range res.Schedule {
+		threads[i] = fmt.Sprint(st.Thread)
+	}
+	v, err := replaySchedule(ws, src, cx, strings.Join(threads, " "), opts)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(log, "    -> %s %s\n", v.Status, firstLine(v.Evidence.PanicMsg))
+	return nil
+}
+
+// replaySchedule builds the real program (-DG2L_REPLAY) under ASan and
+// UBSan and runs it on the model's schedule: G2L_SCHEDULE lists the thread
+// of each step, and the shim lets a thread run only on its turns. The
+// failure the model reached on that schedule must show in the real run.
+func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexample, schedule string, opts Options) (*contract.Verdict, error) {
+	dir := ws.PocDir(cx.ID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	bin := filepath.Join(dir, "poc")
+	v := &contract.Verdict{Counterexample: cx.ID, PocDir: dir}
+	args := append([]string{"-g", "-O1", "-DG2L_REPLAY", "-fno-omit-frame-pointer", "-w"}, opts.sanitizers(false)...)
+	args = append(args, opts.CFlags...)
+	args = append(args, src)
+	args = append(args, opts.Lib...)
+	args = append(args, "-o", bin, "-lm", "-lpthread")
+	args = append(args, opts.LDFlags...)
+	build := exec.Command("clang", args...)
+	if out, err := build.CombinedOutput(); err != nil {
+		v.Status = contract.VerdictInconclusive
+		v.Evidence = contract.Evidence{Cmd: strings.Join(build.Args, " "), Exit: -1, StderrTail: tail(string(out))}
+		v.Diagnosis = &contract.Diagnosis{Reason: "poc_build_failed"}
+		return v, ws.WriteVerdict(v)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "schedule.txt"), []byte(schedule+"\n"), 0o644); err != nil {
+		return nil, err
+	}
+	lim := sandbox.Default
+	lim.ReadOnly = opts.libDirs()
+	lim.MemBytes, lim.Wall = 0, 30*time.Second
+	env := []string{"G2L_SCHEDULE=" + schedule, "ASAN_OPTIONS=detect_leaks=0", "UBSAN_OPTIONS=print_stacktrace=1"}
+	stdout, stderr, exit, err := sandbox.Run(bin, "", nil, env, lim)
+	if err != nil {
+		return nil, err
+	}
+	v.Evidence = contract.Evidence{Cmd: "G2L_SCHEDULE=\"" + schedule + "\" " + bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}
+	report := sanitizerReport(stderr)
+	switch {
+	case report != "":
+		v.Status = contract.VerdictConfirmed
+		v.Evidence.PanicMsg = report
+	case strings.Contains(stderr, "wall-clock limit"):
+		// The real program did not follow the schedule to its end: a
+		// thread operation the shim does not see, or a model step the
+		// real code does not take.
+		v.Status = contract.VerdictInconclusive
+		v.Diagnosis = &contract.Diagnosis{Reason: "poc_timeout"}
+		v.Evidence.PanicMsg = firstLine(stderr)
+	case exit == 0:
+		v.Status = contract.VerdictSpurious
+		v.Diagnosis = &contract.Diagnosis{Reason: "no_failure_on_schedule"}
+	case cx.ModelOutput.Panic == contract.PanicKind("explicit"):
+		// abort() kills the process with SIGABRT, which no sanitizer
+		// reports: the schedule reached the program's own check.
+		v.Status = contract.VerdictConfirmed
+		v.Evidence.PanicMsg = fmt.Sprintf("aborted on the model's schedule (exit %d)", exit)
+		if l := firstLine(stderr); l != "" {
+			v.Evidence.PanicMsg += ": " + l
+		}
+	default:
+		v.Status = contract.VerdictInconclusive
+		v.Diagnosis = &contract.Diagnosis{Reason: "crash_without_sanitizer_report"}
+	}
+	return v, ws.WriteVerdict(v)
 }
 
 // tsanReport is the line ThreadSanitizer prints when it finds a race.

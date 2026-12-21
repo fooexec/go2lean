@@ -618,18 +618,19 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
     let (r, s) := Go2Lean.LLVMConc.runConc p h (pickOf sp.seed t) sp.func [] sp.stepFuel sp.fuel heap
     for a in s.assumed do
       if !assumed.contains a && assumed.size < 32 then assumed := assumed.push a
-    match r with
-    | .panic .dataRace =>
-      let j := Json.mkObj [("found", true), ("engine", "conc"), ("trial", t), ("seed", sp.seed),
-        ("model_output", Json.mkObj [("res", "panic"), ("panic", "data_race")]),
+    let hit (tag : String) : Json :=
+      Json.mkObj [("found", true), ("engine", "conc"), ("trial", t), ("seed", sp.seed),
+        ("model_output", Json.mkObj [("res", "panic"), ("panic", tag)]),
         ("panic_at", (s.panicAt.map Json.str).getD Json.null),
         ("schedule", Json.arr (s.conc.sched.map fun (i, name, _, _) =>
           Json.mkObj [("thread", Json.num i), ("op", Json.str name)])),
         ("assumptions", Json.arr (assumed.map Json.str))]
+    match r with
+    | .panic .dataRace =>
       -- A race on a schedule that took no under-approximation is the
       -- model's own; one that did is reported only if no other turned up.
-      if s.assumed.isEmpty then return j
-      if found.isNone then found := some j
+      if s.assumed.isEmpty then return hit "data_race"
+      if found.isNone then found := some (hit "data_race")
     | .panic .deadlock | .panic .goroutineLeak => deadlocks := deadlocks + 1
     | .panic .modelStuck =>
       stuck := stuck + 1
@@ -637,7 +638,14 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
       sites := match sites.lookup site with
         | some n => sites.map fun (k, c) => if k == site then (k, n + 1) else (k, c)
         | none => if sites.length < 20 then (site, 1) :: sites else sites
-    | .panic _ => pure ()
+    | .panic k =>
+      -- Any other panic on a schedule (an abort or failed assertion after
+      -- the joins, a memory error) is the program's on that interleaving:
+      -- an atomicity violation that no data race shows, as when each
+      -- access to a device register is atomic behind a bus lock but a
+      -- read-modify-write of it is not (#427).
+      if s.assumed.isEmpty then return hit k.tag
+      if found.isNone then found := some (hit k.tag)
     | .outOfFuel => fuelOut := fuelOut + 1
     | .ok _ => pure ()
   if let some j := found then

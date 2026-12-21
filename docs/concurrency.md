@@ -391,6 +391,13 @@ load and store. It differs from the Go machine above where C does:
   closure the Go frontend's `markSyncAcross` computes too (#425): a
   function that reached a lock only through a helper used to run big-step,
   get stuck at that lock and lose the helper's result and effects.
+- **Findings**: a data race, or a schedule that ends in any other panic
+  (an abort or failed assertion, a memory error; #427). The latter is how
+  an atomicity violation shows when no access races, such as a lost
+  update of a register behind a bus lock. The schedule (the thread of each
+  step, the panicking step last) is the counterexample, and the replay
+  makes the real program follow it: `g2l.h`'s replay build waits at each
+  thread operation until `G2L_SCHEDULE` gives the thread its turn.
 - **Operations**: `threadCreate` ticks both clocks and registers the child
   under the handle; `threadJoin` blocks until that thread has ended, then
   ticks the joined clock; `lock` blocks while another thread holds the
