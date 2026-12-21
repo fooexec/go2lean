@@ -28,17 +28,104 @@
 #ifdef G2L_REPLAY
 
 #include <pthread.h>
+#include <stdlib.h>
 
 typedef pthread_t g2l_thread_t;
 typedef pthread_mutex_t g2l_mutex_t;
 
-static inline void __g2l_thread_create(g2l_thread_t *t, void *(*fn)(void *), void *arg) {
-  pthread_create(t, NULL, fn, arg);
+/* Following a schedule (#427). With G2L_SCHEDULE set to the model's
+ * schedule, the thread numbers of its steps ("0 0 1 2 1 ..."; main is 0,
+ * the others are numbered in creation order), each thread runs only on
+ * its turns: a step starts at a thread operation (thread start, create,
+ * join, lock, unlock) and runs to the next one, as a step of the model
+ * does, so the real program takes the model's interleaving. Once the
+ * schedule is used up, or without G2L_SCHEDULE, threads run freely. One
+ * translation unit holds the scheduler (its state is per unit). */
+struct __g2l_sched {
+  pthread_mutex_t mu;
+  pthread_cond_t cv;
+  int order[4096];
+  int n, step, next_id, on;
+};
+static struct __g2l_sched __g2l_s = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, { 0 }, 0, 0, 1, -1 };
+static __thread int __g2l_me;
+
+static inline int __g2l_sched_on(void) {
+  if (__g2l_s.on < 0) {
+    const char *e = getenv("G2L_SCHEDULE");
+    char *end;
+    __g2l_s.on = 0;
+    while (e && *e && __g2l_s.n < 4096) {
+      long v = strtol(e, &end, 10);
+      if (end == e)
+        break;
+      __g2l_s.order[__g2l_s.n++] = (int)v;
+      e = end;
+    }
+    __g2l_s.on = __g2l_s.n > 0;
+  }
+  return __g2l_s.on;
 }
-static inline void __g2l_thread_join(g2l_thread_t *t) { pthread_join(*t, NULL); }
+
+/* Wait for this thread's next turn. */
+static inline void __g2l_turn(void) {
+  pthread_mutex_lock(&__g2l_s.mu);
+  while (__g2l_s.step < __g2l_s.n && __g2l_s.order[__g2l_s.step] != __g2l_me)
+    pthread_cond_wait(&__g2l_s.cv, &__g2l_s.mu);
+  pthread_mutex_unlock(&__g2l_s.mu);
+}
+
+/* End this thread's step. */
+static inline void __g2l_step_end(void) {
+  pthread_mutex_lock(&__g2l_s.mu);
+  if (__g2l_s.step < __g2l_s.n)
+    __g2l_s.step++;
+  pthread_cond_broadcast(&__g2l_s.cv);
+  pthread_mutex_unlock(&__g2l_s.mu);
+}
+
+/* A thread operation: the end of one step and the start of the next. */
+static inline void __g2l_op(void) {
+  if (__g2l_sched_on()) {
+    __g2l_step_end();
+    __g2l_turn();
+  }
+}
+
+struct __g2l_start {
+  void *(*fn)(void *);
+  void *arg;
+  int id;
+};
+
+static inline void *__g2l_thread_main(void *p) {
+  struct __g2l_start st = *(struct __g2l_start *)p;
+  void *r;
+  free(p);
+  __g2l_me = st.id;
+  __g2l_turn();
+  r = st.fn(st.arg);
+  __g2l_step_end();
+  return r;
+}
+
+static inline void __g2l_thread_create(g2l_thread_t *t, void *(*fn)(void *), void *arg) {
+  struct __g2l_start *st;
+  __g2l_op();
+  if (!__g2l_sched_on()) {
+    pthread_create(t, NULL, fn, arg);
+    return;
+  }
+  st = (struct __g2l_start *)malloc(sizeof *st);
+  st->fn = fn;
+  st->arg = arg;
+  st->id = __g2l_s.next_id++;
+  pthread_create(t, NULL, __g2l_thread_main, st);
+}
+static inline void __g2l_thread_join(g2l_thread_t *t) { __g2l_op(); pthread_join(*t, NULL); }
 static inline void __g2l_mutex_init(g2l_mutex_t *m) { pthread_mutex_init(m, NULL); }
-static inline void __g2l_mutex_lock(g2l_mutex_t *m) { pthread_mutex_lock(m); }
-static inline void __g2l_mutex_unlock(g2l_mutex_t *m) { pthread_mutex_unlock(m); }
+static inline void __g2l_mutex_lock(g2l_mutex_t *m) { __g2l_op(); pthread_mutex_lock(m); }
+static inline void __g2l_mutex_unlock(g2l_mutex_t *m) { __g2l_op(); pthread_mutex_unlock(m); }
 static inline void __g2l_fence(void) { __atomic_thread_fence(__ATOMIC_SEQ_CST); }
 
 #else /* the model build: markers the frontend lowers */

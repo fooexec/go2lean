@@ -144,7 +144,7 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
           | some true => advance p h (goto t env ta) s fuel
           | some false => advance p h (goto f env fa) s fuel
           | none => (.panicked .modelStuck, s)
-        | .panic k => (.panicked k, s)
+        | .panic k => (.panicked k, { s with panicAt := s.panicAt <|> some (frameName fr) })
         | .call f args dst next nargs fb => call f (args.map (env[·]!)) dst next nargs fb
         | .callv fv args dst next nargs fb =>
           match Dialect.callee (Op := Op) env[fv]! with
@@ -531,7 +531,10 @@ def scheduleS (p : Prog) (h : Havoc Val) (pick : Nat → Nat → Nat) (stepFuel 
         | (.ok gs', s) => scheduleS p h pick stepFuel gs' th' s n
         | (.error e, s) => (.panic .dataRace, { s with panicAt := some e })
       | (.error .other, s) => (.outOfFuel, s)
-      | (.error k, s) => (.panic k, s)
+      | (.error k, s) =>
+        -- The step that panicked ends the schedule: a replay that follows
+        -- the schedule (#427) runs that thread last.
+        (.panic k, { s with conc.sched := s.conc.sched.push (i, name, [], "") })
 
 /-- Run function `fid` on `args` in the concurrent machine: the main thread
 and every thread it starts. `stepFuel` bounds one thread's run between two

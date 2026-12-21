@@ -959,6 +959,35 @@ and is race-free too; `late_store.c` writes after unlocking the mutex and
 still races with a read under it (an unlock does not order accesses that
 come after it), the shape of ov5648's `state->streaming` fix in the kernel.
 
+A schedule on which the program fails without a data race is a finding
+too (#427): an `abort()` or failed assertion in `main` after the joins,
+or a memory error, that only that interleaving reaches. This is how an
+atomicity violation shows. Each access to a device register behind a bus
+lock is atomic, so nothing races, but a read-modify-write of the register
+outside the subsystem's lock can drop a bit an op set under it. The
+property is the program's own: `main` checks the final state and aborts
+when it is wrong.
+
+```
+  main (concurrent)
+    conc: model explicit on a schedule at trial 19 (15 steps), at @main#2 (examples/llvm/race/lost_update.c:74)
+    -> confirmed aborted on the model's schedule (exit 134)
+```
+
+Its replay follows the model's schedule. The real program
+(`-DG2L_REPLAY`, under ASan and UBSan) runs with `G2L_SCHEDULE` set to
+the thread of each step, and the shim lets a thread run only on its
+turns. A step starts at a thread operation (thread start, create, join,
+lock, unlock) and runs to the next, as a step of the model does. The
+schedule is saved as `schedule.txt` in the PoC directory, so
+`G2L_SCHEDULE="$(cat schedule.txt)" ./poc` reruns it. The run confirms the
+finding when it fails the same way, and is spurious when it does not. A
+thread operation the shim does not see (a raw `pthread_mutex_lock`)
+breaks the correspondence, and the run then times out as inconclusive.
+`examples/llvm/race/lost_update.c` is that shape: an interrupt path
+writes a control register back from a stale read while an op sets its
+enable bit under the subsystem lock.
+
 Kernel code keeps the kernel's names: `examples/llvm/race/g2l_kernel.h`
 defines `mutex_*`, the spinlock forms (`spin_lock`, `_bh`, `_irq`,
 `spin_lock_irqsave`, and the `raw_*` aliases), read-write locks and
