@@ -18,6 +18,7 @@ fuzzed fuzz.weight_of_ok
 confirmed heap.uaf
 confirmed heap.dfree
 exhausted heap.grow
+confirmed helper_lock.main
 confirmed hooks.via_hooks
 confirmed kernel_late_store.main
 confirmed kernel_saa6588.main

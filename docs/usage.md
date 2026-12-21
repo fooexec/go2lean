@@ -937,6 +937,14 @@ so an access that follows `mutex_lock()` is reported at its own line
 rather than the lock's; an access made in a callee that does not
 synchronise is attributed to the caller's call site, because a big step
 runs the callee without its own blocks' lines.
+A function synchronises when it calls the shim or calls, directly or
+through a function value, a function that does (#425): an interrupt
+handler that reads a register through a locked accessor, checks the
+result and then stores to a shared field gets a frame of its own, so the
+store is reached and reported at its own line. Before, such a function
+ran as one big step, the accessor's lock got stuck inside it, and the
+register value was havoc: the store after the check was never reached
+(`examples/llvm/race/helper_lock.c`).
 A model built without debug information (a caller's `-g0`) has no
 locations and reports as before; nothing in the source changes.
 

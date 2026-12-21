@@ -384,6 +384,13 @@ load and store. It differs from the Go machine above where C does:
   the thread's clock for its accesses, so an access after a release (in
   the thread's next step) is not ordered by that release: `unlock; x = 1`
   still races with a read under the lock.
+- **Frames**: a call to a function that can synchronise pushes a frame
+  the thread resumes after a shim call; any other call runs to its end
+  inside the step. A function can synchronise when it calls the shim or
+  calls, directly or through a function value, one that does, the
+  closure the Go frontend's `markSyncAcross` computes too (#425): a
+  function that reached a lock only through a helper used to run big-step,
+  get stuck at that lock and lose the helper's result and effects.
 - **Operations**: `threadCreate` ticks both clocks and registers the child
   under the handle; `threadJoin` blocks until that thread has ended, then
   ticks the joined clock; `lock` blocks while another thread holds the

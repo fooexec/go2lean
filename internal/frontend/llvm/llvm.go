@@ -246,7 +246,8 @@ func Load(path string, opts Options) (*Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &lowerer{td: llvm.NewTargetData(m.DataLayout()), fids: map[string]int{}, opts: opts, globalIdx: map[string]int{}}
+	l := &lowerer{td: llvm.NewTargetData(m.DataLayout()), fids: map[string]int{}, opts: opts, globalIdx: map[string]int{},
+		calls: map[int][]int{}, indirect: map[int]bool{}}
 	var defs []llvm.Value
 	for f := m.FirstFunction(); !f.IsNil(); f = llvm.NextFunction(f) {
 		if !f.IsDeclaration() && (opts.Keep == nil || opts.Keep(f.Name())) {
@@ -290,12 +291,19 @@ func Load(path string, opts Options) (*Model, error) {
 	model := &Model{}
 	var b strings.Builder
 	var names []string
+	texts := make([]string, len(defs))
 	for i, f := range defs {
 		text, fn := l.function(f, i)
 		fn.Spec = specs[f.Name()]
 		model.Funcs = append(model.Funcs, fn)
-		b.WriteString(text)
+		texts[i] = text
 		names = append(names, fmt.Sprintf("f%d", i))
+	}
+	for i := range syncClosure(l.calls, l.indirect, l.fnTable, model.Funcs[:len(defs)]) {
+		texts[i] = strings.Replace(texts[i], "sync := false,", "sync := true,", 1)
+	}
+	for _, text := range texts {
+		b.WriteString(text)
 	}
 	for k, name := range synth {
 		i := len(defs) + k
@@ -371,6 +379,53 @@ type lowerer struct {
 	// concurrent: some function reached the concurrency shim, so the
 	// program runs in the concurrent machine.
 	concurrent bool
+	// calls are the modelled functions each function calls directly, and
+	// indirect the functions that call through a function value: the call
+	// graph syncClosure walks.
+	calls    map[int][]int
+	indirect map[int]bool
+}
+
+// syncClosure is the set of functions that synchronise only through a
+// callee: they call, directly or through a function value, a function that
+// reaches the concurrency shim, without reaching it themselves. Each gets
+// the model's Func.sync too, so that the concurrent machine gives it a
+// frame of its own; otherwise it runs to its end in one step, the lock or
+// join in its callee gets stuck there, and the call's result is havoc with
+// its effects dropped (a register read behind a regmap lock, and every
+// access after the caller's `if (ret) return` that it guards, #425).
+// A call through a function value counts when any function whose address
+// is taken synchronises: which one the value names is not known here.
+func syncClosure(calls map[int][]int, indirect map[int]bool, fnTable [][2]int, funcs []Func) map[int]bool {
+	sync := func(i int, extra map[int]bool) bool { return funcs[i].Concurrent || extra[i] }
+	extra := map[int]bool{}
+	for changed := true; changed; {
+		changed = false
+		taken := false
+		for _, e := range fnTable {
+			if e[1] < len(funcs) && sync(e[1], extra) {
+				taken = true
+				break
+			}
+		}
+		for i := range funcs {
+			if sync(i, extra) {
+				continue
+			}
+			hit := indirect[i] && taken
+			for _, c := range calls[i] {
+				if c < len(funcs) && sync(c, extra) {
+					hit = true
+					break
+				}
+			}
+			if hit {
+				extra[i] = true
+				changed = true
+			}
+		}
+	}
+	return extra
 }
 
 // globalInit is a global variable's initial memory: its bytes and the
@@ -394,6 +449,7 @@ type block struct {
 
 type fnState struct {
 	l       *lowerer
+	index   int
 	vars    map[llvm.Value]int
 	next    int
 	blocks  []*block
@@ -1171,7 +1227,7 @@ func (l *lowerer) elemBytes(f, p llvm.Value) int {
 }
 
 func (l *lowerer) function(f llvm.Value, index int) (string, Func) {
-	t := &fnState{l: l, vars: map[llvm.Value]int{}, bbIndex: map[llvm.BasicBlock]int{}}
+	t := &fnState{l: l, index: index, vars: map[llvm.Value]int{}, bbIndex: map[llvm.BasicBlock]int{}}
 	fn := Func{Name: f.Name(), Index: index, Internal: f.Linkage() == llvm.InternalLinkage || f.Linkage() == llvm.PrivateLinkage}
 	var params []int
 	ps := f.Params()
@@ -1865,6 +1921,7 @@ func (t *fnState) call(in llvm.Value) {
 	t.blocks[fb].instrs = []string{t.fallback(d, ty, name)}
 	t.blocks[fb].term = fmt.Sprintf(".jump %d []", next)
 	t.cur.term = fmt.Sprintf(".call %d %s %d %d [] %d", fid, list(args), d, next, fb)
+	t.l.calls[t.index] = append(t.l.calls[t.index], fid)
 	t.cur = t.blocks[next]
 }
 
@@ -1901,6 +1958,7 @@ func (t *fnState) indirectCall(in, callee llvm.Value) {
 	t.blocks[fb].instrs = []string{t.fallback(d, ty, "through a function value")}
 	t.blocks[fb].term = fmt.Sprintf(".jump %d []", next)
 	t.cur.term = fmt.Sprintf(".callv %d %s %d %d [] %d", fv, list(args), d, next, fb)
+	t.l.indirect[t.index] = true
 	t.cur = t.blocks[next]
 }
 
