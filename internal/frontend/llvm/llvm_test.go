@@ -144,3 +144,24 @@ func TestLowerOffsetof(t *testing.T) {
 		}
 	}
 }
+
+// A function that reaches the concurrency shim only through a callee is
+// sync too (#425): directly (2 calls 1, which calls 0, the shim caller),
+// or through a function value while an address-taken function synchronises
+// (3). A function with neither (4), or a call through a value when no
+// address-taken function synchronises, stays a big step.
+func TestSyncClosure(t *testing.T) {
+	funcs := []Func{{Concurrent: true}, {}, {}, {}, {}}
+	calls := map[int][]int{1: {0}, 2: {1, 4}}
+	indirect := map[int]bool{3: true}
+	got := syncClosure(calls, indirect, [][2]int{{7, 0}}, funcs)
+	for i, want := range []bool{false, true, true, true, false} {
+		if got[i] != want {
+			t.Errorf("function %d: sync %v, want %v", i, got[i], want)
+		}
+	}
+	got = syncClosure(calls, indirect, [][2]int{{7, 4}}, funcs)
+	if got[3] {
+		t.Error("a call through a value is sync with no synchronising function address-taken")
+	}
+}
