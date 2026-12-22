@@ -1217,7 +1217,10 @@ rule, unless it has a lock of its own: a port in a device's array of
 ports, with its own mutex, keeps its rules (#421). Lock calls take
 the kernel's sleeping-lock variants too (`mutex_lock_nested`,
 `_interruptible`, `_killable`, `down_read`, `down_write`, the
-`_raw_read`/`_raw_write` lock calls). A lock that is its struct's
+`_raw_read`/`_raw_write` lock calls, and `_mutex_lock_killable`/
+`_mutex_lock_nest_lock`, the names `mutex_lock_killable()` and
+`mutex_lock_nest_lock()` expand to under CONFIG_DEBUG_LOCK_ALLOC). A
+lock that is its struct's
 first member is locked through the bare struct pointer
 (`spin_lock(&priv->lock)` is `spin_lock(priv)`), often one loaded
 from a `void *` member such as `netdev_priv()`'s; such a pointer is
