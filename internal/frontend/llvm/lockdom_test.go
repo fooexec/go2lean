@@ -149,3 +149,42 @@ func TestLockDominanceInlinesWrapperLock(t *testing.T) {
 		t.Error("dataflow found no lock held, want the wrapper's own lock, merged in by inlining")
 	}
 }
+
+// debug_config_mutex.c exercises the two entry points include/linux/mutex.h
+// renames under CONFIG_DEBUG_LOCK_ALLOC (LOCKDEP/PROVE_LOCKING, so a debug
+// kernel build): mutex_lock_killable() expands to _mutex_lock_killable()
+// and mutex_lock_nest_lock() to _mutex_lock_nest_lock(), and the IR of a
+// real tree carries those names. A store under either call must report the
+// lock held, or dense kernel files whose mutexes appear only through these
+// macros read as unsynchronised in a stage-2 sweep.
+func TestLockDominanceTracksDebugConfigMutex(t *testing.T) {
+	for _, tool := range []string{"clang", "opt"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not found", tool)
+		}
+	}
+	file := "../../../examples/llvm/race/lockdom/debug_config_mutex.c"
+	bc, err := Compile(file, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reports, err := CheckWrites(bc, []WriteQuery{
+		{File: file, Line: 34, Field: "owner"}, // after _mutex_lock_killable()
+		{File: file, Line: 41, Field: "owner"}, // after _mutex_lock_nest_lock()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reports) != 2 {
+		t.Fatalf("got %d reports, want 2", len(reports))
+	}
+	for _, r := range reports {
+		if !r.Found {
+			t.Errorf("%s:%d: no store found there", file, r.Line)
+			continue
+		}
+		if len(r.HeldLocks) == 0 {
+			t.Errorf("%s:%d: dataflow found no lock held, want the underscored entry point's lock", file, r.Line)
+		}
+	}
+}

@@ -265,7 +265,9 @@ func asLockEvent(in llvm.Value) (lockEvent, bool) {
 // lockdomCallKind is lockCallKind and the other lock calls a kernel built
 // from its own tree makes that the analysis can read the same way, held
 // from the call to its unlock: the lockdep and interruptible mutex
-// variants, rw_semaphores, rwlocks, nested spinlocks (#415). The model
+// variants, rw_semaphores, rwlocks, nested spinlocks (#415), and the
+// underscored entry points a CONFIG_DEBUG_LOCK_ALLOC build's mutex macros
+// expand to. The model
 // (kernelSyncCall) keeps lockCallKind's narrower table: these return a
 // value, or do not exclude each other (two readers), which it does not
 // model.
@@ -274,8 +276,15 @@ func lockdomCallKind(name string) (isLock, isUnlock bool) {
 		return isLock, isUnlock
 	}
 	switch name {
+	// include/linux/mutex.h under CONFIG_DEBUG_LOCK_ALLOC, which
+	// LOCKDEP/PROVE_LOCKING (and so a debug kernel build) implies,
+	// renames the entry points a driver's macro expands to:
+	// mutex_lock_killable() calls _mutex_lock_killable() and
+	// mutex_lock_nest_lock() calls _mutex_lock_nest_lock(), so a real
+	// tree's own IR carries the underscored names, not the macros'.
 	case "mutex_lock_nested", "mutex_lock_interruptible", "mutex_lock_interruptible_nested",
 		"mutex_lock_killable", "mutex_lock_killable_nested", "mutex_lock_io", "mutex_lock_io_nested",
+		"_mutex_lock_killable", "_mutex_lock_nest_lock",
 		"down_read", "down_write", "down_read_nested", "down_write_nested",
 		"down_read_killable", "down_read_interruptible", "down_write_killable",
 		"_raw_spin_lock_nested", "_raw_spin_lock_irqsave_nested", "_raw_spin_lock_bh_nested",

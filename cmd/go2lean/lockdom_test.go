@@ -87,6 +87,25 @@ func TestCmdLockdomInlinesWrapperLock(t *testing.T) {
 	}
 }
 
+// debug_config_mutex.c's two writes are each under one of the entry points
+// include/linux/mutex.h renames under CONFIG_DEBUG_LOCK_ALLOC
+// (_mutex_lock_killable and _mutex_lock_nest_lock), which lockdom's table
+// must recognise: the command should report both "held", not "race".
+func TestCmdLockdomTracksDebugConfigMutex(t *testing.T) {
+	lockdomSkipUnlessToolsPresent(t)
+	file := "../../examples/llvm/race/lockdom/debug_config_mutex.c"
+	var out bytes.Buffer
+	err := cmdLockdom([]string{"-query", file + ":34:owner," + file + ":41:owner", file}, &out)
+	if err == nil {
+		t.Fatalf("cmdLockdom accepted held locks as races (output: %s)", out.String())
+	}
+	for _, want := range []string{"held " + file + ":34", "held " + file + ":41"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output %q missing %q", out.String(), want)
+		}
+	}
+}
+
 func TestCmdLockdomBadQuery(t *testing.T) {
 	lockdomSkipUnlessToolsPresent(t)
 	var out bytes.Buffer
