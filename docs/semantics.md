@@ -495,8 +495,9 @@ replays the model's schedule: the package is rewritten (an overlay, the
 package itself untouched) so that every synchronisation operation waits
 for its turn in the schedule, the model's synthetic goroutines (timers,
 deadlines) are played by the replay controller, and once the schedule is
-done the goroutines still held are released in the order they arrived:
-Go's own runtime then decides whether they block. A run that leaves the
+done the goroutines still held are released, writers waiting for an
+`RWMutex` first and then in the order they arrived (#446): Go's own
+runtime then decides whether they block. A run that leaves the
 schedule (an operation the model does not have, a goroutine that does not
 arrive) proves nothing: `inconclusive`, with the step it left at.
 

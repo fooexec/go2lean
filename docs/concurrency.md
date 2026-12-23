@@ -493,9 +493,14 @@ Built as planned, in two steps:
    without a gate, the goroutine firing it on its way to its next gated
    operation (#56). A goroutine started in such a package cannot be
    followed (its model id is unknown), and the replay says so. When the schedule ends, the goroutines it left blocked are
-   released in the order they arrived and Go's runtime decides: a
-   deadlock or leak that shows up then is the real program's, under the
-   model's interleaving. The PoC carries the rewritten files and the
+   released and Go's runtime decides: a deadlock or leak that shows up
+   then is the real program's, under the model's interleaving. A writer
+   waiting at an `RWMutex`'s `Lock` goes first, then the rest in the order
+   they arrived (#446). In the model a waiting writer blocks a later
+   `RLock` whatever the order, but Go's writer preference holds only once
+   `Lock` has been called. Released after the reader, the writer let
+   `ReadWhileWriting`'s second `RLock` through, and the deadlock showed only
+   when machine load delayed the reader. The PoC carries the rewritten files and the
    overlay, so `go test -overlay ...` reproduces it.
 
 A panic or a false result the model found in a run with more than one
