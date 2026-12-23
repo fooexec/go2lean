@@ -955,25 +955,27 @@ schedule, they run the same program and ask whether it races at all, which
 is the property. A race in a window of a few instructions is rarely hit
 that way, so the replay runs the program up to 20 times (at most a
 minute); the verdict names the run that reported it (`(free run 7)`).
-When no run reports the race, the program is built again under ASan and
-UBSan and run, up to 20 times, on the model's schedule (`G2L_SCHEDULE`,
-below), which takes the real code through the racing accesses. A memory
-error, a failed assertion or a failed run there confirms the race by its
-consequence (#434):
+When no run reports the race, the same build runs on the model's schedule
+(`G2L_SCHEDULE`, below), which takes the real code through the racing
+accesses. The shim hides its own turn hand-off from ThreadSanitizer
+(`AnnotateIgnoreSyncBegin` and the read and write annotations), so only
+the program's synchronisation orders the two accesses and a report there
+is the race itself (#434):
 
 ```
   main (concurrent)
     conc: model data race at trial 0, data race on object 1 at [65536]: thread 1 writes it (examples/llvm/race/narrow_window.c:30), thread 0 read it (examples/llvm/race/narrow_window.c:49), neither ordered before the other
-    -> confirmed on the model's schedule: ==2==ERROR: AddressSanitizer: heap-use-after-free ... (no TSan report in 20 free runs)
+    -> confirmed on the model's schedule: WARNING: ThreadSanitizer: data race (pid=2) (none in 20 free runs)
 ```
 
-Only when neither shows anything is the race spurious
-(`no_race_in_real_run`). ThreadSanitizer cannot check the schedule run
-itself: the shim's turn hand-off is a mutex and a condition variable,
-which order every step. `examples/llvm/race/narrow_window.c` is that
-shape (TSan sees its race in about 1 of 200 free runs): a teardown clears
-and frees a clock under a lock while a handler loads it after its own
-unlock and uses it later. `examples/llvm/race/race.c` is two threads incrementing a
+Failing that (a model built against an older `g2l.h`, say), the program
+is built under ASan and UBSan and run on the schedule, and a memory error
+or a crash there confirms the race by its consequence. Only when none of
+these shows anything is the race spurious (`no_race_in_real_run`).
+`examples/llvm/race/narrow_window.c` is the shape (TSan sees its race in
+about 1 of 200 free runs): a teardown clears and frees a clock under a
+lock while a handler loads it after its own unlock and uses it later.
+`examples/llvm/race/race.c` is two threads incrementing a
 shared counter; `safe.c` is the same under a mutex and reports
 `no race in 2000 schedules`; `atomic.c` stores and loads an int atomically
 and is race-free too; `late_store.c` writes after unlocking the mutex and

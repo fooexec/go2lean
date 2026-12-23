@@ -595,7 +595,7 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 	if err := os.WriteFile(filepath.Join(dir, "schedule.txt"), []byte(schedule+"\n"), 0o644); err != nil {
 		return nil, err
 	}
-	ev, stderr, err := runOnSchedule(bin, schedule, opts)
+	ev, stderr, err := runOnSchedule(bin, schedule, nil, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -646,12 +646,12 @@ const (
 // replayRace builds the program as the real one (the shim forwards to
 // pthreads and C11 atomics, -DG2L_REPLAY) under ThreadSanitizer and runs
 // it freely, up to raceRuns times, until a run reports the race. If none
-// does, the race may still be real and only narrow: the program is built
-// again under ASan and UBSan and run on the model's schedule (G2L_SCHEDULE),
-// which takes the real program through the racing accesses; a sanitizer
-// report or a failed run there confirms the schedule's consequence. TSan
-// cannot check the schedule itself: the shim's turn hand-off is a mutex
-// and a condition variable, which order every step.
+// does, the race may still be real and only narrow: the same build runs on
+// the model's schedule (G2L_SCHEDULE), which takes the real program through
+// the racing accesses; the shim hides its turn hand-off from TSan, so a
+// report there is the race itself. Failing that, the program is built under
+// ASan and UBSan and run on the schedule; a sanitizer report or a crash
+// there confirms the race by its consequence.
 func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, schedule string, opts Options) (*contract.Verdict, error) {
 	dir := ws.PocDir(cx.ID)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -670,6 +670,7 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 	lim.MemBytes, lim.Wall = 0, 30*time.Second
 	start := time.Now()
 	runs := 0
+	var crash *contract.Evidence
 	for runs < raceRuns && (runs == 0 || time.Since(start) < raceBudget) {
 		runs++
 		stdout, stderr, exit, err := sandbox.Run(bin, "", nil, []string{"TSAN_OPTIONS=halt_on_error=0"}, lim)
@@ -699,8 +700,6 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 			v.Status = contract.VerdictInconclusive
 			v.Diagnosis = &contract.Diagnosis{Reason: "poc_other_tsan_warning"}
 			v.Evidence.PanicMsg = firstLine(stderr[i:])
-		case exit == 0:
-			continue
 		case strings.Contains(stderr, "wall-clock limit"):
 			// The real run did not finish: a program that deadlocks on some
 			// interleaving (say, a lock-order inversion) can hang before it
@@ -708,13 +707,27 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 			v.Status = contract.VerdictInconclusive
 			v.Diagnosis = &contract.Diagnosis{Reason: "poc_timeout"}
 			v.Evidence.PanicMsg = firstLine(stderr)
+		case abnormalExit(exit):
+			// A crash with no report: another run may still show the race.
+			if crash == nil {
+				ev := v.Evidence
+				crash = &ev
+			}
+			continue
 		default:
-			v.Status = contract.VerdictInconclusive
-			v.Diagnosis = &contract.Diagnosis{Reason: "crash_without_tsan_report"}
+			// The program's own exit status, whatever it is (a race
+			// example may return what it read): no race on this run.
+			continue
 		}
 		return v, ws.WriteVerdict(v)
 	}
-	// Every free run was clean.
+	if crash != nil {
+		v.Status = contract.VerdictInconclusive
+		v.Evidence = *crash
+		v.Diagnosis = &contract.Diagnosis{Reason: "crash_without_tsan_report"}
+		return v, ws.WriteVerdict(v)
+	}
+	// No free run reported the race, and none crashed.
 	v.Status = contract.VerdictSpurious
 	v.Diagnosis = &contract.Diagnosis{Reason: "no_race_in_real_run"}
 	if schedule == "" {
@@ -723,6 +736,30 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 	if err := os.WriteFile(filepath.Join(dir, "schedule.txt"), []byte(schedule+"\n"), 0o644); err != nil {
 		return nil, err
 	}
+	// The race itself, on the model's schedule: the shim hides its turn
+	// hand-off from TSan, so only the program's own synchronisation orders
+	// the two accesses.
+	start = time.Now()
+	for i := 1; i <= raceRuns && (i == 1 || time.Since(start) < raceBudget); i++ {
+		ev, stderr, err := runOnSchedule(bin, schedule, []string{"TSAN_OPTIONS=halt_on_error=0"}, opts)
+		if err != nil {
+			return nil, err
+		}
+		if strings.Contains(stderr, "wall-clock limit") {
+			// The real program did not follow the schedule (#440).
+			break
+		}
+		if !strings.Contains(stderr, tsanReport) {
+			continue
+		}
+		v.Status = contract.VerdictConfirmed
+		v.Diagnosis = nil
+		v.Evidence = ev
+		v.Evidence.PanicMsg = fmt.Sprintf("on the model's schedule: %s (none in %d free runs)", firstLine(stderr[strings.Index(stderr, tsanReport):]), runs)
+		v.Observed = map[string]string{"race": "data", "on": "schedule", "tsan_runs": fmt.Sprint(runs), "schedule_runs": fmt.Sprint(i)}
+		return v, ws.WriteVerdict(v)
+	}
+	// Its consequence: a memory error or a crash on the schedule.
 	sbin, failed := buildReplay(dir, "poc-schedule", src, opts.sanitizers(false), opts)
 	if failed != nil {
 		// The free runs' verdict stands; the schedule could not be tried.
@@ -730,7 +767,7 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 	}
 	start = time.Now()
 	for i := 1; i <= raceRuns && (i == 1 || time.Since(start) < raceBudget); i++ {
-		ev, stderr, err := runOnSchedule(sbin, schedule, opts)
+		ev, stderr, err := runOnSchedule(sbin, schedule, nil, opts)
 		if err != nil {
 			return nil, err
 		}
@@ -739,11 +776,12 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 			break
 		}
 		report := sanitizerReport(stderr)
-		if report == "" && ev.Exit == 0 {
+		if report == "" && !abnormalExit(ev.Exit) {
 			continue
 		}
-		// The free runs all exited 0; on the model's schedule the program
-		// reports a memory error or stops: the race's consequence.
+		// No free run crashed; on the model's schedule the program reports
+		// a memory error or is killed (an abort, a fault): the race's
+		// consequence.
 		if report == "" {
 			report = fmt.Sprintf("exit %d", ev.Exit)
 			if l := firstLine(stderr); l != "" {
@@ -754,10 +792,17 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 		v.Diagnosis = nil
 		v.Evidence = ev
 		v.Evidence.PanicMsg = fmt.Sprintf("on the model's schedule: %s (no TSan report in %d free runs)", report, runs)
-		v.Observed = map[string]string{"race": "schedule", "tsan_runs": fmt.Sprint(runs), "schedule_runs": fmt.Sprint(i)}
+		v.Observed = map[string]string{"race": "consequence", "on": "schedule", "tsan_runs": fmt.Sprint(runs), "schedule_runs": fmt.Sprint(i)}
 		break
 	}
 	return v, ws.WriteVerdict(v)
+}
+
+// abnormalExit: the run was killed by a signal (an abort, a fault), not a
+// status the program returned. Go reports a signal as -1; a sandbox that
+// runs the program as a child reports 128 plus the signal.
+func abnormalExit(exit int) bool {
+	return exit < 0 || exit >= 128
 }
 
 // buildReplay builds the real program (-DG2L_REPLAY: the shim forwards to
@@ -778,14 +823,15 @@ func buildReplay(dir, name, src string, sanitize []string, opts Options) (string
 	return bin, nil
 }
 
-// runOnSchedule runs a replay build on the model's schedule. It returns
-// the run's evidence and its whole stderr (the evidence keeps the tail,
-// which can lose the first line of a long sanitizer report).
-func runOnSchedule(bin, schedule string, opts Options) (contract.Evidence, string, error) {
+// runOnSchedule runs a replay build on the model's schedule, with extra
+// environment. It returns the run's evidence and its whole stderr (the
+// evidence keeps the tail, which can lose the first line of a long
+// sanitizer report).
+func runOnSchedule(bin, schedule string, extra []string, opts Options) (contract.Evidence, string, error) {
 	lim := sandbox.Default
 	lim.ReadOnly = opts.libDirs()
 	lim.MemBytes, lim.Wall = 0, 30*time.Second
-	env := []string{"G2L_SCHEDULE=" + schedule, "ASAN_OPTIONS=detect_leaks=0", "UBSAN_OPTIONS=print_stacktrace=1"}
+	env := append([]string{"G2L_SCHEDULE=" + schedule, "ASAN_OPTIONS=detect_leaks=0", "UBSAN_OPTIONS=print_stacktrace=1"}, extra...)
 	stdout, stderr, exit, err := sandbox.Run(bin, "", nil, env, lim)
 	if err != nil {
 		return contract.Evidence{}, "", err

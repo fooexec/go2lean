@@ -18,3 +18,16 @@ func TestSanitizerReport(t *testing.T) {
 		}
 	}
 }
+
+// A race example's own exit status is not a crash (#434): late_store.c
+// returns what it read, so a run without a TSan report can exit 1.
+func TestAbnormalExit(t *testing.T) {
+	for _, c := range []struct {
+		exit int
+		want bool
+	}{{0, false}, {1, false}, {2, false}, {66, false}, {127, false}, {-1, true}, {128 + 6, true}, {128 + 11, true}} {
+		if got := abnormalExit(c.exit); got != c.want {
+			t.Errorf("abnormalExit(%d) = %v, want %v", c.exit, got, c.want)
+		}
+	}
+}
