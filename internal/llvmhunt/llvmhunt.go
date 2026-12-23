@@ -26,8 +26,12 @@ import (
 
 // Options configure the search.
 type Options struct {
-	Trials     int
-	Seed       int
+	Trials int
+	Seed   int
+	// Fuel bounds one run of the interpreter, in block entries and calls:
+	// a trial of the per-function search, a thread's step between two
+	// thread operations in the concurrent search. 0 is the engine's
+	// default (seqFuel, concStepFuel).
 	Fuel       int
 	Engine     string // random, exhaustive or all
 	ExhaustLen int
@@ -109,6 +113,44 @@ func (o Options) libObjects(work string, fuzzer bool) ([]string, error) {
 		objs = append(objs, obj)
 	}
 	return objs, nil
+}
+
+// The engines' default fuel (#437). A thread's step in the concurrent
+// search can be long: the code after the last thread operation (a check
+// loop after the joins) is one step, and device models poll a register
+// per access.
+const (
+	seqFuel      = 5000
+	concStepFuel = 100000
+	// concSchedSteps bounds the scheduling steps of one concurrent run.
+	concSchedSteps = 100000
+)
+
+func (o Options) fuelOr(def int) int {
+	if o.Fuel > 0 {
+		return o.Fuel
+	}
+	return def
+}
+
+// fuelLine says, when trials ran out of fuel, where, and how to give them
+// more: a property behind the bound is otherwise never reached (#437).
+func fuelLine(out, trials int, sites map[string]int, fuel int) string {
+	if out == 0 {
+		return ""
+	}
+	where := ""
+	if len(sites) > 0 {
+		keys := make([]string, 0, len(sites))
+		for k := range sites {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			return sites[keys[i]] > sites[keys[j]] || sites[keys[i]] == sites[keys[j]] && keys[i] < keys[j]
+		})
+		where = " (" + keys[0] + ")"
+	}
+	return fmt.Sprintf("%d of %d ran out of fuel before the end%s: raise -fuel (now %d)", out, trials, where, fuel)
 }
 
 // sanitizers are the clang flags of the replay and the fuzzer.
@@ -301,6 +343,9 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 				certificate = fmt.Sprintf("; exhaustive: no UB on all %.0f inputs", res.Domain)
 			}
 			fmt.Fprintf(log, "    no UB in %d trials (%d stuck, %d out of fuel)%s\n", res.Trials, res.Stuck, res.OutOfFuel, certificate)
+			if l := fuelLine(res.OutOfFuel, res.Trials, nil, opts.fuelOr(seqFuel)); l != "" {
+				fmt.Fprintf(log, "      %s\n", l)
+			}
 			// The record of a search that found nothing, as the Go line
 			// writes one: calibration reads it (#315).
 			ws.WriteHuntRecord(&contract.HuntRecord{
@@ -329,7 +374,7 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 			Property:          fmt.Sprintf("p_llvm_%s_%s_noub", key, fn.Name),
 			Frontend:          "llvm",
 			Engine:            res.Engine,
-			Fuel:              opts.Fuel,
+			Fuel:              opts.fuelOr(seqFuel),
 			Inputs:            res.Inputs,
 			Memory:            res.Memory,
 			ModelOutput:       res.ModelOutput,
@@ -422,6 +467,7 @@ type concResult struct {
 	Deadlocks      int            `json:"deadlocks"`
 	Stuck          int            `json:"stuck"`
 	OutOfFuel      int            `json:"out_of_fuel"`
+	FuelSites      map[string]int `json:"fuel_sites"`
 	StuckSites     map[string]int `json:"stuck_sites"`
 }
 
@@ -446,16 +492,15 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 		fmt.Fprintf(log, "  concurrent program without main: no race search\n")
 		return nil
 	}
-	trials, fuel := opts.Trials, opts.Fuel
+	trials, fuel := opts.Trials, opts.fuelOr(concStepFuel)
 	if trials == 0 {
 		trials = 200
 	}
-	if fuel == 0 {
-		fuel = 100000
-	}
+	// -fuel bounds a thread's step, the bound a long step meets; the
+	// scheduling steps of a run have their own (#437).
 	spec := map[string]any{
 		"model": key, "conc": true, "func": mainIdx,
-		"trials": trials, "seed": opts.Seed, "fuel": fuel,
+		"trials": trials, "seed": opts.Seed, "fuel": concSchedSteps, "stepFuel": fuel,
 	}
 	b, err := json.Marshal(spec)
 	if err != nil {
@@ -493,6 +538,9 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 		sort.Slice(sites, func(i, j int) bool { return res.StuckSites[sites[i]] > res.StuckSites[sites[j]] })
 		for _, site := range sites {
 			fmt.Fprintf(log, "      stuck %d× at %s\n", res.StuckSites[site], site)
+		}
+		if l := fuelLine(res.OutOfFuel, res.Trials, res.FuelSites, fuel); l != "" {
+			fmt.Fprintf(log, "      %s\n", l)
 		}
 		ws.WriteHuntRecord(&contract.HuntRecord{
 			Property: prop,
@@ -911,7 +959,7 @@ func search(leanDir, key string, fn llvmfe.Func, opts Options) (*searchResult, e
 	}
 	spec := map[string]any{
 		"model": key, "func": fn.Index, "gens": gens,
-		"trials": opts.Trials, "seed": opts.Seed, "fuel": opts.Fuel,
+		"trials": opts.Trials, "seed": opts.Seed, "fuel": opts.fuelOr(seqFuel),
 		"engine": opts.Engine, "exhaustLen": opts.ExhaustLen, "extra": consts,
 	}
 	if opts.Init >= 0 {

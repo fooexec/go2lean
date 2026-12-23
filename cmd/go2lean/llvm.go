@@ -20,7 +20,7 @@ func cmdLLVM(args []string) error {
 	workspace := fs.String("workspace", "out", "workspace directory for JSON records")
 	trials := fs.Int("trials", 2000, "random trials per function")
 	seed := fs.Int("seed", 42, "random seed")
-	fuel := fs.Int("fuel", 5000, "interpreter fuel (block entries + calls)")
+	fuel := fs.Int("fuel", 0, "interpreter fuel (block entries + calls) of a trial, or of a thread's step between two thread operations in the concurrent search (default 5000, concurrent 100000)")
 	engine := fs.String("engine", "all", "engine: random, exhaustive or all")
 	exhaustLen := fs.Int("exhaust-len", 3, "maximum buffer length in the exhaustive engine")
 	internal := fs.Bool("internal", false, "also search static functions (by default only the externally visible ones)")

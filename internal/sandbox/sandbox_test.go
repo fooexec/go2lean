@@ -155,3 +155,27 @@ func TestCopyPackageDataDirs(t *testing.T) {
 		}
 	}
 }
+
+// A binary named by a relative path (a relative -workspace) runs: the
+// sandbox makes it absolute before binding it and changing directory.
+func TestRunRelativeBinary(t *testing.T) {
+	if Mode() != ModeBwrap {
+		t.Skipf("sandbox mode %s", Mode())
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "ws", "poc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ws", "poc", "run.sh"), []byte("#!/bin/sh\necho ran\nexit 3\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wd, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(wd)
+	out, errOut, exit, err := Run(filepath.Join("ws", "poc", "run.sh"), "", nil, nil, Default)
+	if err != nil || exit != 3 || !strings.Contains(out, "ran") {
+		t.Fatalf("exit %d err %v stdout %q stderr %q", exit, err, out, errOut)
+	}
+}
