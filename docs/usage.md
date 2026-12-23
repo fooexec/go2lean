@@ -987,6 +987,23 @@ and is race-free too; `late_store.c` writes after unlocking the mutex and
 still races with a read under it (an unlock does not order accesses that
 come after it), the shape of ov5648's `state->streaming` fix in the kernel.
 
+The concurrent search has two bounds. `-fuel` bounds one thread's step,
+the blocks it runs between two thread operations (default 100000). The
+code after a program's last thread operation is one step: a check of a
+whole register file after the joins, or a driver polling a status
+register. The scheduling steps of a run have a bound of their own,
+100000. When trials run out of fuel before the end, the summary says how
+many, where, and what to raise; the property behind the bound was never
+checked there (#437, `examples/llvm/race/long_tail.c`):
+
+```
+    no race in 50 schedules (0 deadlocks, 0 stuck, 50 out of fuel)
+      50 of 50 ran out of fuel before the end (out of fuel in a thread step from @main#0 (examples/llvm/race/long_tail.c:33)): raise -fuel (now 5000)
+```
+
+The per-function search keeps 5000 as `-fuel`'s default, and prints the
+same line when its trials run out.
+
 A schedule on which the program fails without a data race is a finding
 too (#427): an `abort()` or failed assertion in `main` after the joins,
 or a memory error, that only that interleaving reaches. This is how an

@@ -31,3 +31,16 @@ func TestAbnormalExit(t *testing.T) {
 		}
 	}
 }
+
+// The line that says trials ran out of fuel names the commonest place
+// and the bound to raise (#437).
+func TestFuelLine(t *testing.T) {
+	if got := fuelLine(0, 2000, nil, 5000); got != "" {
+		t.Errorf("no trial out of fuel: %q", got)
+	}
+	got := fuelLine(2000, 2000, map[string]int{"out of fuel in a thread step from @main#3": 1990, "the run's 100000 scheduling steps": 10}, 100000)
+	want := "2000 of 2000 ran out of fuel before the end (out of fuel in a thread step from @main#3): raise -fuel (now 100000)"
+	if got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}

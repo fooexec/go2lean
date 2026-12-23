@@ -115,6 +115,7 @@ func bwrapArgs(w, bin, mod string, ro []string) []string {
 	}
 	for _, d := range ro {
 		if st, err := os.Stat(d); err == nil && st.IsDir() {
+			d = absPath(d)
 			args = append(args, "--ro-bind", d, d)
 		}
 	}
@@ -201,6 +202,12 @@ func RunCollect(bin, dir string, args, env []string, lim Limits, collect string)
 	if err := requireIsolation(Mode(), os.Getenv("GO2LEAN_SANDBOX")); err != nil {
 		return "", "", 0, nil, err
 	}
+	// The program runs in the sandbox's own directory: a relative path
+	// (a relative -workspace) would name nothing there, and bwrap could
+	// not bind it, so every run failed with bwrap's exit status 1.
+	if strings.ContainsRune(bin, filepath.Separator) {
+		bin = absPath(bin)
+	}
 	w, err := os.MkdirTemp("", "go2lean-sbx-")
 	if err != nil {
 		return "", "", 0, nil, err
@@ -277,6 +284,14 @@ func RunCollect(bin, dir string, args, env []string, lim Limits, collect string)
 		return ob.String(), eb.String(), -1, files, nil
 	}
 	return ob.String(), eb.String(), 0, files, err
+}
+
+// absPath is p made absolute, or p if that fails.
+func absPath(p string) string {
+	if a, err := filepath.Abs(p); err == nil {
+		return a
+	}
+	return p
 }
 
 // copyPackage copies dir's regular files and its testdata tree to dst.

@@ -597,8 +597,10 @@ structure ConcSpec where
   seed : Nat := 42
   /-- Scheduling steps per trial. -/
   fuel : Nat := 100000
-  /-- Blocks a thread may run between two scheduling points. -/
-  stepFuel : Nat := 5000
+  /-- Blocks a thread may run between two scheduling points (the frontend
+  passes `-fuel`, #437): code after the last thread operation, such as a
+  check loop after the joins, runs in one step. -/
+  stepFuel : Nat := 100000
 
 /-- Search the schedules of a C program for a data race. Each trial is a
 random interleaving, seeded by the trial's number; a race ends its trial
@@ -609,6 +611,7 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
   let mut stuck := 0
   let mut fuelOut := 0
   let mut sites : List (String × Nat) := []
+  let mut fuelSites : List (String × Nat) := []
   let mut assumed : Array String := #[]
   let heap := match initGlobals globals with
     | some (m, gptrs) => #[.unit, .mem m] ++ gptrs
@@ -646,22 +649,31 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
       -- read-modify-write of it is not (#427).
       if s.assumed.isEmpty then return hit k.tag
       if found.isNone then found := some (hit k.tag)
-    | .outOfFuel => fuelOut := fuelOut + 1
+    | .outOfFuel =>
+      fuelOut := fuelOut + 1
+      -- Where it ran out: a thread's step (stepGor names it), else the
+      -- run's scheduling steps.
+      let site := (s.stuck.getD s!"the run's {sp.fuel} scheduling steps").take 120 |>.toString
+      fuelSites := match fuelSites.lookup site with
+        | some n => fuelSites.map fun (k, c) => if k == site then (k, n + 1) else (k, c)
+        | none => if fuelSites.length < 20 then (site, 1) :: fuelSites else fuelSites
     | .ok _ => pure ()
   if let some j := found then
     return j.setObjVal! "havoc_dependent" true
   let top := (sites.toArray.qsort (fun a b => a.2 > b.2)).toList.take 3
+  let topFuel := (fuelSites.toArray.qsort (fun a b => a.2 > b.2)).toList.take 3
   return Json.mkObj [("found", false), ("trials", Json.num sp.trials),
     ("deadlocks", Json.num deadlocks), ("stuck", Json.num stuck),
     ("out_of_fuel", Json.num fuelOut), ("assumptions", Json.arr (assumed.map Json.str)),
-    ("stuck_sites", Json.mkObj (top.map fun (k, n) => (k, Json.num n)))]
+    ("stuck_sites", Json.mkObj (top.map fun (k, n) => (k, Json.num n))),
+    ("fuel_sites", Json.mkObj (topFuel.map fun (k, n) => (k, Json.num n)))]
 
 /-- The concurrent search's spec from the JSON the frontend writes. -/
 def concSpecOfJson (j : Json) : Except String ConcSpec := do
   let func ← j.getObjValAs? Nat "func"
   let opt (k : String) (d : Nat) : Nat := (j.getObjValAs? Nat k).toOption.getD d
   return { func := func, trials := opt "trials" 200, seed := opt "seed" 42,
-           fuel := opt "fuel" 100000, stepFuel := opt "stepFuel" 5000 }
+           fuel := opt "fuel" 100000, stepFuel := opt "stepFuel" 100000 }
 
 /-- The driver: `go2lean-llvm-search <spec.json>` with the spec naming a
 model of the registry. -/

@@ -424,6 +424,9 @@ load and store. It differs from the Go machine above where C does:
   built without debug information reports as before.
 - **End of a run**: `main`'s result; a thread blocked with none enabled is
   a deadlock, a thread still running after `main` returns a leak.
+  A run that exhausts a thread's step (`-fuel`, 100000 blocks by default)
+  or its scheduling steps (100000) is out of fuel, and the summary names
+  where (#437).
 - **Replay**: the real program under ThreadSanitizer, built with
   `-DG2L_REPLAY` so the shim forwards to pthreads and `__atomic_*`. The
   model's schedule is one interleaving of many; the free runs do not
