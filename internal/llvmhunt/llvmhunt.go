@@ -33,7 +33,7 @@ type Options struct {
 	// thread operations in the concurrent search. 0 is the engine's
 	// default (seqFuel, concStepFuel).
 	Fuel       int
-	Engine     string // random, exhaustive or all
+	Engine     string // random, exhaustive, pct or all (pct: the concurrent search only)
 	ExhaustLen int
 	// Init is the model index of the function run before each trial (a Go
 	// package's initialisation), or -1.
@@ -451,8 +451,13 @@ func fuzzLog(ws contract.Workspace, src, key string, fn llvmfe.Func, opts Option
 
 // concResult is the JSON line the concurrent search driver prints.
 type concResult struct {
-	Found       bool   `json:"found"`
-	Engine      string `json:"engine"`
+	Found  bool   `json:"found"`
+	Engine string `json:"engine"`
+	// Policy: the scheduler of the trial that found it ("uniform" or "pct
+	// depth D"), or of the search ("mixed", "uniform", "pct", #435).
+	Policy      string `json:"policy"`
+	Distinct    int    `json:"distinct"`
+	ThreadSteps []int  `json:"thread_steps"`
 	Trial       int    `json:"trial"`
 	Seed        int    `json:"seed"`
 	PanicAt     string `json:"panic_at"`
@@ -501,6 +506,7 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 	spec := map[string]any{
 		"model": key, "conc": true, "func": mainIdx,
 		"trials": trials, "seed": opts.Seed, "fuel": concSchedSteps, "stepFuel": fuel,
+		"policy": concPolicy(opts.Engine),
 	}
 	b, err := json.Marshal(spec)
 	if err != nil {
@@ -530,6 +536,9 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 		} else {
 			fmt.Fprintf(log, "    no race in %d schedules (%d deadlocks, %d stuck, %d out of fuel)\n",
 				res.Trials, res.Deadlocks, res.Stuck, res.OutOfFuel)
+		}
+		if l := coverageLine(res); l != "" {
+			fmt.Fprintf(log, "      %s\n", l)
 		}
 		sites := make([]string, 0, len(res.StuckSites))
 		for site := range res.StuckSites {
@@ -573,7 +582,7 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 	if err := ws.WriteCounterexample(cx); err != nil {
 		return err
 	}
-	fmt.Fprintf(log, "    conc: model data race at trial %d, %s\n", res.Trial, res.PanicAt)
+	fmt.Fprintf(log, "    conc: model data race at trial %d%s, %s\n", res.Trial, policyNote(res.Policy), res.PanicAt)
 	for _, a := range res.Assumptions {
 		fmt.Fprintf(log, "      rests on: %s\n", a)
 	}
@@ -622,7 +631,7 @@ func scheduleFailure(ws contract.Workspace, src, key, prop string, fuel int, res
 	if res.PanicAt != "" {
 		at = ", at " + res.PanicAt
 	}
-	fmt.Fprintf(log, "    conc: model %s on a schedule at trial %d (%d steps)%s\n", k, res.Trial, len(res.Schedule), at)
+	fmt.Fprintf(log, "    conc: model %s on a schedule at trial %d%s (%d steps)%s\n", k, res.Trial, policyNote(res.Policy), len(res.Schedule), at)
 	for _, a := range res.Assumptions {
 		fmt.Fprintf(log, "      rests on: %s\n", a)
 	}
@@ -941,6 +950,54 @@ func msanRun(dir string, srcs, env []string, opts Options) (contract.Evidence, s
 
 var msanFrame = regexp.MustCompile(`#0 0x[0-9a-f]+ in (\S+ \S+)`)
 
+// concPolicy is the concurrent search's scheduler for -engine (#435):
+// random is the uniform scheduler alone, pct the PCT one alone, anything
+// else alternates them.
+func concPolicy(engine string) string {
+	switch engine {
+	case "random":
+		return "uniform"
+	case "pct":
+		return "pct"
+	}
+	return "mixed"
+}
+
+// seqEngine is the sequential search's engine for -engine: pct names a
+// scheduler, so a sequential function runs all its engines.
+func seqEngine(engine string) string {
+	if engine == "pct" {
+		return "all"
+	}
+	return engine
+}
+
+// policyNote names the scheduler of a finding's trial when it was PCT.
+func policyNote(p string) string {
+	if strings.HasPrefix(p, "pct") {
+		return " (" + p + ")"
+	}
+	return ""
+}
+
+// coverageLine says what a search that found nothing covered: how many of
+// its schedules were distinct, and the most steps each thread took in one
+// (a thread that never got far was not tried late, #435).
+func coverageLine(res concResult) string {
+	if res.Distinct == 0 {
+		return ""
+	}
+	steps := make([]string, len(res.ThreadSteps))
+	for i, n := range res.ThreadSteps {
+		steps[i] = fmt.Sprintf("t%d %d", i, n)
+	}
+	sched := res.Policy
+	if sched == "mixed" {
+		sched = "uniform and PCT"
+	}
+	return fmt.Sprintf("%d distinct (%s); most steps per thread: %s", res.Distinct, sched, strings.Join(steps, ", "))
+}
+
 // abnormalExit: the run was killed by a signal (an abort, a fault), not a
 // status the program returned. Go reports a signal as -1; a sandbox that
 // runs the program as a child reports 128 plus the signal.
@@ -1012,7 +1069,7 @@ func search(leanDir, key string, fn llvmfe.Func, opts Options) (*searchResult, e
 	spec := map[string]any{
 		"model": key, "func": fn.Index, "gens": gens,
 		"trials": opts.Trials, "seed": opts.Seed, "fuel": opts.fuelOr(seqFuel),
-		"engine": opts.Engine, "exhaustLen": opts.ExhaustLen, "extra": consts,
+		"engine": seqEngine(opts.Engine), "exhaustLen": opts.ExhaustLen, "extra": consts,
 	}
 	if opts.Init >= 0 {
 		spec["init"] = opts.Init

@@ -1009,6 +1009,25 @@ and is race-free too; `late_store.c` writes after unlocking the mutex and
 still races with a read under it (an unlock does not order accesses that
 come after it), the shape of ov5648's `state->streaming` fix in the kernel.
 
+Trials alternate two schedulers (#435). A uniform trial picks the next
+thread at random among those that can move, so a short thread almost
+never runs after a long one's 60th step. A PCT trial gives each thread a
+random priority and demotes the running thread at up to two random
+steps, so the short thread runs late when the long one is demoted there.
+`-engine random` keeps the uniform scheduler alone, `-engine pct` the
+PCT one alone. A search that finds nothing says what it covered:
+`examples/llvm/race/late_short.c` is a 90-write refresh against a
+one-step watchdog that spoils it only during the last third.
+
+```
+$ go2lean llvm -engine random examples/llvm/race/late_short.c
+    no race in 2000 schedules (0 deadlocks, 0 stuck, 0 out of fuel)
+      61 distinct (uniform); most steps per thread: t0 185, t1 3
+$ go2lean llvm examples/llvm/race/late_short.c
+    conc: model explicit on a schedule at trial 11 (pct depth 3) (188 steps), at @main#6 (examples/llvm/race/late_short.c:52)
+    -> confirmed poc: examples/llvm/race/late_short.c:52: int main(void): Assertion `!spoiled' failed.
+```
+
 The concurrent search has two bounds. `-fuel` bounds one thread's step,
 the blocks it runs between two thread operations (default 100000). The
 code after a program's last thread operation is one step: a check of a

@@ -504,9 +504,49 @@ def schedChoice (pick : Nat → Nat → Nat) (s : HState Val) (arity : Nat) : Na
   let c := pick draw arity
   (c, { s with conc.arity := s.conc.arity.push arity })
 
+/-- How the next thread is chosen (#435). -/
+inductive Policy where
+  /-- Each draw is `pick draw arity` over the threads that can move: every
+  interleaving can come up, but a thread with few steps almost always
+  finishes before the deep steps of a long one. -/
+  | uniform (pick : Nat → Nat → Nat)
+  /-- PCT, probabilistic concurrency testing (Burckhardt et al., ASPLOS
+  2010): thread `i` starts at priority `base i`, and the movable thread of
+  the highest priority runs. After the step numbered by the `j`-th change
+  point, the thread that ran it drops to priority `changes.length - j`,
+  below every starting priority and below the earlier change points'
+  threads. With `d - 1` change points among `n` steps, a bug that needs
+  `d` orderings is hit with probability at least `1 / (k * n ^ (d - 1))`
+  for `k` threads: a short thread runs late when a long one is demoted at
+  the right step. `changes` is ascending. -/
+  | pct (base : Nat → Nat) (changes : List Nat)
+
+/-- Thread `i`'s PCT priority once the steps in `sched` have run. -/
+def pctPrio (sched : Array (Nat × String × List Nat × String)) (base : Nat → Nat)
+    (changes : List Nat) (i : Nat) : Nat :=
+  let rec go : List Nat → Nat → Nat → Nat
+    | [], _, p => p
+    | c :: cs, j, p =>
+      let p := match sched[c]? with
+        | some e => if e.1 == i then changes.length - j else p
+        | none => p
+      go cs (j + 1) p
+  go changes 0 (base i)
+
+/-- The thread to run among `cands` (at least two), under `pol`. -/
+def choose (pol : Policy) (s : HState Val) (cands : List Nat) : Nat × HState Val :=
+  match pol with
+  | .uniform pick =>
+    let (c, s) := schedChoice pick s cands.length
+    (cands[c % cands.length]!, s)
+  | .pct base changes =>
+    let prio := pctPrio s.conc.sched base changes
+    let best := cands.foldl (fun b i => if prio i > prio b then i else b) cands[0]!
+    (best, { s with conc.arity := s.conc.arity.push cands.length })
+
 /-- Schedule until no thread can move. `outOfFuel` when the steps run out
 (an unfair schedule spinning one thread ends here, not as a finding). -/
-def scheduleS (p : Prog) (h : Havoc Val) (pick : Nat → Nat → Nat) (stepFuel : Nat) :
+def scheduleS (p : Prog) (h : Havoc Val) (pol : Policy) (stepFuel : Nat) :
     Array Gor → Threads → HState Val → Nat → Res Val × HState Val
   | _, _, s, 0 => (.outOfFuel, s)
   | gs, th, s, n + 1 =>
@@ -520,15 +560,14 @@ def scheduleS (p : Prog) (h : Havoc Val) (pick : Nat → Nat → Nat) (stepFuel 
         else (.panic .deadlock, { s with panicAt := some (describeBlocked gs) })
       | none => (.panic .modelStuck, s)
     else
-      let (c, s) := if cands.length ≤ 1 then (0, s) else schedChoice pick s cands.length
-      let i := cands[c % cands.length]!
+      let (i, s) := if cands.length ≤ 1 then (cands[0]!, s) else choose pol s cands
       let name := pendingName gs[i]!
       match stepGor p h th gs i { s with conc.acc := #[] } stepFuel with
       | (.ok (gs', th'), s) =>
         -- `threadCreate` and `threadJoin` are C calls, part of the trace.
         let s := { s with conc.sched := s.conc.sched.push (i, name, [], "") }
         match raceStep gs gs' i name s with
-        | (.ok gs', s) => scheduleS p h pick stepFuel gs' th' s n
+        | (.ok gs', s) => scheduleS p h pol stepFuel gs' th' s n
         | (.error e, s) => (.panic .dataRace, { s with panicAt := some e })
       | (.error .other, s) => (.outOfFuel, s)
       | (.error k, s) =>
@@ -539,10 +578,10 @@ def scheduleS (p : Prog) (h : Havoc Val) (pick : Nat → Nat → Nat) (stepFuel 
 /-- Run function `fid` on `args` in the concurrent machine: the main thread
 and every thread it starts. `stepFuel` bounds one thread's run between two
 scheduling points; `fuel` bounds the scheduling steps of the run. -/
-def runConc (p : Prog) (h : Havoc Val) (pick : Nat → Nat → Nat) (fid : FuncId) (args : List Val)
+def runConc (p : Prog) (h : Havoc Val) (pol : Policy) (fid : FuncId) (args : List Val)
     (stepFuel fuel : Nat) (heap : Heap Val := #[]) : Res Val × HState Val :=
   match p.funcs[fid]? with
   | none => (.panic .modelStuck, { heap })
-  | some fn => scheduleS p h pick stepFuel #[{ frames := [entryFrame fn args], vc := #[1] }] {} { heap } fuel
+  | some fn => scheduleS p h pol stepFuel #[{ frames := [entryFrame fn args], vc := #[1] }] {} { heap } fuel
 
 end Go2Lean.LLVMConc

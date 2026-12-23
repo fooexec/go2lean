@@ -44,3 +44,28 @@ func TestFuelLine(t *testing.T) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
 }
+
+func TestConcPolicy(t *testing.T) {
+	for engine, want := range map[string]string{"random": "uniform", "pct": "pct", "all": "mixed", "exhaustive": "mixed", "": "mixed"} {
+		if got := concPolicy(engine); got != want {
+			t.Errorf("concPolicy(%q) = %q, want %q", engine, got, want)
+		}
+	}
+	if seqEngine("pct") != "all" || seqEngine("random") != "random" {
+		t.Errorf("seqEngine: pct runs every sequential engine, others pass through")
+	}
+	if policyNote("uniform") != "" || policyNote("pct depth 2") != " (pct depth 2)" {
+		t.Errorf("policyNote names a PCT trial only")
+	}
+}
+
+func TestCoverageLine(t *testing.T) {
+	res := concResult{Policy: "mixed", Distinct: 61, ThreadSteps: []int{185, 3}}
+	want := "61 distinct (uniform and PCT); most steps per thread: t0 185, t1 3"
+	if got := coverageLine(res); got != want {
+		t.Errorf("coverageLine = %q, want %q", got, want)
+	}
+	if got := coverageLine(concResult{}); got != "" {
+		t.Errorf("coverageLine of an old result = %q, want empty", got)
+	}
+}
