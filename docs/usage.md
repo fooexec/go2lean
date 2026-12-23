@@ -1097,6 +1097,43 @@ Build a kernel model with `-cflags -fno-strict-overflow` as the kernel
 is built, so a signed overflow is a wrong value, not undefined behaviour
 (above).
 
+The header also has the primitives kernel models used to hand-roll, each
+in the model and the replay build (#436). The header's comments say what
+each keeps of the kernel.
+- **A scheduling point**: `g2l_preempt()` (in `g2l.h`; `cond_resched()`
+  and `schedule()` here). A thread's code between two thread operations
+  is one step of the model, so a window the kernel can be preempted in
+  (after an unlock, between an unlocked load and its use) needs one.
+  `kernel_preempt.c` calls through an ops pointer copied under a lock
+  after the unlock, while another thread frees the table: found only with
+  the `cond_resched()` there, and confirmed by ASan on the schedule.
+- **RCU's read side**: `rcu_read_lock`/`unlock` (and `_bh`, `_sched`)
+  count open sections, `synchronize_rcu` waits until none is open,
+  `rcu_dereference` is an acquiring load and then a scheduling point,
+  `rcu_assign_pointer` a releasing store. `kernel_rcu.c` frees after
+  `synchronize_rcu()` and holds over 2000 schedules;
+  `kernel_rcu_early_free.c` frees at once and is a confirmed
+  use-after-free. `call_rcu` and `kfree_rcu` are not provided.
+- **`guard()` and `scoped_guard()`**: on `__attribute__((cleanup))`, for
+  `mutex`, the spinlock forms, `read_lock`/`write_lock`,
+  `rwsem_read`/`rwsem_write` and `rcu`. `kernel_guard.c` stores a field
+  after a `scoped_guard` block and reads it under `guard(mutex)`: a
+  confirmed race.
+- **Interrupts**: `request_irq`, `request_threaded_irq` and their `devm_`
+  forms register handlers on lines 0 to `G2L_NR_IRQS - 1` (4 by default,
+  with up to 2 `IRQF_SHARED` actions a line). The model's device thread
+  raises a line with `g2l_irq_fire(irq)`, which runs the hard handlers and
+  then each threaded handler that was woken. `synchronize_irq`,
+  `disable_irq`, `disable_irq_nosync`, `enable_irq`, `free_irq` and
+  `devm_free_irq` wait as the kernel's do, and `IRQF_ONESHOT` keeps the
+  line masked until the threaded handler returns. An interrupt fired while
+  the line is disabled is lost, not kept pending. `kernel_irq.c` tears
+  down with `disable_irq()` and holds; `kernel_irq_nosync.c` uses
+  `disable_irq_nosync()` and frees the buffer the threaded handler counts
+  into, a confirmed race. Run the remove path in a thread of its own, as
+  these do: `main`'s code between creating the device thread and joining
+  it is one step, which no handler can split.
+
 A real kbuild build never calls `g2l_kernel.h`'s names: `mutex_lock` and
 the `spin_lock`/`spin_unlock` family stay real, out-of-line, exported
 calls all the way to the kernel's own `kernel/locking/{mutex,spinlock}.c`

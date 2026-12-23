@@ -383,7 +383,12 @@ load and store. It differs from the Go machine above where C does:
   thread can run there, so the step's interleaving is fixed. A step ticks
   the thread's clock for its accesses, so an access after a release (in
   the thread's next step) is not ordered by that release: `unlock; x = 1`
-  still races with a read under the lock.
+  still races with a read under the lock. Because a step is atomic, a
+  window between two shim calls (an unlock and a call through a pointer
+  copied under the lock) is never split: `g2l_preempt()` is a shim call
+  that only ends the step (the core's `yield`, #436), for where the kernel
+  could be preempted. `g2l_kernel.h`'s `cond_resched()` and
+  `rcu_dereference()` use it.
 - **Frames**: a call to a function that can synchronise pushes a frame
   the thread resumes after a shim call; any other call runs to its end
   inside the step. A function can synchronise when it calls the shim or

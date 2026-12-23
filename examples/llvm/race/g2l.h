@@ -16,6 +16,12 @@
  * to the replay only: the model does not order accesses through it, so an
  * ordering that a fence alone provides can be reported as a race.
  *
+ * g2l_preempt() is a scheduling point and nothing else (#436): any thread
+ * may run next, and it orders no access. A model puts one where the
+ * kernel can be preempted between two steps that no lock separates (after
+ * an unlock, between an unlocked load and its use); a dummy lock and
+ * unlock there would also order the two sides.
+ *
  * A thread handle is the address of a g2l_thread_t variable, so that the
  * model can identify the thread a join waits for; a create into the same
  * variable twice would reuse that identity.
@@ -28,6 +34,7 @@
 #ifdef G2L_REPLAY
 
 #include <pthread.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -40,7 +47,7 @@ typedef pthread_mutex_t g2l_mutex_t;
  * schedule, the thread numbers of its steps ("0 0 1 2 1 ..."; main is 0,
  * the others are numbered in creation order), each thread runs only on
  * its turns: a step starts at a thread operation (thread start, create,
- * join, lock, unlock) and runs to the next one, as a step of the model
+ * join, lock, unlock, g2l_preempt) and runs to the next one, as a step of the model
  * does, so the real program takes the model's interleaving. Once the
  * schedule is used up, or without G2L_SCHEDULE, threads run freely. One
  * translation unit holds the scheduler (its state is per unit). Under
@@ -274,6 +281,11 @@ static inline void __g2l_mutex_lock(g2l_mutex_t *m) {
 }
 static inline void __g2l_mutex_unlock(g2l_mutex_t *m) { __g2l_op(); pthread_mutex_unlock(m); }
 static inline void __g2l_fence(void) { __atomic_thread_fence(__ATOMIC_SEQ_CST); }
+static inline void __g2l_yield(void) {
+  __g2l_op();
+  if (!__g2l_sched_on())
+    sched_yield();
+}
 
 #else /* the model build: markers the frontend lowers */
 
@@ -286,6 +298,7 @@ void __g2l_mutex_init(g2l_mutex_t *m);
 void __g2l_mutex_lock(g2l_mutex_t *m);
 void __g2l_mutex_unlock(g2l_mutex_t *m);
 void __g2l_fence(void);
+void __g2l_yield(void);
 int32_t __g2l_atomic_load4(const void *p);
 int64_t __g2l_atomic_load8(const void *p);
 void __g2l_atomic_store4(void *p, int32_t v);
@@ -299,6 +312,7 @@ void __g2l_atomic_store8(void *p, int64_t v);
 #define g2l_mutex_lock(m) __g2l_mutex_lock((m))
 #define g2l_mutex_unlock(m) __g2l_mutex_unlock((m))
 #define g2l_fence() __g2l_fence()
+#define g2l_preempt() __g2l_yield()
 
 #ifdef G2L_REPLAY
 
