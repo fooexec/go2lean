@@ -407,6 +407,16 @@ load and store. It differs from the Go machine above where C does:
   exit status 86 instead of hanging it (#440): the thread with the turn
   waits for a held lock or an unfinished join, or the turn falls to a
   thread that does not exist or has returned.
+- **Schedulers** (#435): trials alternate two. A uniform trial picks
+  among the threads that can move at random, so a thread with a few steps
+  almost always finishes before the deep steps of a long one. A PCT trial
+  (probabilistic concurrency testing, Burckhardt et al. 2010) gives each
+  thread a random priority and runs the highest that can move. After each
+  of 0 to 2 change points, steps drawn within the longest run so far, the
+  thread that ran drops below every other. A bug that needs `d` orderings
+  is then hit with probability at least `1/(k·n^(d-1))` for `k` threads
+  and `n` steps. A search that finds nothing says how many of its
+  schedules were distinct and the most steps each thread took in one.
 - **Operations**: `threadCreate` ticks both clocks and registers the child
   under the handle; `threadJoin` blocks until that thread has ended, then
   ticks the joined clock; `lock` blocks while another thread holds the

@@ -601,10 +601,32 @@ structure ConcSpec where
   passes `-fuel`, #437): code after the last thread operation, such as a
   check loop after the joins, runs in one step. -/
   stepFuel : Nat := 100000
+  /-- Which schedulers the trials use (#435): `mixed` alternates a uniform
+  trial and a PCT one, `uniform` and `pct` use one only. -/
+  policy : String := "mixed"
 
-/-- Search the schedules of a C program for a data race. Each trial is a
-random interleaving, seeded by the trial's number; a race ends its trial
-and is reported with the schedule that led to it. -/
+/-- Trial `t`'s scheduler. A uniform trial keeps its seed's draws (trial 0
+is the same under every policy). A PCT trial gives each thread a random
+priority and takes 0, 1 or 2 change points in turn (bug depth 1 to 3)
+among the `len` steps the longest trial so far took. -/
+def policyOf (sp : ConcSpec) (t len : Nat) : Go2Lean.LLVMConc.Policy × Nat :=
+  let pctTrial := match sp.policy with
+    | "uniform" => false
+    | "pct" => true
+    | _ => t % 2 == 1
+  if !pctTrial then (.uniform (pickOf sp.seed t), 0) else
+  let k := if sp.policy == "pct" then t else t / 2
+  let d := k % 3
+  let h (x : Nat) := mix64 (sp.seed * 1000003 + t * 7919 + x * 104729 + 0x632be59bd9b4e019)
+  -- Distinct starting priorities above every demoted one (at most d).
+  let base (i : Nat) := (h (1000 + i) % 1048576) * 4096 + i % 4096 + d + 1
+  let changes := ((List.range d).map fun j => h j % (max len 1)).mergeSort (· ≤ ·)
+  (.pct base changes, d + 1)
+
+/-- Search the schedules of a C program for a data race. Each trial is an
+interleaving drawn by its scheduler (`policyOf`), seeded by the trial's
+number; a race ends its trial and is reported with the schedule that led
+to it. -/
 def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := Id.run do
   let mut found : Option Json := none
   let mut deadlocks := 0
@@ -613,16 +635,33 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
   let mut sites : List (String × Nat) := []
   let mut fuelSites : List (String × Nat) := []
   let mut assumed : Array String := #[]
+  -- What the trials covered: the longest run (PCT's change points fall
+  -- within it), the distinct schedules, each thread's most steps.
+  let mut longest := 0
+  let mut seen : Std.HashSet UInt64 := {}
+  let mut depth : Array Nat := #[]
   let heap := match initGlobals globals with
     | some (m, gptrs) => #[.unit, .mem m] ++ gptrs
     | none => #[]
   for t in [0:sp.trials] do
     let h := havocOf (sp.seed + t) p.havocWidths
-    let (r, s) := Go2Lean.LLVMConc.runConc p h (pickOf sp.seed t) sp.func [] sp.stepFuel sp.fuel heap
+    let (pol, bugDepth) := policyOf sp t longest
+    let (r, s) := Go2Lean.LLVMConc.runConc p h pol sp.func [] sp.stepFuel sp.fuel heap
+    longest := max longest s.conc.sched.size
+    seen := seen.insert (s.conc.sched.foldl (fun a e => mixHash a (hash e.1)) 7)
+    let mut per : Array Nat := #[]
+    for e in s.conc.sched do
+      while per.size ≤ e.1 do per := per.push 0
+      per := per.modify e.1 (· + 1)
+    for i in [0:per.size] do
+      if depth.size ≤ i then depth := depth.push 0
+      depth := depth.set! i (max depth[i]! per[i]!)
+    let policyName := if bugDepth == 0 then "uniform" else s!"pct depth {bugDepth}"
     for a in s.assumed do
       if !assumed.contains a && assumed.size < 32 then assumed := assumed.push a
     let hit (tag : String) : Json :=
       Json.mkObj [("found", true), ("engine", "conc"), ("trial", t), ("seed", sp.seed),
+        ("policy", Json.str policyName),
         ("model_output", Json.mkObj [("res", "panic"), ("panic", tag)]),
         ("panic_at", (s.panicAt.map Json.str).getD Json.null),
         ("schedule", Json.arr (s.conc.sched.map fun (i, name, _, _) =>
@@ -663,6 +702,8 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
   let top := (sites.toArray.qsort (fun a b => a.2 > b.2)).toList.take 3
   let topFuel := (fuelSites.toArray.qsort (fun a b => a.2 > b.2)).toList.take 3
   return Json.mkObj [("found", false), ("trials", Json.num sp.trials),
+    ("policy", Json.str sp.policy), ("distinct", Json.num seen.size),
+    ("thread_steps", Json.arr (depth.map fun (n : Nat) => toJson n)),
     ("deadlocks", Json.num deadlocks), ("stuck", Json.num stuck),
     ("out_of_fuel", Json.num fuelOut), ("assumptions", Json.arr (assumed.map Json.str)),
     ("stuck_sites", Json.mkObj (top.map fun (k, n) => (k, Json.num n))),
@@ -673,7 +714,8 @@ def concSpecOfJson (j : Json) : Except String ConcSpec := do
   let func ← j.getObjValAs? Nat "func"
   let opt (k : String) (d : Nat) : Nat := (j.getObjValAs? Nat k).toOption.getD d
   return { func := func, trials := opt "trials" 200, seed := opt "seed" 42,
-           fuel := opt "fuel" 100000, stepFuel := opt "stepFuel" 100000 }
+           fuel := opt "fuel" 100000, stepFuel := opt "stepFuel" 100000,
+           policy := (j.getObjValAs? String "policy").toOption.getD "mixed" }
 
 /-- The driver: `go2lean-llvm-search <spec.json>` with the spec naming a
 model of the registry. -/

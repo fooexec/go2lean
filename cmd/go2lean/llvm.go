@@ -21,7 +21,7 @@ func cmdLLVM(args []string) error {
 	trials := fs.Int("trials", 2000, "random trials per function")
 	seed := fs.Int("seed", 42, "random seed")
 	fuel := fs.Int("fuel", 0, "interpreter fuel (block entries + calls) of a trial, or of a thread's step between two thread operations in the concurrent search (default 5000, concurrent 100000)")
-	engine := fs.String("engine", "all", "engine: random, exhaustive or all")
+	engine := fs.String("engine", "all", "engine: random, exhaustive or all; for main's concurrent search, random is the uniform scheduler, pct the PCT one, and all alternates them")
 	exhaustLen := fs.Int("exhaust-len", 3, "maximum buffer length in the exhaustive engine")
 	internal := fs.Bool("internal", false, "also search static functions (by default only the externally visible ones)")
 	specsOnly := fs.Bool("specs-only", false, "search only the functions marked annotate(\"go2lean:spec\")")
