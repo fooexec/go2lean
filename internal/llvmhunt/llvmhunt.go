@@ -44,6 +44,11 @@ type Options struct {
 	// spec file includes the library, whose own functions it does not
 	// mean to search.
 	SpecsOnly bool
+	// EachFunc also searches, one by one, the functions of a program
+	// whose main runs threads (#441). By default the concurrent search of
+	// main stands for them: called alone on arbitrary inputs, a handler
+	// meets states its callers never make (a NULL device, say).
+	EachFunc bool
 	// Fuzz runs libFuzzer for this long on each function the model
 	// search found no confirmed violation in (#270): it held, its domain
 	// was exhausted (which covers small inputs only), its violation did
@@ -96,7 +101,7 @@ func (o Options) libObjects(work string, fuzzer bool) ([]string, error) {
 	for i, src := range o.Lib {
 		obj := filepath.Join(dir, fmt.Sprintf("%03d_%s.o", i, strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))))
 		if _, err := os.Stat(obj); err != nil {
-			args := append(append(append([]string{"-g", "-O1", "-fno-omit-frame-pointer", "-w", "-c"}, san...), o.CFlags...), src, "-o", obj)
+			args := append(append(append([]string{"-g", "-O1", "-DG2L_REPLAY", "-fno-omit-frame-pointer", "-w", "-c"}, san...), o.CFlags...), src, "-o", obj)
 			if out, err := exec.Command("clang", args...).CombinedOutput(); err != nil {
 				return nil, fmt.Errorf("clang %s: %v\n%s", src, err, firstLine(string(out)))
 			}
@@ -242,9 +247,15 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 			return err
 		}
 	}
-	skipped := 0
+	skipped, threaded := 0, 0
 	for _, fn := range model.Funcs {
 		if fn.Builtin || opts.SpecsOnly && !fn.Spec {
+			continue
+		}
+		if model.Concurrent && hasMain && fn.Name != "main" && !fn.Spec && !opts.EachFunc {
+			// main runs the program's threads: its concurrent search
+			// above stands for the functions they call (#441).
+			threaded++
 			continue
 		}
 		if fn.Internal && !opts.Internal && !fn.Spec {
@@ -353,6 +364,9 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 				return err
 			}
 		}
+	}
+	if threaded > 0 {
+		fmt.Fprintf(log, "  %d functions not searched one by one: main runs the threads (-each-func searches them)\n", threaded)
 	}
 	if skipped > 0 {
 		fmt.Fprintf(log, "  %d static functions not searched (-internal searches them)\n", skipped)
@@ -606,6 +620,12 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 	case report != "":
 		v.Status = contract.VerdictConfirmed
 		v.Evidence.PanicMsg = report
+	case scheduleStuck(stderr) != "":
+		// The shim found the schedule cannot go on (#440): the thread
+		// with the turn waits for what only another thread can do.
+		v.Status = contract.VerdictInconclusive
+		v.Diagnosis = &contract.Diagnosis{Reason: "schedule_not_followed"}
+		v.Evidence.PanicMsg = scheduleStuck(stderr)
 	case strings.Contains(stderr, "wall-clock limit"):
 		// The real program did not follow the schedule to its end: a
 		// thread operation the shim does not see, or a model step the
@@ -633,6 +653,29 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 
 // tsanReport is the line ThreadSanitizer prints when it finds a race.
 const tsanReport = "WARNING: ThreadSanitizer: data race"
+
+// scheduleStuck is the shim's line when the real program cannot follow
+// the schedule (#440; g2l.h's __g2l_stuck_locked), or "".
+func scheduleStuck(stderr string) string {
+	if i := strings.Index(stderr, "G2L_SCHEDULE: step "); i >= 0 {
+		return firstLine(stderr[i:])
+	}
+	return ""
+}
+
+// notFollowed: the run on the schedule stopped (the shim's message) or
+// hung before the program got through it; another run would do the same.
+func notFollowed(v *contract.Verdict, stderr string) bool {
+	why := scheduleStuck(stderr)
+	if why == "" && strings.Contains(stderr, "wall-clock limit") {
+		why = "the run on the schedule timed out"
+	}
+	if why == "" {
+		return false
+	}
+	v.Observed["schedule_not_followed"] = why
+	return true
+}
 
 // Race replay budget (#434): a race the model found in a window of a few
 // instructions is rarely hit by one free-running execution, so the replay
@@ -745,11 +788,12 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 		if err != nil {
 			return nil, err
 		}
-		if strings.Contains(stderr, "wall-clock limit") {
-			// The real program did not follow the schedule (#440).
-			break
-		}
+		// A report printed before the run stopped is still the race.
 		if !strings.Contains(stderr, tsanReport) {
+			if notFollowed(v, stderr) {
+				// Then the consequence run cannot follow it either.
+				return v, ws.WriteVerdict(v)
+			}
 			continue
 		}
 		v.Status = contract.VerdictConfirmed
@@ -771,11 +815,10 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 		if err != nil {
 			return nil, err
 		}
-		if strings.Contains(stderr, "wall-clock limit") {
-			// The real program did not follow the schedule (#440).
+		report := sanitizerReport(stderr)
+		if report == "" && notFollowed(v, stderr) {
 			break
 		}
-		report := sanitizerReport(stderr)
 		if report == "" && !abnormalExit(ev.Exit) {
 			continue
 		}
@@ -1047,8 +1090,10 @@ func replay(ws contract.Workspace, src string, fn llvmfe.Func, cx *contract.Coun
 	if err != nil {
 		return nil, err
 	}
-	buildArgs := append(append(append([]string{"-g", "-O0"}, opts.sanitizers(false)...), opts.CFlags...), "-fno-omit-frame-pointer", "-w", harness)
-	build := exec.Command("clang", append(append(append(buildArgs, libObjs...), "-o", bin, "-lm"), opts.LDFlags...)...)
+	// -DG2L_REPLAY and -lpthread as the other replays: a function that
+	// reaches the concurrency shim links against pthreads (#441).
+	buildArgs := append(append(append([]string{"-g", "-O0", "-DG2L_REPLAY"}, opts.sanitizers(false)...), opts.CFlags...), "-fno-omit-frame-pointer", "-w", harness)
+	build := exec.Command("clang", append(append(append(buildArgs, libObjs...), "-o", bin, "-lm", "-lpthread"), opts.LDFlags...)...)
 	if out, err := build.CombinedOutput(); err != nil {
 		v.Status = contract.VerdictInconclusive
 		v.Evidence = contract.Evidence{Cmd: strings.Join(build.Args, " "), Exit: -1, StderrTail: tail(string(out))}

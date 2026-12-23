@@ -28,7 +28,10 @@
 #ifdef G2L_REPLAY
 
 #include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
+#include <unistd.h>
 
 typedef pthread_t g2l_thread_t;
 typedef pthread_mutex_t g2l_mutex_t;
@@ -42,14 +45,26 @@ typedef pthread_mutex_t g2l_mutex_t;
  * schedule is used up, or without G2L_SCHEDULE, threads run freely. One
  * translation unit holds the scheduler (its state is per unit). Under
  * ThreadSanitizer the hand-off is hidden (below), so a race on the
- * schedule is reported. */
+ * schedule is reported.
+ *
+ * A schedule the program cannot follow (another build's, or one that
+ * diverged) stops the run instead of hanging it (#440): while the schedule
+ * lasts only the thread with the turn runs, so if it waits for a lock that
+ * is held, or joins a thread that has not finished, no other thread can
+ * ever take the turn. The run prints why on stderr and exits with
+ * G2L_SCHEDULE_STUCK; so does a turn that reaches no thread operation in
+ * G2L_SCHEDULE_GRACE seconds (default 10), blocked somewhere else. */
+#define G2L_SCHEDULE_STUCK 86
+#define __G2L_MAX_THREADS 1024
 struct __g2l_sched {
   pthread_mutex_t mu;
   pthread_cond_t cv;
   int order[4096];
-  int n, step, next_id, on;
+  int n, step, next_id, on, grace;
+  pthread_t tid[__G2L_MAX_THREADS];
+  char done[__G2L_MAX_THREADS];
 };
-static struct __g2l_sched __g2l_s = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, { 0 }, 0, 0, 1, -1 };
+static struct __g2l_sched __g2l_s = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, { 0 }, 0, 0, 1, -1, 10, { 0 }, { 0 } };
 static __thread int __g2l_me;
 
 static inline int __g2l_sched_on(void) {
@@ -65,6 +80,9 @@ static inline int __g2l_sched_on(void) {
       e = end;
     }
     __g2l_s.on = __g2l_s.n > 0;
+    e = getenv("G2L_SCHEDULE_GRACE");
+    if (e && atoi(e) > 0)
+      __g2l_s.grace = atoi(e);
   }
   return __g2l_s.on;
 }
@@ -101,25 +119,90 @@ void AnnotateIgnoreWritesEnd(const char *file, int line);
 #define __G2L_SYNC_HIDDEN_END() ((void)0)
 #endif
 
+/* The schedule cannot go on: say why, as the thread that has the turn,
+ * and stop the run. Called with __g2l_s.mu held. */
+static inline void __g2l_stuck_locked(int who, const char *why, int arg) {
+  fprintf(stderr, "G2L_SCHEDULE: step %d: thread %d ", __g2l_s.step, who);
+  fprintf(stderr, why, arg);
+  fprintf(stderr, "; the schedule does not apply to this program\n");
+  fflush(stderr);
+  __G2L_SYNC_HIDDEN_END(); /* TSan checks the ignores at exit */
+  _exit(G2L_SCHEDULE_STUCK);
+}
+
 /* Wait for this thread's next turn. */
 static inline void __g2l_turn(void) {
+  int seen;
+  struct timespec idle;
   __G2L_SYNC_HIDDEN_BEGIN();
   pthread_mutex_lock(&__g2l_s.mu);
-  while (__g2l_s.step < __g2l_s.n && __g2l_s.order[__g2l_s.step] != __g2l_me)
-    pthread_cond_wait(&__g2l_s.cv, &__g2l_s.mu);
+  seen = __g2l_s.step;
+  clock_gettime(CLOCK_MONOTONIC, &idle);
+  while (__g2l_s.step < __g2l_s.n && __g2l_s.order[__g2l_s.step] != __g2l_me) {
+    struct timespec now, until;
+    int next = __g2l_s.order[__g2l_s.step];
+    /* Only a running thread creates one or takes a turn: a turn for a
+     * thread that does not exist (yet) or has returned is never taken. */
+    if (next < 0 || next >= __g2l_s.next_id)
+      __g2l_stuck_locked(next, "has the turn but was not created", 0);
+    if (next > 0 && next < __G2L_MAX_THREADS && __g2l_s.done[next])
+      __g2l_stuck_locked(next, "has the turn but has returned", 0);
+    clock_gettime(CLOCK_REALTIME, &until);
+    until.tv_sec += 1;
+    pthread_cond_timedwait(&__g2l_s.cv, &__g2l_s.mu, &until);
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (__g2l_s.step != seen) {
+      seen = __g2l_s.step;
+      idle = now;
+    } else if (__g2l_s.step < __g2l_s.n && now.tv_sec - idle.tv_sec >= __g2l_s.grace) {
+      __g2l_stuck_locked(__g2l_s.order[__g2l_s.step], "reached no thread operation in %d s", __g2l_s.grace);
+    }
+  }
   pthread_mutex_unlock(&__g2l_s.mu);
   __G2L_SYNC_HIDDEN_END();
 }
 
-/* End this thread's step. */
-static inline void __g2l_step_end(void) {
+/* End this thread's step; a thread that returns is done. */
+static inline void __g2l_step_end_as(int finished) {
   __G2L_SYNC_HIDDEN_BEGIN();
   pthread_mutex_lock(&__g2l_s.mu);
+  if (finished && __g2l_me > 0 && __g2l_me < __G2L_MAX_THREADS)
+    __g2l_s.done[__g2l_me] = 1;
   if (__g2l_s.step < __g2l_s.n)
     __g2l_s.step++;
   pthread_cond_broadcast(&__g2l_s.cv);
   pthread_mutex_unlock(&__g2l_s.mu);
   __G2L_SYNC_HIDDEN_END();
+}
+static inline void __g2l_step_end(void) { __g2l_step_end_as(0); }
+
+/* With the turn held and the schedule not used up, a wait that the
+ * running thread cannot satisfy by itself never ends: stop the run.
+ * blocked: 1 for a lock that is held, 2 for a join of thread arg. */
+static inline void __g2l_check_wait(int blocked, int arg) {
+  __G2L_SYNC_HIDDEN_BEGIN();
+  pthread_mutex_lock(&__g2l_s.mu);
+  if (__g2l_s.step < __g2l_s.n) {
+    if (blocked == 1)
+      __g2l_stuck_locked(__g2l_me, "waits for a lock that is held", 0);
+    if (blocked == 2 && !__g2l_s.done[arg])
+      __g2l_stuck_locked(__g2l_me, "joins thread %d, which has not finished", arg);
+  }
+  pthread_mutex_unlock(&__g2l_s.mu);
+  __G2L_SYNC_HIDDEN_END();
+}
+
+/* The schedule's number of a thread, 0 if it has none. */
+static inline int __g2l_id_of(pthread_t t) {
+  int id = 0, i;
+  __G2L_SYNC_HIDDEN_BEGIN();
+  pthread_mutex_lock(&__g2l_s.mu);
+  for (i = 1; i < __g2l_s.next_id && i < __G2L_MAX_THREADS; i++)
+    if (pthread_equal(__g2l_s.tid[i], t))
+      id = i;
+  pthread_mutex_unlock(&__g2l_s.mu);
+  __G2L_SYNC_HIDDEN_END();
+  return id;
 }
 
 /* A thread operation: the end of one step and the start of the next. */
@@ -143,12 +226,13 @@ static inline void *__g2l_thread_main(void *p) {
   __g2l_me = st.id;
   __g2l_turn();
   r = st.fn(st.arg);
-  __g2l_step_end();
+  __g2l_step_end_as(1);
   return r;
 }
 
 static inline void __g2l_thread_create(g2l_thread_t *t, void *(*fn)(void *), void *arg) {
   struct __g2l_start *st;
+  int id;
   __g2l_op();
   if (!__g2l_sched_on()) {
     pthread_create(t, NULL, fn, arg);
@@ -157,12 +241,37 @@ static inline void __g2l_thread_create(g2l_thread_t *t, void *(*fn)(void *), voi
   st = (struct __g2l_start *)malloc(sizeof *st);
   st->fn = fn;
   st->arg = arg;
-  st->id = __g2l_s.next_id++;
-  pthread_create(t, NULL, __g2l_thread_main, st);
+  __G2L_SYNC_HIDDEN_BEGIN();
+  pthread_mutex_lock(&__g2l_s.mu);
+  st->id = id = __g2l_s.next_id++;
+  pthread_mutex_unlock(&__g2l_s.mu);
+  __G2L_SYNC_HIDDEN_END();
+  pthread_create(t, NULL, __g2l_thread_main, st); /* the thread frees st */
+  if (id < __G2L_MAX_THREADS) {
+    __G2L_SYNC_HIDDEN_BEGIN();
+    pthread_mutex_lock(&__g2l_s.mu);
+    __g2l_s.tid[id] = *t;
+    pthread_mutex_unlock(&__g2l_s.mu);
+    __G2L_SYNC_HIDDEN_END();
+  }
 }
-static inline void __g2l_thread_join(g2l_thread_t *t) { __g2l_op(); pthread_join(*t, NULL); }
+static inline void __g2l_thread_join(g2l_thread_t *t) {
+  int id;
+  __g2l_op();
+  if (__g2l_sched_on() && (id = __g2l_id_of(*t)) > 0)
+    __g2l_check_wait(2, id);
+  pthread_join(*t, NULL);
+}
 static inline void __g2l_mutex_init(g2l_mutex_t *m) { pthread_mutex_init(m, NULL); }
-static inline void __g2l_mutex_lock(g2l_mutex_t *m) { __g2l_op(); pthread_mutex_lock(m); }
+static inline void __g2l_mutex_lock(g2l_mutex_t *m) {
+  __g2l_op();
+  if (__g2l_sched_on()) {
+    if (pthread_mutex_trylock(m) == 0)
+      return;
+    __g2l_check_wait(1, 0);
+  }
+  pthread_mutex_lock(m);
+}
 static inline void __g2l_mutex_unlock(g2l_mutex_t *m) { __g2l_op(); pthread_mutex_unlock(m); }
 static inline void __g2l_fence(void) { __atomic_thread_fence(__ATOMIC_SEQ_CST); }
 

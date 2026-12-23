@@ -786,7 +786,12 @@ go build -tags llvm18 -o go2lean ./cmd/go2lean
 
 Each externally visible function is searched for inputs with undefined
 behaviour (`-internal` adds the `static` ones, whose callers' invariants
-are not in their parameters). Parameters are generated from their C types,
+are not in their parameters). In a program whose `main` runs threads,
+the concurrent search of `main` stands for the functions it calls, and
+the others are not searched one by one: a driver's exported helper,
+called alone on a NULL device its callers never pass, would only add
+noise beside the concurrent verdict. The run says how many it left
+(`-each-func` searches them; #441, `examples/llvm/race/exported_helper.c`). Parameters are generated from their C types,
 read from the debug information of a `-g` build:
 - a pointer to a struct is that struct, member by member, its pointer
   members null or a further object, to depth 2;
@@ -1004,9 +1009,23 @@ turns. A step starts at a thread operation (thread start, create, join,
 lock, unlock) and runs to the next, as a step of the model does. The
 schedule is saved as `schedule.txt` in the PoC directory, so
 `G2L_SCHEDULE="$(cat schedule.txt)" ./poc` reruns it. The run confirms the
-finding when it fails the same way, and is spurious when it does not. A
-thread operation the shim does not see (a raw `pthread_mutex_lock`)
-breaks the correspondence, and the run then times out as inconclusive.
+finding when it fails the same way, and is spurious when it does not.
+A schedule the program cannot follow (another build's, such as the plain
+build's schedule on a fixed one, or a model step the real code does not
+take) stops the run instead of hanging it (#440). While the schedule
+lasts only the thread with the turn runs, so when it waits for a lock
+that is held, joins a thread that has not finished, or the turn falls to
+a thread not yet created or already returned, nothing can go on. The
+shim then prints why and exits with status 86, and the verdict is
+inconclusive (`schedule_not_followed`):
+
+```
+G2L_SCHEDULE: step 4: thread 1 waits for a lock that is held; the schedule does not apply to this program
+```
+
+A turn that reaches no thread operation in `G2L_SCHEDULE_GRACE` seconds
+(10 by default; a thread operation the shim does not see, such as a raw
+`pthread_mutex_lock`) stops the same way.
 `examples/llvm/race/lost_update.c` is that shape: an interrupt path
 writes a control register back from a stale read while an op sets its
 enable bit under the subsystem lock.
