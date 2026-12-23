@@ -90,6 +90,12 @@ inductive Op where
   /-- A pointer made from an integer constant (TinyGo's GC layout tags).
   Its value has no object: an access through it is stuck, never UB. -/
   | opaque
+  /-- A pointer made from a nonzero integer constant in C (#438): a
+  sentinel such as the kernel's `(void *)1` for "bound", or a loop flag.
+  It points into no object (object 0) at that address, so it compares,
+  stores and is passed as a pointer, and only an access through it is an
+  error (a null-page dereference, as on the real machine). -/
+  | addr (a : Nat)
   /-- Arithmetic. `cUB`: overflow the flags make poison is C's undefined
   behaviour. -/
   | add (nsw nuw cUB : Bool)
@@ -616,6 +622,7 @@ def denote (_ : Unit) (heap : Heap Val) : Op → List Val → Res (Val × Heap V
   | .poison w, [] => .ok (.int w .poison, heap)
   | .null, [] => .ok (.ptr Veir.Data.LLVM.Ptr.null, heap)
   | .opaque, [] => .ok (.unit, heap)
+  | .addr a, [] => .ok (.ptr (.val ⟨0, UInt64.ofNat a⟩), heap)
   | .add nsw nuw cUB, args => flagged (fun a b => Veir.Data.LLVM.Int.add a b nsw nuw) cUB heap args
   | .sub nsw nuw cUB, args => flagged (fun a b => Veir.Data.LLVM.Int.sub a b nsw nuw) cUB heap args
   | .mul nsw nuw cUB, args => flagged (fun a b => Veir.Data.LLVM.Int.mul a b nsw nuw) cUB heap args

@@ -527,8 +527,19 @@ func (t *fnState) val(v llvm.Value) int {
 		// undef may be any pointer; null is one of its values.
 		t.emit(d, ".null")
 	case !v.IsAConstantExpr().IsNil() && v.Opcode() == llvm.IntToPtr:
-		// TinyGo passes GC layout tags as inttoptr constants; nothing the
-		// model runs dereferences them.
+		// An integer constant as a pointer. A C sentinel such as the
+		// kernel's (void *)1 for "bound" is a pointer at that address in
+		// no object, which compares and stores as one (#438); TinyGo's GC
+		// layout tags are the same constants, never dereferenced. A
+		// constant that is not a plain integer stays opaque.
+		if c := v.Operand(0); !c.IsAConstantInt().IsNil() && c.Type().IntTypeWidth() <= 64 {
+			if a := c.ZExtValue(); a == 0 {
+				t.emit(d, ".null")
+			} else {
+				t.emit(d, fmt.Sprintf("(.addr %d)", a))
+			}
+			break
+		}
 		t.emit(d, ".opaque")
 	case !v.IsAUndefValue().IsNil() && ty.TypeKind() == llvm.IntegerTypeKind:
 		t.emit(d, fmt.Sprintf("(.poison %d)", ty.IntTypeWidth()))

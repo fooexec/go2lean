@@ -49,6 +49,7 @@ exhausted ptrdiff.span
 confirmed ptrdiff.span_bad
 confirmed race.main
 held safe.main
+confirmed sentinel.main
 confirmed strtod.classify_bad
 exhausted strtod.classify_ok
 exhausted strtod.count_numbers
