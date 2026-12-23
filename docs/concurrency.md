@@ -422,8 +422,13 @@ load and store. It differs from the Go machine above where C does:
   a deadlock, a thread still running after `main` returns a leak.
 - **Replay**: the real program under ThreadSanitizer, built with
   `-DG2L_REPLAY` so the shim forwards to pthreads and `__atomic_*`. The
-  model's schedule is one interleaving of many; the replay does not
-  follow it, it runs the same program and decides the property.
+  model's schedule is one interleaving of many; the free runs do not
+  follow it, they run the same program up to 20 times and decide the
+  property. When none reports the race, the program runs under ASan and
+  UBSan on the model's schedule (`G2L_SCHEDULE`), up to 20 times; a
+  sanitizer report or a failed run confirms the race by its consequence
+  (#434). TSan cannot check that run itself: the shim's turn hand-off
+  orders every step.
 
 Condition variables, fences (a `g2l_fence` orders nothing in the model)
 and thread identity beyond a handle's address are not modelled yet.

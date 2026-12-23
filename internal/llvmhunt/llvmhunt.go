@@ -518,12 +518,22 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 	if res.HavocDependent {
 		fmt.Fprintf(log, "      rests on: unmodelled code (every candidate did)\n")
 	}
-	v, err := replayRace(ws, src, cx, opts)
+	v, err := replayRace(ws, src, cx, scheduleThreads(res.Schedule), opts)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(log, "    -> %s %s\n", v.Status, firstLine(v.Evidence.PanicMsg))
 	return nil
+}
+
+// scheduleThreads is a schedule as G2L_SCHEDULE takes it: the thread of
+// each step.
+func scheduleThreads(sched []RaceOp) string {
+	threads := make([]string, len(sched))
+	for i, st := range sched {
+		threads[i] = fmt.Sprint(st.Thread)
+	}
+	return strings.Join(threads, " ")
 }
 
 // scheduleFailure reports a schedule on which the program panics without a
@@ -557,11 +567,7 @@ func scheduleFailure(ws contract.Workspace, src, key, prop string, fuel int, res
 	if res.HavocDependent {
 		fmt.Fprintf(log, "      rests on: unmodelled code (every candidate did)\n")
 	}
-	threads := make([]string, len(res.Schedule))
-	for i, st := range res.Schedule {
-		threads[i] = fmt.Sprint(st.Thread)
-	}
-	v, err := replaySchedule(ws, src, cx, strings.Join(threads, " "), opts)
+	v, err := replaySchedule(ws, src, cx, scheduleThreads(res.Schedule), opts)
 	if err != nil {
 		return err
 	}
@@ -578,33 +584,23 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	bin := filepath.Join(dir, "poc")
 	v := &contract.Verdict{Counterexample: cx.ID, PocDir: dir}
-	args := append([]string{"-g", "-O1", "-DG2L_REPLAY", "-fno-omit-frame-pointer", "-w"}, opts.sanitizers(false)...)
-	args = append(args, opts.CFlags...)
-	args = append(args, src)
-	args = append(args, opts.Lib...)
-	args = append(args, "-o", bin, "-lm", "-lpthread")
-	args = append(args, opts.LDFlags...)
-	build := exec.Command("clang", args...)
-	if out, err := build.CombinedOutput(); err != nil {
+	bin, failed := buildReplay(dir, "poc", src, opts.sanitizers(false), opts)
+	if failed != nil {
 		v.Status = contract.VerdictInconclusive
-		v.Evidence = contract.Evidence{Cmd: strings.Join(build.Args, " "), Exit: -1, StderrTail: tail(string(out))}
+		v.Evidence = *failed
 		v.Diagnosis = &contract.Diagnosis{Reason: "poc_build_failed"}
 		return v, ws.WriteVerdict(v)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "schedule.txt"), []byte(schedule+"\n"), 0o644); err != nil {
 		return nil, err
 	}
-	lim := sandbox.Default
-	lim.ReadOnly = opts.libDirs()
-	lim.MemBytes, lim.Wall = 0, 30*time.Second
-	env := []string{"G2L_SCHEDULE=" + schedule, "ASAN_OPTIONS=detect_leaks=0", "UBSAN_OPTIONS=print_stacktrace=1"}
-	stdout, stderr, exit, err := sandbox.Run(bin, "", nil, env, lim)
+	ev, stderr, err := runOnSchedule(bin, schedule, opts)
 	if err != nil {
 		return nil, err
 	}
-	v.Evidence = contract.Evidence{Cmd: "G2L_SCHEDULE=\"" + schedule + "\" " + bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}
+	v.Evidence = ev
+	exit := ev.Exit
 	report := sanitizerReport(stderr)
 	switch {
 	case report != "":
@@ -638,17 +634,138 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 // tsanReport is the line ThreadSanitizer prints when it finds a race.
 const tsanReport = "WARNING: ThreadSanitizer: data race"
 
+// Race replay budget (#434): a race the model found in a window of a few
+// instructions is rarely hit by one free-running execution, so the replay
+// runs the program up to raceRuns times (and at most raceBudget) under
+// ThreadSanitizer, and on the model's schedule as often if none reports.
+const (
+	raceRuns   = 20
+	raceBudget = 60 * time.Second
+)
+
 // replayRace builds the program as the real one (the shim forwards to
 // pthreads and C11 atomics, -DG2L_REPLAY) under ThreadSanitizer and runs
-// it: a race there is the program's, not the schedule the model picked.
-func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, opts Options) (*contract.Verdict, error) {
+// it freely, up to raceRuns times, until a run reports the race. If none
+// does, the race may still be real and only narrow: the program is built
+// again under ASan and UBSan and run on the model's schedule (G2L_SCHEDULE),
+// which takes the real program through the racing accesses; a sanitizer
+// report or a failed run there confirms the schedule's consequence. TSan
+// cannot check the schedule itself: the shim's turn hand-off is a mutex
+// and a condition variable, which order every step.
+func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, schedule string, opts Options) (*contract.Verdict, error) {
 	dir := ws.PocDir(cx.ID)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	bin := filepath.Join(dir, "poc")
 	v := &contract.Verdict{Counterexample: cx.ID, PocDir: dir}
-	args := []string{"-g", "-O1", "-fsanitize=thread", "-DG2L_REPLAY", "-fno-omit-frame-pointer", "-w"}
+	bin, failed := buildReplay(dir, "poc", src, []string{"-fsanitize=thread"}, opts)
+	if failed != nil {
+		v.Status = contract.VerdictInconclusive
+		v.Evidence = *failed
+		v.Diagnosis = &contract.Diagnosis{Reason: "poc_build_failed"}
+		return v, ws.WriteVerdict(v)
+	}
+	lim := sandbox.Default
+	lim.ReadOnly = opts.libDirs()
+	lim.MemBytes, lim.Wall = 0, 30*time.Second
+	start := time.Now()
+	runs := 0
+	for runs < raceRuns && (runs == 0 || time.Since(start) < raceBudget) {
+		runs++
+		stdout, stderr, exit, err := sandbox.Run(bin, "", nil, []string{"TSAN_OPTIONS=halt_on_error=0"}, lim)
+		if err != nil {
+			return nil, err
+		}
+		v.Evidence = contract.Evidence{Cmd: bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}
+		v.Observed = map[string]string{"tsan_runs": fmt.Sprint(runs)}
+		switch {
+		case strings.Contains(stderr, tsanReport):
+			// The line with the two accesses follows the warning; the first
+			// is enough to identify what and where.
+			v.Status = contract.VerdictConfirmed
+			v.Evidence.PanicMsg = firstLine(stderr[strings.Index(stderr, tsanReport):])
+			if runs > 1 {
+				v.Evidence.PanicMsg += fmt.Sprintf(" (free run %d)", runs)
+			}
+			v.Observed["race"] = "data"
+		case strings.Contains(stderr, "ThreadSanitizer: failed to"):
+			v.Status = contract.VerdictInconclusive
+			v.Diagnosis = &contract.Diagnosis{Reason: "tsan_unavailable"}
+			v.Evidence.PanicMsg = firstLine(stderr)
+		case strings.Contains(stderr, "WARNING: ThreadSanitizer:"):
+			// A report that is not a data race (a lock-order inversion, say):
+			// it does not confirm the race the model reported.
+			i := strings.Index(stderr, "WARNING: ThreadSanitizer:")
+			v.Status = contract.VerdictInconclusive
+			v.Diagnosis = &contract.Diagnosis{Reason: "poc_other_tsan_warning"}
+			v.Evidence.PanicMsg = firstLine(stderr[i:])
+		case exit == 0:
+			continue
+		case strings.Contains(stderr, "wall-clock limit"):
+			// The real run did not finish: a program that deadlocks on some
+			// interleaving (say, a lock-order inversion) can hang before it
+			// reaches the race.
+			v.Status = contract.VerdictInconclusive
+			v.Diagnosis = &contract.Diagnosis{Reason: "poc_timeout"}
+			v.Evidence.PanicMsg = firstLine(stderr)
+		default:
+			v.Status = contract.VerdictInconclusive
+			v.Diagnosis = &contract.Diagnosis{Reason: "crash_without_tsan_report"}
+		}
+		return v, ws.WriteVerdict(v)
+	}
+	// Every free run was clean.
+	v.Status = contract.VerdictSpurious
+	v.Diagnosis = &contract.Diagnosis{Reason: "no_race_in_real_run"}
+	if schedule == "" {
+		return v, ws.WriteVerdict(v)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "schedule.txt"), []byte(schedule+"\n"), 0o644); err != nil {
+		return nil, err
+	}
+	sbin, failed := buildReplay(dir, "poc-schedule", src, opts.sanitizers(false), opts)
+	if failed != nil {
+		// The free runs' verdict stands; the schedule could not be tried.
+		return v, ws.WriteVerdict(v)
+	}
+	start = time.Now()
+	for i := 1; i <= raceRuns && (i == 1 || time.Since(start) < raceBudget); i++ {
+		ev, stderr, err := runOnSchedule(sbin, schedule, opts)
+		if err != nil {
+			return nil, err
+		}
+		if strings.Contains(stderr, "wall-clock limit") {
+			// The real program did not follow the schedule (#440).
+			break
+		}
+		report := sanitizerReport(stderr)
+		if report == "" && ev.Exit == 0 {
+			continue
+		}
+		// The free runs all exited 0; on the model's schedule the program
+		// reports a memory error or stops: the race's consequence.
+		if report == "" {
+			report = fmt.Sprintf("exit %d", ev.Exit)
+			if l := firstLine(stderr); l != "" {
+				report += ": " + l
+			}
+		}
+		v.Status = contract.VerdictConfirmed
+		v.Diagnosis = nil
+		v.Evidence = ev
+		v.Evidence.PanicMsg = fmt.Sprintf("on the model's schedule: %s (no TSan report in %d free runs)", report, runs)
+		v.Observed = map[string]string{"race": "schedule", "tsan_runs": fmt.Sprint(runs), "schedule_runs": fmt.Sprint(i)}
+		break
+	}
+	return v, ws.WriteVerdict(v)
+}
+
+// buildReplay builds the real program (-DG2L_REPLAY: the shim forwards to
+// pthreads) with the given sanitizer flags as dir/name. On failure it
+// returns the build's evidence.
+func buildReplay(dir, name, src string, sanitize []string, opts Options) (string, *contract.Evidence) {
+	bin := filepath.Join(dir, name)
+	args := append([]string{"-g", "-O1", "-DG2L_REPLAY", "-fno-omit-frame-pointer", "-w"}, sanitize...)
 	args = append(args, opts.CFlags...)
 	args = append(args, src)
 	args = append(args, opts.Lib...)
@@ -656,52 +773,24 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 	args = append(args, opts.LDFlags...)
 	build := exec.Command("clang", args...)
 	if out, err := build.CombinedOutput(); err != nil {
-		v.Status = contract.VerdictInconclusive
-		v.Evidence = contract.Evidence{Cmd: strings.Join(build.Args, " "), Exit: -1, StderrTail: tail(string(out))}
-		v.Diagnosis = &contract.Diagnosis{Reason: "poc_build_failed"}
-		return v, ws.WriteVerdict(v)
+		return "", &contract.Evidence{Cmd: strings.Join(build.Args, " "), Exit: -1, StderrTail: tail(string(out))}
 	}
+	return bin, nil
+}
+
+// runOnSchedule runs a replay build on the model's schedule. It returns
+// the run's evidence and its whole stderr (the evidence keeps the tail,
+// which can lose the first line of a long sanitizer report).
+func runOnSchedule(bin, schedule string, opts Options) (contract.Evidence, string, error) {
 	lim := sandbox.Default
 	lim.ReadOnly = opts.libDirs()
 	lim.MemBytes, lim.Wall = 0, 30*time.Second
-	stdout, stderr, exit, err := sandbox.Run(bin, "", nil, []string{"TSAN_OPTIONS=halt_on_error=0"}, lim)
+	env := []string{"G2L_SCHEDULE=" + schedule, "ASAN_OPTIONS=detect_leaks=0", "UBSAN_OPTIONS=print_stacktrace=1"}
+	stdout, stderr, exit, err := sandbox.Run(bin, "", nil, env, lim)
 	if err != nil {
-		return nil, err
+		return contract.Evidence{}, "", err
 	}
-	v.Evidence = contract.Evidence{Cmd: bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}
-	switch {
-	case strings.Contains(stderr, tsanReport):
-		// The line with the two accesses follows the warning; the first
-		// is enough to identify what and where.
-		v.Status = contract.VerdictConfirmed
-		v.Evidence.PanicMsg = firstLine(stderr[strings.Index(stderr, tsanReport):])
-		v.Observed = map[string]string{"race": "data"}
-	case strings.Contains(stderr, "ThreadSanitizer: failed to"):
-		v.Status = contract.VerdictInconclusive
-		v.Diagnosis = &contract.Diagnosis{Reason: "tsan_unavailable"}
-		v.Evidence.PanicMsg = firstLine(stderr)
-	case strings.Contains(stderr, "WARNING: ThreadSanitizer:"):
-		// A report that is not a data race (a lock-order inversion, say):
-		// it does not confirm the race the model reported.
-		i := strings.Index(stderr, "WARNING: ThreadSanitizer:")
-		v.Status = contract.VerdictInconclusive
-		v.Diagnosis = &contract.Diagnosis{Reason: "poc_other_tsan_warning"}
-		v.Evidence.PanicMsg = firstLine(stderr[i:])
-	case exit == 0:
-		v.Status = contract.VerdictSpurious
-		v.Diagnosis = &contract.Diagnosis{Reason: "no_race_in_real_run"}
-	case strings.Contains(stderr, "wall-clock limit"):
-		// The real run did not finish: a program that deadlocks on some
-		// interleaving (say, a lock-order inversion) can hang before it
-		// reaches the race.
-		v.Status = contract.VerdictInconclusive
-		v.Diagnosis = &contract.Diagnosis{Reason: "poc_timeout"}
-		v.Evidence.PanicMsg = firstLine(stderr)
-	default:
-		v.Status = contract.VerdictInconclusive
-		v.Diagnosis = &contract.Diagnosis{Reason: "crash_without_tsan_report"}
-	}
-	return v, ws.WriteVerdict(v)
+	return contract.Evidence{Cmd: "G2L_SCHEDULE=\"" + schedule + "\" " + bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}, stderr, nil
 }
 
 // memTag labels a confirmed verdict with its memory error class.

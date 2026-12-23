@@ -35,6 +35,7 @@ held lockdom_falsepos.main
 confirmed lost_update.main
 exhausted multi.spec_parse
 confirmed multi.spec_parse_bad
+confirmed narrow_window.main
 confirmed offsetof.hdr_len
 confirmed offsetof.outer_y
 exhausted offsetof.spec_hdr_len_matches
