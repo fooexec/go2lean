@@ -40,7 +40,9 @@ typedef pthread_mutex_t g2l_mutex_t;
  * join, lock, unlock) and runs to the next one, as a step of the model
  * does, so the real program takes the model's interleaving. Once the
  * schedule is used up, or without G2L_SCHEDULE, threads run freely. One
- * translation unit holds the scheduler (its state is per unit). */
+ * translation unit holds the scheduler (its state is per unit). Under
+ * ThreadSanitizer the hand-off is hidden (below), so a race on the
+ * schedule is reported. */
 struct __g2l_sched {
   pthread_mutex_t mu;
   pthread_cond_t cv;
@@ -67,21 +69,57 @@ static inline int __g2l_sched_on(void) {
   return __g2l_s.on;
 }
 
+/* Under ThreadSanitizer the turn hand-off must not order the program's
+ * accesses (#434): its mutex and condition variable would make every step
+ * happen before the next, so a race the model found on this schedule could
+ * never be reported. TSan's annotations keep the real synchronisation and
+ * drop the happens-before edges it would derive from it. */
+#if defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define __G2L_TSAN 1
+#endif
+#endif
+#if !defined(__G2L_TSAN) && defined(__SANITIZE_THREAD__)
+#define __G2L_TSAN 1
+#endif
+#ifdef __G2L_TSAN
+void AnnotateIgnoreSyncBegin(const char *file, int line);
+void AnnotateIgnoreSyncEnd(const char *file, int line);
+void AnnotateIgnoreReadsBegin(const char *file, int line);
+void AnnotateIgnoreReadsEnd(const char *file, int line);
+void AnnotateIgnoreWritesBegin(const char *file, int line);
+void AnnotateIgnoreWritesEnd(const char *file, int line);
+/* The scheduler's own state is then unordered too: hide its accesses. */
+#define __G2L_SYNC_HIDDEN_BEGIN() \
+  (AnnotateIgnoreSyncBegin(__FILE__, __LINE__), AnnotateIgnoreReadsBegin(__FILE__, __LINE__), \
+   AnnotateIgnoreWritesBegin(__FILE__, __LINE__))
+#define __G2L_SYNC_HIDDEN_END() \
+  (AnnotateIgnoreWritesEnd(__FILE__, __LINE__), AnnotateIgnoreReadsEnd(__FILE__, __LINE__), \
+   AnnotateIgnoreSyncEnd(__FILE__, __LINE__))
+#else
+#define __G2L_SYNC_HIDDEN_BEGIN() ((void)0)
+#define __G2L_SYNC_HIDDEN_END() ((void)0)
+#endif
+
 /* Wait for this thread's next turn. */
 static inline void __g2l_turn(void) {
+  __G2L_SYNC_HIDDEN_BEGIN();
   pthread_mutex_lock(&__g2l_s.mu);
   while (__g2l_s.step < __g2l_s.n && __g2l_s.order[__g2l_s.step] != __g2l_me)
     pthread_cond_wait(&__g2l_s.cv, &__g2l_s.mu);
   pthread_mutex_unlock(&__g2l_s.mu);
+  __G2L_SYNC_HIDDEN_END();
 }
 
 /* End this thread's step. */
 static inline void __g2l_step_end(void) {
+  __G2L_SYNC_HIDDEN_BEGIN();
   pthread_mutex_lock(&__g2l_s.mu);
   if (__g2l_s.step < __g2l_s.n)
     __g2l_s.step++;
   pthread_cond_broadcast(&__g2l_s.cv);
   pthread_mutex_unlock(&__g2l_s.mu);
+  __G2L_SYNC_HIDDEN_END();
 }
 
 /* A thread operation: the end of one step and the start of the next. */
