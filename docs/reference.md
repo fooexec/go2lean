@@ -111,7 +111,7 @@ Completion is counted in items; ✅ done, 🚧 in progress, ⬜ not started.
 - ✅ The `string.h` and `ctype.h` functions parsers call most (`strlen`, `strcmp`, `strncmp`, `memcmp`, `strchr`, `strcpy`, `tolower`, `toupper`)
 - ✅ `ptrtoint` (C's pointer differences, #269)
 - ✅ Floats: `float` and `double` as IEEE bit patterns; arithmetic, `fcmp`, conversions, `fabs`, `sqrt`, `floor`, `ceil`, `fmuladd`; float parameters (#269)
-- ✅ `inttoptr` (by the address's object), out parameters (`int *`) from their C types
+- ✅ `inttoptr` (by the address's object; a constant such as `(void *)1` as a pointer in no object, #438), out parameters (`int *`) from their C types
 - ✅ glibc `ctype` (`isdigit`, `isspace`, `tolower`, ... via `__ctype_*_loc`) as the real C-locale tables
 - ✅ `strtod` (decimal; no hex, `inf` or `nan`) and `errno`
 - ⬜ `frem`, more intrinsics, `sprintf`, `sscanf`, the rest of libc

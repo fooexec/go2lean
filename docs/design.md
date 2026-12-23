@@ -335,7 +335,8 @@ What the frontend handles for TinyGo's IR, beyond C's:
 - TinyGo's runtime panics (`runtime.lookupPanic` → index out of range,
   `slicePanic`, `nilPanic`, `divideByZeroPanic`, `_panic`, ...) as the
   core's panic kinds; `runtime.alloc` as a zeroed allocation (above 1 MiB:
-  stuck); `inttoptr` constants (GC layout tags) as opaque values;
+  stuck); `inttoptr` constants (GC layout tags) as pointers in no object
+  (`Op.addr`, #438);
 - intrinsics `memcpy memmove memset smin smax umin umax abs ctlz cttz
   ctpop fshl`;
 - the callees, found breadth-first from the targets through instruction

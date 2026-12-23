@@ -822,7 +822,12 @@ string without its terminator is read out of bounds (`cstr.c`).
 
 `inttoptr` gives back a pointer into the live object that holds the
 address, so a buffer aligned by arithmetic on its address keeps its bounds
-(`align.c`); 0 is null. Where trials get stuck, the log names the site, so
+(`align.c`); 0 is null. A nonzero integer constant as a pointer, a
+sentinel such as the kernel's `(void *)1` for "bound" or a scoped guard's
+loop flag, points into no object at that address: it compares, stores
+and is passed as a pointer, and only an access through it is an error, a
+null-page dereference (#438, `examples/llvm/race/sentinel.c`). A computed
+address in no object still gets the trial stuck. Where trials get stuck, the log names the site, so
 the next thing to model is visible.
 
 A counterexample is replayed as a C program that builds the same objects,
