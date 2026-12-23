@@ -25,6 +25,7 @@ func cmdLLVM(args []string) error {
 	exhaustLen := fs.Int("exhaust-len", 3, "maximum buffer length in the exhaustive engine")
 	internal := fs.Bool("internal", false, "also search static functions (by default only the externally visible ones)")
 	specsOnly := fs.Bool("specs-only", false, "search only the functions marked annotate(\"go2lean:spec\")")
+	eachFunc := fs.Bool("each-func", false, "when main runs threads, also search each function on its own (by default main's concurrent search stands for them)")
 	memory := fs.Bool("memory", false, "memory errors only (out of bounds, use after free, double free): signed arithmetic wraps and the rest of UBSan is off")
 	lib := fs.String("lib", "", "more C files of the library, comma-separated globs, linked with the source (a spec file that includes the library's headers)")
 	cflags := fs.String("cflags", "", "flags for every compilation, comma-separated (-Iinclude,-DX=1)")
@@ -45,7 +46,7 @@ func cmdLLVM(args []string) error {
 		return err
 	}
 	ws := contract.Workspace{Root: *workspace}
-	opts := llvmhunt.Options{FuzzConfirmed: *fuzzConfirmed, Trials: *trials, Seed: *seed, Fuel: *fuel, Engine: *engine, ExhaustLen: *exhaustLen, Init: -1, Internal: *internal, SpecsOnly: *specsOnly, Fuzz: *fuzzFor, Memory: *memory, CFlags: splitList(*cflags), LDFlags: strings.Fields(*ldflags), MaxLen: *maxLen}
+	opts := llvmhunt.Options{FuzzConfirmed: *fuzzConfirmed, Trials: *trials, Seed: *seed, Fuel: *fuel, Engine: *engine, ExhaustLen: *exhaustLen, Init: -1, Internal: *internal, SpecsOnly: *specsOnly, EachFunc: *eachFunc, Fuzz: *fuzzFor, Memory: *memory, CFlags: splitList(*cflags), LDFlags: strings.Fields(*ldflags), MaxLen: *maxLen}
 	for _, pat := range splitList(*lib) {
 		ms, err := filepath.Glob(pat)
 		if err != nil || len(ms) == 0 {

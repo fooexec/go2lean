@@ -172,8 +172,8 @@ func fuzz(ws contract.Workspace, src, key string, fn llvmfe.Func, opts Options) 
 	if err != nil {
 		return &fuzzResult{Skipped: err.Error()}, nil
 	}
-	args := append(append(append([]string{"-g", "-O1"}, opts.sanitizers(true)...), opts.CFlags...), "-w", harness)
-	build := exec.Command("clang", append(append(append(args, objs...), "-o", bin, "-lm"), opts.LDFlags...)...)
+	args := append(append(append([]string{"-g", "-O1", "-DG2L_REPLAY"}, opts.sanitizers(true)...), opts.CFlags...), "-w", harness)
+	build := exec.Command("clang", append(append(append(args, objs...), "-o", bin, "-lm", "-lpthread"), opts.LDFlags...)...)
 	if out, err := build.CombinedOutput(); err != nil {
 		return &fuzzResult{Skipped: "build failed: " + firstLine(string(out))}, nil
 	}

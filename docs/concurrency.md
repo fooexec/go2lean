@@ -397,7 +397,11 @@ load and store. It differs from the Go machine above where C does:
   update of a register behind a bus lock. The schedule (the thread of each
   step, the panicking step last) is the counterexample, and the replay
   makes the real program follow it: `g2l.h`'s replay build waits at each
-  thread operation until `G2L_SCHEDULE` gives the thread its turn.
+  thread operation until `G2L_SCHEDULE` gives the thread its turn. A
+  schedule the program cannot follow stops the run with a message and
+  exit status 86 instead of hanging it (#440): the thread with the turn
+  waits for a held lock or an unfinished join, or the turn falls to a
+  thread that does not exist or has returned.
 - **Operations**: `threadCreate` ticks both clocks and registers the child
   under the handle; `threadJoin` blocks until that thread has ended, then
   ticks the joined clock; `lock` blocks while another thread holds the
