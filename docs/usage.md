@@ -831,7 +831,18 @@ address in no object still gets the trial stuck. Where trials get stuck, the log
 the next thing to model is visible.
 
 A counterexample is replayed as a C program that builds the same objects,
-under AddressSanitizer and UndefinedBehaviorSanitizer.
+under AddressSanitizer and UndefinedBehaviorSanitizer. A branch on an
+undefined value (a variable a failed read left unset, the error ignored)
+is invisible to both. When that is the model's finding (`Op.cond`), the
+program is built once more under MemorySanitizer, which confirms it with
+the line of the use (#439, `examples/llvm/uninit.c`; on a schedule,
+`examples/llvm/race/uninit_schedule.c`):
+
+```
+  poll_status
+    random: model undefined_behavior at @poll_status#4: Go2Lean.LLVM.Op.cond, inputs map[arg0:0] map[]
+    -> confirmed WARNING: MemorySanitizer: use-of-uninitialized-value in poll_status examples/llvm/uninit.c:17:7
+```
 
 `-fuzz 60s` adds libFuzzer. It runs on each function the model search did
 not settle:
@@ -865,6 +876,12 @@ error neither stops a search nor counts as a finding. Each confirmed
 finding is tagged with its class, most severe first: a write out of
 bounds, a use after free or double free, a read out of bounds. The agent
 on a C file uses this mode by default.
+
+Code whose build defines signed overflow passes the same flag: the
+kernel builds with `-fno-strict-overflow`, so for a kernel model give
+`-cflags -fno-strict-overflow` (or `-fwrapv`). clang then emits no `nsw`,
+the model treats the overflow as a wrapped value rather than undefined
+behaviour, and the replay is built the same way (#439).
 
 A library of several files is checked through a spec file that includes
 its headers:
@@ -1076,6 +1093,9 @@ under `#line` directives, lives in the Linux checkout's `race-lab/`.
 `saa6588_i2c_poll()` stores `data_available_for_read` after
 `spin_unlock_irqrestore`, racing `read_from_buf()`'s write to the same
 field under `spin_lock_irqsave`; both the Linux driver's own names.
+Build a kernel model with `-cflags -fno-strict-overflow` as the kernel
+is built, so a signed overflow is a wrong value, not undefined behaviour
+(above).
 
 A real kbuild build never calls `g2l_kernel.h`'s names: `mutex_lock` and
 the `spin_lock`/`spin_unlock` family stay real, out-of-line, exported

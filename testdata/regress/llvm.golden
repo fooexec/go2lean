@@ -53,3 +53,5 @@ confirmed sentinel.main
 confirmed strtod.classify_bad
 exhausted strtod.classify_ok
 exhausted strtod.count_numbers
+confirmed uninit.poll_status
+confirmed uninit_schedule.main
