@@ -21,7 +21,13 @@ confirmed heap.dfree
 exhausted heap.grow
 confirmed helper_lock.main
 confirmed hooks.via_hooks
+confirmed kernel_guard.main
+held kernel_irq.main
+confirmed kernel_irq_nosync.main
 confirmed kernel_late_store.main
+confirmed kernel_preempt.main
+held kernel_rcu.main
+confirmed kernel_rcu_early_free.main
 confirmed kernel_saa6588.main
 held kernel_spin.main
 confirmed kernel_symbol_mutex.main

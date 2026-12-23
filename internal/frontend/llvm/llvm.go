@@ -1640,8 +1640,8 @@ func (t *fnState) syncPrep(in llvm.Value) (d int, sync func(op string, args ...i
 }
 
 // g2lCall lowers the concurrency shim's calls (examples/llvm/race/g2l.h).
-// A thread start, a join and a mutex lock/unlock end the block in a sync
-// terminator; an atomic load or store is the dialect's atomic op; the
+// A thread start, a join, a mutex lock/unlock and g2l_preempt() end the
+// block in a sync terminator; an atomic load or store is the dialect's atomic op; the
 // mutex initialiser and the fence leave no state in the model.
 func (t *fnState) g2lCall(in llvm.Value, name string) {
 	d, sync := t.syncPrep(in)
@@ -1660,6 +1660,9 @@ func (t *fnState) g2lCall(in llvm.Value, name string) {
 		// A fresh mutex is unheld: the machine's holder map starts empty.
 	case "__g2l_fence":
 		// Not modelled: the model orders nothing through a fence.
+	case "__g2l_yield":
+		// g2l_preempt(): a scheduling point that orders nothing (#436).
+		sync(".yield")
 	case "__g2l_atomic_load4", "__g2l_atomic_load8":
 		w := 32
 		if name == "__g2l_atomic_load8" {
