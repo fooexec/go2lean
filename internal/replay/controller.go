@@ -8,8 +8,9 @@ package replay
 // next one), releases rendezvous partners together, forces the select case
 // the model took, and plays the model's synthetic goroutines (timers,
 // deadlines) itself. When the schedule ends, or the real run leaves it,
-// the goroutines still held are released in the order they arrived and
-// the gates open: Go then decides whether they block.
+// the goroutines still held are released, writers waiting for an RWMutex
+// first and then in the order they arrived, and the gates open: Go then
+// decides whether they block.
 //
 // It is written for Go 1.13 (no generics, no any): GoKer's module is.
 // raceOnSrc and raceOffSrc are its race-detector switch, by build tag.
@@ -357,12 +358,19 @@ func go2leanDrive(trace []go2leanStep, ep int) {
 	if c.epoch != ep {
 		return
 	}
-	// The goroutines still held, in the order they arrived: the model has
-	// them blocked; Go decides.
+	// The goroutines still held: the model has them blocked; Go decides.
+	// A writer waiting at an RWMutex's Lock goes first (#446): in the
+	// model a pending writer blocks a later RLock whatever the order, while
+	// Go's writer preference holds only once Lock has been called, so a
+	// reader released before it would take its read lock. The rest go in
+	// the order they arrived.
 	for {
 		next := -1
 		for id := range c.gs {
-			if c.gs[id].at != "" && !c.gs[id].grant && (next < 0 || c.gs[id].seq < c.gs[next].seq) {
+			if c.gs[id].at == "" || c.gs[id].grant {
+				continue
+			}
+			if next < 0 || go2leanReleaseBefore(c.gs[id], c.gs[next]) {
 				next = id
 			}
 		}
@@ -380,6 +388,18 @@ func go2leanDrive(trace []go2leanStep, ep int) {
 	}
 	c.free = true
 	go2leanCond.Broadcast()
+}
+
+// go2leanReleaseBefore: at the end of the schedule, is held goroutine a
+// released before b? Writers waiting for an RWMutex first, then by arrival.
+//
+//go:norace
+func go2leanReleaseBefore(a, b go2leanG) bool {
+	wa, wb := a.at == "wLock", b.at == "wLock"
+	if wa != wb {
+		return wa
+	}
+	return a.seq < b.seq
 }
 
 // go2leanSpawn takes the next model id for a goroutine the calling one
