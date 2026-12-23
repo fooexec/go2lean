@@ -664,6 +664,15 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 	v.Evidence = ev
 	exit := ev.Exit
 	report := sanitizerReport(stderr)
+	if report == "" && undefBranch(cx) && scheduleStuck(stderr) == "" && !strings.Contains(stderr, "wall-clock limit") {
+		// The schedule's undefined behaviour is a branch on an undefined
+		// value: MemorySanitizer on the same schedule (#439).
+		if mev, msan := msanRun(dir, append([]string{src}, opts.Lib...), []string{"G2L_SCHEDULE=" + schedule}, opts); msan != "" {
+			v.Evidence = mev
+			v.Observed = map[string]string{"sanitizer": "memory"}
+			report = msan
+		}
+	}
 	switch {
 	case report != "":
 		v.Status = contract.VerdictConfirmed
@@ -888,6 +897,49 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 	}
 	return v, ws.WriteVerdict(v)
 }
+
+// undefBranch: the model's undefined behaviour is a branch on an
+// undefined value (Op.cond on poison), what an uninitialised variable
+// gives. Signed overflow is reported at its own operation first.
+func undefBranch(cx *contract.Counterexample) bool {
+	return cx.ModelOutput.Panic == contract.PanicUndefined && strings.Contains(cx.PanicAt, "Op.cond")
+}
+
+// msanReport is MemorySanitizer's line for a use of an uninitialised
+// value.
+const msanReport = "WARNING: MemorySanitizer: use-of-uninitialized-value"
+
+// msanRun builds srcs under MemorySanitizer (which ASan excludes) as
+// poc-msan in dir and runs it with env; it returns the run's evidence and
+// MemorySanitizer's report with the line of the use, or "" when the build
+// fails or the run reports nothing.
+func msanRun(dir string, srcs, env []string, opts Options) (contract.Evidence, string) {
+	bin := filepath.Join(dir, "poc-msan")
+	args := append(append([]string{"-g", "-O0", "-DG2L_REPLAY", "-fsanitize=memory", "-fsanitize-memory-track-origins=2", "-fno-omit-frame-pointer", "-w"}, opts.CFlags...), srcs...)
+	args = append(append(args, "-o", bin, "-lm", "-lpthread"), opts.LDFlags...)
+	if err := exec.Command("clang", args...).Run(); err != nil {
+		return contract.Evidence{}, ""
+	}
+	lim := sandbox.Default
+	lim.ReadOnly = opts.libDirs()
+	lim.MemBytes, lim.Wall = 0, 30*time.Second
+	stdout, stderr, exit, err := sandbox.Run(bin, "", nil, env, lim)
+	if err != nil {
+		return contract.Evidence{}, ""
+	}
+	i := strings.Index(stderr, msanReport)
+	if i < 0 {
+		return contract.Evidence{}, ""
+	}
+	report := msanReport
+	// The first frame names where the value was used.
+	if m := msanFrame.FindStringSubmatch(stderr[i:]); m != nil {
+		report += " in " + m[1]
+	}
+	return contract.Evidence{Cmd: bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr), PanicMsg: report}, report
+}
+
+var msanFrame = regexp.MustCompile(`#0 0x[0-9a-f]+ in (\S+ \S+)`)
 
 // abnormalExit: the run was killed by a signal (an abort, a fault), not a
 // status the program returned. Go reports a signal as -1; a sandbox that
@@ -1176,6 +1228,16 @@ func replay(ws contract.Workspace, src string, fn llvmfe.Func, cx *contract.Coun
 	}
 	if c := MemClass(stderr); c != "" {
 		v.Observed = map[string]string{"mem_class": c}
+	}
+	if report == "" && undefBranch(cx) && !strings.Contains(stderr, "wall-clock limit") {
+		// A branch on an undefined value (a variable a failed read left
+		// unset) is invisible to ASan and UBSan: MemorySanitizer sees it
+		// (#439).
+		if ev, msan := msanRun(dir, append([]string{harness}, opts.Lib...), nil, opts); msan != "" {
+			v.Evidence = ev
+			v.Observed = map[string]string{"sanitizer": "memory"}
+			report = msan
+		}
 	}
 	switch {
 	case report != "" && fn.Spec && report != specViolated && ubFrame(stderr) == fn.Name:
