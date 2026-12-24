@@ -1186,6 +1186,16 @@ func lake(dir string, args ...string) (string, error) {
 	return string(out), err
 }
 
+// cCallee is the name a harness that includes the source calls fn by: the
+// source's main is renamed go2lean_source_main there, and main is the
+// harness's own (#453).
+func cCallee(fn llvmfe.Func) string {
+	if fn.Name == "main" {
+		return "go2lean_source_main"
+	}
+	return fn.Name
+}
+
 // replay builds the counterexample as a C program that includes the source
 // and calls the function on the same inputs, with buffers from malloc of
 // exactly their size, under ASan and UBSan.
@@ -1233,9 +1243,9 @@ func replay(ws contract.Workspace, src string, fn llvmfe.Func, cx *contract.Coun
 	}
 	if fn.Spec {
 		// A spec's 0 is its violation (#270): the run says so and aborts.
-		fmt.Fprintf(&b, "  if (!%s(%s)) {\n    fputs(\"%s\\n\", stderr);\n    abort();\n  }\n  return 0;\n}\n", fn.Name, strings.Join(args, ", "), specViolated)
+		fmt.Fprintf(&b, "  if (!%s(%s)) {\n    fputs(\"%s\\n\", stderr);\n    abort();\n  }\n  return 0;\n}\n", cCallee(fn), strings.Join(args, ", "), specViolated)
 	} else {
-		fmt.Fprintf(&b, "  (void)%s(%s);\n  return 0;\n}\n", fn.Name, strings.Join(args, ", "))
+		fmt.Fprintf(&b, "  (void)%s(%s);\n  return 0;\n}\n", cCallee(fn), strings.Join(args, ", "))
 	}
 	harness := filepath.Join(dir, "poc.c")
 	if err := os.WriteFile(harness, []byte(b.String()), 0o644); err != nil {
@@ -1316,6 +1326,15 @@ func replay(ws contract.Workspace, src string, fn llvmfe.Func, cx *contract.Coun
 		v.Status = contract.VerdictInconclusive
 		v.Evidence.PanicMsg = firstLine(stderr)
 		v.Diagnosis = &contract.Diagnosis{Reason: "poc_timeout"}
+	case cx.ModelOutput != nil && cx.ModelOutput.Panic == contract.PanicExplicit && abnormalExit(exit):
+		// abort() kills the process with SIGABRT, which no sanitizer
+		// reports: the input reached the program's own check, as in the
+		// model and as the schedule replay counts it (#453).
+		v.Status = contract.VerdictConfirmed
+		v.Evidence.PanicMsg = fmt.Sprintf("aborted on the model's input (exit %d)", exit)
+		if l := firstLine(stderr); l != "" {
+			v.Evidence.PanicMsg += ": " + l
+		}
 	default:
 		v.Status = contract.VerdictInconclusive
 		v.Diagnosis = &contract.Diagnosis{Reason: "crash_without_sanitizer_report"}
