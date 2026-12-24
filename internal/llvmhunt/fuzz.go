@@ -126,7 +126,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 		}
 		args = append(args, v)
 	}
-	call := fmt.Sprintf("%s(%s)", fn.Name, strings.Join(args, ", "))
+	call := fmt.Sprintf("%s(%s)", cCallee(fn), strings.Join(args, ", "))
 	if fn.Spec {
 		fmt.Fprintf(&b, "  if (!%s) {\n    fputs(\"%s\\n\", stderr);\n    abort();\n  }\n", call, specViolated)
 		// A spec does not take its arguments: free them, so a long run

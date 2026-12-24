@@ -43,6 +43,7 @@ exhausted llvm.spec_clamp
 held lockdom_falsepos.main
 held long_tail.main
 confirmed lost_update.main
+confirmed main_check.main
 exhausted multi.spec_parse
 confirmed multi.spec_parse_bad
 confirmed narrow_window.main

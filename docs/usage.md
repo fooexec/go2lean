@@ -831,7 +831,12 @@ address in no object still gets the trial stuck. Where trials get stuck, the log
 the next thing to model is visible.
 
 A counterexample is replayed as a C program that builds the same objects,
-under AddressSanitizer and UndefinedBehaviorSanitizer. A branch on an
+under AddressSanitizer and UndefinedBehaviorSanitizer. The program's own
+`main` is searched too, and its replay calls it under another name, so
+a program that checks a property in `main` and calls `abort()` is
+confirmed when the real run aborts, as the model did (#453,
+`examples/llvm/main_check.c`). No sanitizer reports a SIGABRT: such a
+finding reads `confirmed aborted on the model's input (exit 134)`. A branch on an
 undefined value (a variable a failed read left unset, the error ignored)
 is invisible to both. When that is the model's finding (`Op.cond`), the
 program is built once more under MemorySanitizer, which confirms it with
