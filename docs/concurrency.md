@@ -433,10 +433,13 @@ load and store. It differs from the Go machine above where C does:
   bytes plus one byte of the location it synchronises on). A FastTrack
   shadow per byte (read 0, write 1, acquire 2, release 3, atomic read 4,
   atomic write 5) decides a race as on the Go side. Every recorded access
-  carries the source location (`file.c:LINE`) of the block that made it,
-  which the frontend reads from the debug information of clang's `-g`
-  build (`Block.src`), and the report names both accesses there; a model
-  built without debug information reports as before.
+  carries the source location (`file.c:LINE`) of the operation that made
+  it, which the frontend reads from the debug information of clang's `-g`
+  build, and the report names both accesses there. A block starts with its
+  own location (`Block.src`), and the frontend puts an `Instr.loc` before
+  each load, store or call whose line is not the block's last `loc` (#451),
+  so an access is not reported at its block's first line (a call before
+  it, say). A model built without debug information reports as before.
 - **End of a run**: `main`'s result; a thread blocked with none enabled is
   a deadlock, a thread still running after `main` returns a leak.
   A run that exhausts a thread's step (`-fuel`, 100000 blocks by default)

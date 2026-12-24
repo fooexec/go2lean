@@ -445,6 +445,8 @@ type block struct {
 	// lowering added (a call's continuation), from the module's debug
 	// information.
 	src string
+	// loc is the location of the last `.loc` emitted in the block, or "".
+	loc string
 }
 
 type fnState struct {
@@ -474,6 +476,22 @@ func (t *fnState) fresh() int { t.next++; return t.next - 1 }
 
 func (t *fnState) emit(dst int, op string, args ...int) {
 	t.cur.instrs = append(t.cur.instrs, fmt.Sprintf(".op %d %s %s", dst, op, list(args)))
+}
+
+// locate gives the heap accesses of in the line of in: a `.loc` when that
+// line is not the block's last `.loc`, so that a data race names the
+// access's line, not the block's first (#451). The first access of a block
+// gets one even on the block's own line: a function that does not
+// synchronise runs inside its caller's step, where the line in effect is
+// the caller's, and its accesses name their own lines all the same. Only
+// loads, stores and calls access the heap.
+func (t *fnState) locate(in llvm.Value) {
+	src := instrSrc(in)
+	if src == "" || src == t.cur.loc {
+		return
+	}
+	t.cur.instrs = append(t.cur.instrs, fmt.Sprintf(".loc %q", src))
+	t.cur.loc = src
 }
 
 func (t *fnState) issue(format string, args ...any) {
@@ -1401,6 +1419,10 @@ func (t *fnState) instr(in llvm.Value) {
 	}
 	op := in.InstructionOpcode()
 	ty := in.Type()
+	switch op {
+	case llvm.Load, llvm.Store, llvm.Call:
+		t.locate(in)
+	}
 	switch op {
 	case llvm.PHI:
 		return // block parameters

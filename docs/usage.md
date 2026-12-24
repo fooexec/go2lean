@@ -955,15 +955,15 @@ next lock.
 ```
 
 The locations come from standard debug information: the frontend
-compiles with clang's `-g`, and each model block carries the source line
-of the first instruction whose debug metadata names one (compiler debug
-intrinsics aside), so a report points into the C source (here both
-accesses are `counter = counter + 1;` at line 9). A block the lowering
-adds for a sync call's continuation takes the first line after the call,
-so an access that follows `mutex_lock()` is reported at its own line
-rather than the lock's; an access made in a callee that does not
-synchronise is attributed to the caller's call site, because a big step
-runs the callee without its own blocks' lines.
+compiles with clang's `-g`, and each load, store and call carries the
+source line its debug metadata names, so a report points into the C
+source (here both accesses are `counter = counter + 1;` at line 9). The
+frontend gives a model block the line of its first instruction (compiler
+debug intrinsics aside) and an access its own line when it differs
+(#451): an access that follows a call (`mutex_lock()`, or a helper that
+takes a lock) is reported at its own line rather than the call's, and so
+is an access made in a callee that does not synchronise, which runs
+inside its caller's step (`examples/llvm/race/access_line.c`).
 A function synchronises when it calls the shim or calls, directly or
 through a function value, a function that does (#425): an interrupt
 handler that reads a register through a locked accessor, checks the
