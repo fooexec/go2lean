@@ -3,10 +3,63 @@
 package llvm
 
 import (
+	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
 )
+
+// A heap access whose line is not its block's first carries its own line
+// (an Instr.loc before it), so that a data race names the access (#451):
+// in access_line.c, the racing store and load follow a call, whose
+// continuation block starts on the call's line.
+func TestAccessSource(t *testing.T) {
+	for _, tool := range []string{"clang", "opt"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not found", tool)
+		}
+	}
+	const src = "../../../examples/llvm/race/access_line.c"
+	text, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := func(marker string) int {
+		for i, l := range strings.Split(string(text), "\n") {
+			if strings.Contains(l, marker) {
+				return i + 1
+			}
+		}
+		t.Fatalf("no %q in %s", marker, src)
+		return 0
+	}
+	bc, err := Compile(src, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Load(bc, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, marker := range []string{"the racing store", "the racing load"} {
+		want := fmt.Sprintf(`.loc "%s:%d"`, src, line(marker))
+		if !strings.Contains(m.Lean, want) {
+			t.Errorf("model has no %s before %s", want, marker)
+		}
+	}
+	bc, err = Compile(src, t.TempDir(), "-g0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err = Load(bc, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(m.Lean, ".loc ") {
+		t.Error("model built without debug information has access locations")
+	}
+}
 
 // The model's blocks carry the source location the debug information gives
 // them, which the concurrent machine reports an access at; a module built

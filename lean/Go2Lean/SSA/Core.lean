@@ -158,6 +158,12 @@ inductive Instr (Op : Type) where
   store to a global dropped, a call without result ignored): recorded in
   the run state. -/
   | assume (note : String)
+  /-- The source location (`file.c:LINE`) of the instructions that follow,
+  up to the next `loc` or the block's end: the heap accesses they make
+  carry it (`ConcState.curSrc`), so that a data race names the line of the
+  access, not the first line of its block (#451). It does nothing when
+  accesses are not tracked. -/
+  | loc (src : String)
   deriving Repr
 
 /-- A synchronisation operation: a scheduling point of the concurrent
@@ -314,11 +320,12 @@ it ran. The replay stage replays it. -/
   arity : Array Nat := #[]
   /-- The heap accesses of the ops run, when `execInstrs` tracks them,
   checked for data races after each step: the location, the kind, and the
-  source location of the block whose op made it (none without debug
+  source location of the op that made it (`curSrc`; none without debug
   information), so a race names where it happened. -/
   acc : Array (Val × Nat × Option String) := #[]
-  /-- The source location of the block `execInstrs` is running: what it
-  gives the accesses it records. -/
+  /-- The source location of the op `execInstrs` is running: the block's,
+  then that of the last `Instr.loc` run in it. What it gives the accesses
+  it records. -/
   curSrc : Option String := none
   /-- The race detector's state: the vector clock of each synchronisation
   object (by heap location) and, per location, its last write and the reads
@@ -433,6 +440,8 @@ def execInstrs (or : Oracle) (h : Havoc Val) (track : Bool) :
     let (v, s) := s.take h site
     execInstrs or h track rest (env.set! dst v) s
   | .assume note :: rest, env, s => execInstrs or h track rest env (s.assume note)
+  | .loc src :: rest, env, s =>
+    execInstrs or h track rest env (if track then { s with conc.curSrc := some src } else s)
 
 /-- Bind the parameters of block `b` to the values of `args` in `env`. -/
 def enter (fn : Func Op) (b : BlockId) (env : Env Val) (args : List Var) : Env Val :=
@@ -620,6 +629,8 @@ def execInstrsF (or : Oracle) (h : Havoc Val) (track : Bool) :
     let (v, s) := s.take h site
     execInstrsF or h track rest (env.set! dst v) s
   | .assume note :: rest, env, s => execInstrsF or h track rest env (s.assume note)
+  | .loc src :: rest, env, s =>
+    execInstrsF or h track rest env (if track then { s with conc.curSrc := some src } else s)
 
 mutual
 
