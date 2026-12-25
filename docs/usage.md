@@ -1010,7 +1010,12 @@ lock while a handler loads it after its own unlock and uses it later.
 `examples/llvm/race/race.c` is two threads incrementing a
 shared counter; `safe.c` is the same under a mutex and reports
 `no race in 2000 schedules`; `atomic.c` stores and loads an int atomically
-and is race-free too; `late_store.c` writes after unlocking the mutex and
+and is race-free too, and so is `c11_atomic.c`, which does the same with
+C11 `_Atomic` accesses and counts with `atomic_fetch_add` (an atomic load,
+store or `atomicrmw` add/sub/and/or/xor/xchg on an integer is an atomic op
+of the model, #455; an atomic pointer access is still a plain one);
+`static_offset.c` subtracts the address of a static object, as
+`container_of` on one does, which the model computes (#456); `late_store.c` writes after unlocking the mutex and
 still races with a read under it (an unlock does not order accesses that
 come after it), the shape of ov5648's `state->streaming` fix in the kernel.
 
@@ -1043,9 +1048,15 @@ many, where, and what to raise; the property behind the bound was never
 checked there (#437, `examples/llvm/race/long_tail.c`):
 
 ```
-    no race in 50 schedules (0 deadlocks, 0 stuck, 50 out of fuel)
-      50 of 50 ran out of fuel before the end (out of fuel in a thread step from @main#0 (examples/llvm/race/long_tail.c:33)): raise -fuel (now 5000)
+$ go2lean llvm -fuel 5000 examples/llvm/race/long_tail.c
+    inconclusive: none of 2000 schedules ran to the end (0 stuck, 2000 out of fuel)
+      2000 of 2000 ran out of fuel before the end (out of fuel in a thread step from @main#0 (examples/llvm/race/long_tail.c:35)): raise -fuel (now 5000)
 ```
+
+When no schedule ran to the end, because every one ran out of fuel or got
+stuck on an operation the model does not support, the headline says
+`inconclusive`, not `no race` (#456): nothing was checked past that
+point. The `stuck` lines after it name the operation.
 
 The per-function search keeps 5000 as `-fuel`'s default, and prints the
 same line when its trials run out.

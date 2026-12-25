@@ -599,6 +599,19 @@ func (t *fnState) val(v llvm.Value) int {
 			t.emit(d, fmt.Sprintf("(.const %d %s)", ty.IntTypeWidth(), lint(off)))
 			break
 		}
+		// The address of a global (or a constant getelementptr into one)
+		// as an integer, and sums of such values: pointer arithmetic
+		// against a static object, as container_of on one compiles to
+		// (#456). The ptrtoint op gives the pointer's address, the same as
+		// the instruction does.
+		if v.Opcode() == llvm.PtrToInt && ty.IntTypeWidth() <= 64 {
+			t.emit(d, fmt.Sprintf("(.ptrtoint %d)", ty.IntTypeWidth()), t.val(v.Operand(0)))
+			break
+		}
+		if v.Opcode() == llvm.Add && ty.IntTypeWidth() <= 64 {
+			t.emit(d, "(.add false false false)", t.val(v.Operand(0)), t.val(v.Operand(1)))
+			break
+		}
 		what := strings.TrimSpace(v.String())
 		t.issue("operand %s not modelled", what)
 		t.emit(d, fmt.Sprintf("(.unsupported %q)", "operand "+what))
@@ -1420,7 +1433,7 @@ func (t *fnState) instr(in llvm.Value) {
 	op := in.InstructionOpcode()
 	ty := in.Type()
 	switch op {
-	case llvm.Load, llvm.Store, llvm.Call:
+	case llvm.Load, llvm.Store, llvm.Call, opAtomicRMW:
 		t.locate(in)
 	}
 	switch op {
@@ -1543,6 +1556,16 @@ func (t *fnState) instr(in llvm.Value) {
 			return
 		}
 		t.vars[in] = t.fresh()
+		if atomic(in) && ty.TypeKind() == llvm.IntegerTypeKind {
+			// A C11 atomic load (_Atomic, atomic_load, __atomic_load_n):
+			// the dialect's atomic load, as g2l_atomic_load's, so it is
+			// no race candidate (#455).
+			t.emit(t.vars[in], fmt.Sprintf("(.atomicLoad %d)", bitWidth(ty)), p)
+			return
+		}
+		if atomic(in) {
+			t.issue("atomic load of %s modelled as a plain load", typeName(ty))
+		}
 		switch ty.TypeKind() {
 		case llvm.IntegerTypeKind, llvm.FloatTypeKind, llvm.DoubleTypeKind:
 			t.emit(t.vars[in], fmt.Sprintf("(.load %d)", bitWidth(ty)), p)
@@ -1558,7 +1581,16 @@ func (t *fnState) instr(in llvm.Value) {
 			t.storeAgg(v, p, ty)
 			return
 		}
+		if vt := in.Operand(0).Type(); atomic(in) && vt.TypeKind() == llvm.IntegerTypeKind {
+			// A C11 atomic store (#455).
+			t.emit(t.fresh(), fmt.Sprintf("(.atomicStore %d)", bitWidth(vt)), v, p)
+			return
+		} else if atomic(in) {
+			t.issue("atomic store of %s modelled as a plain store", typeName(vt))
+		}
 		t.emit(t.fresh(), ".store", v, p)
+	case opAtomicRMW:
+		t.atomicRMW(in)
 	case llvm.GetElementPtr:
 		t.gep(in)
 	case llvm.Call:
@@ -1659,6 +1691,58 @@ func (t *fnState) syncPrep(in llvm.Value) (d int, sync func(op string, args ...i
 		t.conc = true
 	}
 	return d, sync
+}
+
+// opAtomicRMW is LLVMAtomicRMW (llvm-c/Core.h), which the Go binding
+// names no constant for.
+const opAtomicRMW llvm.Opcode = 57
+
+// atomic reports whether a load or store is atomic (C11 _Atomic,
+// atomic_load/atomic_store, the __atomic builtins), of any ordering.
+func atomic(in llvm.Value) bool {
+	return in.Ordering() != llvm.AtomicOrderingNotAtomic
+}
+
+// atomicRMW lowers an atomicrmw on an integer (#455): an atomic load of
+// the old value, the operation, and an atomic store of the new value. The
+// three are ops of one block with no scheduling point between them, so
+// no other thread runs in between, and the old value is the result. The
+// binary operation is read from the instruction's text, which the C API
+// does not otherwise give; nand, min/max and the float operations stay
+// unmodelled.
+func (t *fnState) atomicRMW(in llvm.Value) {
+	ty := in.Type()
+	fields := strings.Fields(strings.TrimSpace(in.String()))
+	op := ""
+	for i, f := range fields {
+		if f == "atomicrmw" && i+1 < len(fields) {
+			op = fields[i+1]
+			if op == "volatile" && i+2 < len(fields) {
+				op = fields[i+2]
+			}
+			break
+		}
+	}
+	bin := map[string]string{
+		"xchg": "", "add": "(.add false false false)", "sub": "(.sub false false false)",
+		"and": ".and", "or": ".or", "xor": ".xor",
+	}
+	ins, ok := bin[op]
+	t.vars[in] = t.fresh()
+	if !ok || ty.TypeKind() != llvm.IntegerTypeKind {
+		t.issue("instruction %s not modelled", strings.TrimSpace(in.String()))
+		t.emit(t.vars[in], `(.unsupported "atomicrmw")`)
+		return
+	}
+	p, v := t.val(in.Operand(0)), t.val(in.Operand(1))
+	w := bitWidth(ty)
+	t.emit(t.vars[in], fmt.Sprintf("(.atomicLoad %d)", w), p)
+	nv := v
+	if ins != "" {
+		nv = t.fresh()
+		t.emit(nv, ins, t.vars[in], v)
+	}
+	t.emit(t.fresh(), fmt.Sprintf("(.atomicStore %d)", w), nv, p)
 }
 
 // g2lCall lowers the concurrency shim's calls (examples/llvm/race/g2l.h).
