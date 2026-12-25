@@ -33,7 +33,7 @@ func cmdChain(args []string) error {
 	liveOnly := fs.Bool("live", false, "only chains whose known instances are still present at the target")
 	impact := fs.String("impact", "", "only chains with this impact; rce means a memory-write precondition, not proof of code execution")
 	only := fs.String("chain", "", "only this chain id")
-	cflags := fs.String("cflags", "", "extra compile flags, comma-separated")
+	cflags := fs.String("cflags", "", "extra compile flags, comma- or space-separated")
 	clang := fs.String("clang", "clang", "the C compiler")
 	lib := fs.String("lib", "", "more C files linked into one module, comma-separated globs")
 	interproc := fs.Bool("interproc", false, "run the interprocedural summary pass (also enabled by -lib)")
@@ -124,7 +124,7 @@ func cmdChain(args []string) error {
 		fmt.Fprintln(os.Stderr, "chain: no chain is both selectable and live at the target; see the liveness table")
 	}
 
-	flags := append(append([]string{}, b.CFlags...), splitList(*cflags)...)
+	flags := append(append([]string{}, b.CFlags...), splitFlags(*cflags)...)
 	for _, file := range fs.Args() {
 		opts := chain.ScanOptions{
 			Binding: b, Catalog: cat, Chains: rep.Chains, CFlags: flags, Clang: *clang,

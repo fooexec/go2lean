@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/fooexec/go2lean/internal/contract"
 	llvmfe "github.com/fooexec/go2lean/internal/frontend/llvm"
@@ -28,7 +29,7 @@ func cmdLLVM(args []string) error {
 	eachFunc := fs.Bool("each-func", false, "when main runs threads, also search each function on its own (by default main's concurrent search stands for them)")
 	memory := fs.Bool("memory", false, "memory errors only (out of bounds, use after free, double free): signed arithmetic wraps and the rest of UBSan is off")
 	lib := fs.String("lib", "", "more C files of the library, comma-separated globs, linked with the source (a spec file that includes the library's headers)")
-	cflags := fs.String("cflags", "", "flags for every compilation, comma-separated (-Iinclude,-DX=1)")
+	cflags := fs.String("cflags", "", "flags for every compilation, comma- or space-separated (-Iinclude,-DX=1)")
 	ldflags := fs.String("ldflags", "", "flags for the links of the replay and the fuzzer, space-separated as on a command line (\"-Lbuild -lfoo -Wl,-rpath,build\"): libraries the code calls that are not given as C files")
 	maxLen := fs.Int("maxlen", 0, "maximum elements of a generated buffer (0: 8); a protocol message needs more")
 	fuzzFor := fs.Duration("fuzz", 0, "run libFuzzer this long on each function the model search did not settle (e.g. 60s)")
@@ -46,7 +47,7 @@ func cmdLLVM(args []string) error {
 		return err
 	}
 	ws := contract.Workspace{Root: *workspace}
-	opts := llvmhunt.Options{FuzzConfirmed: *fuzzConfirmed, Trials: *trials, Seed: *seed, Fuel: *fuel, Engine: *engine, ExhaustLen: *exhaustLen, Init: -1, Internal: *internal, SpecsOnly: *specsOnly, EachFunc: *eachFunc, Fuzz: *fuzzFor, Memory: *memory, CFlags: splitList(*cflags), LDFlags: strings.Fields(*ldflags), MaxLen: *maxLen}
+	opts := llvmhunt.Options{FuzzConfirmed: *fuzzConfirmed, Trials: *trials, Seed: *seed, Fuel: *fuel, Engine: *engine, ExhaustLen: *exhaustLen, Init: -1, Internal: *internal, SpecsOnly: *specsOnly, EachFunc: *eachFunc, Fuzz: *fuzzFor, Memory: *memory, CFlags: splitFlags(*cflags), LDFlags: strings.Fields(*ldflags), MaxLen: *maxLen}
 	for _, pat := range splitList(*lib) {
 		ms, err := filepath.Glob(pat)
 		if err != nil || len(ms) == 0 {
@@ -66,6 +67,15 @@ func cmdLLVM(args []string) error {
 }
 
 // splitList splits a comma-separated flag value, dropping empty items.
+// splitFlags splits a -cflags value into compiler flags. Commas and
+// white space both separate flags, so "-DA,-DB" and "-DA -DB" are the
+// same two flags; a space-separated list used to reach clang as one
+// argument ("-DA -DB" defines the macro "A -DB") and silently check
+// another build (#458). A flag cannot contain a comma or a space.
+func splitFlags(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+}
+
 func splitList(s string) []string {
 	var out []string
 	for _, x := range strings.Split(s, ",") {

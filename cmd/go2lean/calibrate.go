@@ -25,7 +25,7 @@ func cmdCalibrate(args []string) error {
 	specBefore := fs.String("spec-before", "", "the spec file for the revision before the fix, when the fix changed a signature the specs call: the same specs, written against the code before it (installed under -spec's name)")
 	scratch := fs.String("scratch", "", "directory for the worktrees (default: a temporary one)")
 	runFlags := fs.String("run-flags", "-trials 50000 -budget 600 -mutate=false", "flags for go2lean run on each revision (space-separated): a bug a fix removed is often rare, so the default search is larger than run's")
-	cflags := fs.String("cflags", "", "a C spec: flags for every compilation, comma-separated (as go2lean llvm -cflags)")
+	cflags := fs.String("cflags", "", "a C spec: flags for every compilation, comma- or space-separated (as go2lean llvm -cflags)")
 	libFlag := fs.String("lib", "", "a C spec: more C files of the project, comma-separated, linked into the model, the replay and the fuzzer (as go2lean llvm -lib)")
 	ldflags := fs.String("ldflags", "", "a C spec: flags for the links of the replay and the fuzzer (as go2lean llvm -ldflags)")
 	maxLen := fs.Int("maxlen", 32, "a C spec: maximum elements of a generated buffer")
@@ -82,7 +82,7 @@ func cmdCalibrate(args []string) error {
 		if !llvmfe.Available {
 			return fmt.Errorf("calibrate: a .locks spec runs lockdom, which needs the LLVM frontend: rebuild with -tags llvm18 (or your LLVM version's tag)")
 		}
-		run := lockSpecRunner(*kbuild, splitList(*cflags))
+		run := lockSpecRunner(*kbuild, splitFlags(*cflags))
 		if *atHead {
 			cals, err = mine.CalibrateAtHead(absMod, pkg, absSpec, p.Candidates, run)
 		} else {

@@ -27,7 +27,7 @@ var lockdomQueryRE = regexp.MustCompile(`^(.+):(\d+)(?::(\w+))?$`)
 func cmdLockdom(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("lockdom", flag.ExitOnError)
 	query := fs.String("query", "", "comma-separated file:line[:field] writes to check, as race-funnel.sh's CANDIDATE lines give them")
-	cflags := fs.String("cflags", "", "flags for compiling a .c source standalone, comma-separated (-Iinclude,-DX=1)")
+	cflags := fs.String("cflags", "", "flags for compiling a .c source standalone, comma- or space-separated (-Iinclude,-DX=1)")
 	kbuild := fs.String("kbuild", "", "configured kernel build tree to compile the file through: name its .o target to make, then re-run kbuild's recorded command with -emit-llvm at -O0 -g (#395), instead of compiling the file standalone")
 	spec := fs.String("spec", "", "a lock-discipline spec file (.locks, #410): check each rule on the files it names, instead of -query")
 	scope := fs.String("scope", "", "with -spec: also check each rule on every .c file under this directory that names its struct (#411)")
@@ -47,7 +47,7 @@ func cmdLockdom(args []string, out io.Writer) error {
 		if *outFile != "" {
 			outDir = filepath.Dir(*outFile)
 		}
-		infs, n, failed, err := inferLockSpecs(fs.Args(), *kbuild, splitList(*cflags), llvmfe.InferOptions{Reads: *reads, MinGuarded: *minGuarded}, outDir)
+		infs, n, failed, err := inferLockSpecs(fs.Args(), *kbuild, splitFlags(*cflags), llvmfe.InferOptions{Reads: *reads, MinGuarded: *minGuarded}, outDir)
 		if err != nil {
 			return err
 		}
@@ -76,7 +76,7 @@ func cmdLockdom(args []string, out io.Writer) error {
 		if *query != "" || fs.NArg() != 0 {
 			return errors.New("lockdom: -spec takes no -query and no file: the spec names its files")
 		}
-		results, err := checkLockSpecs(*spec, *kbuild, splitList(*cflags), *scope)
+		results, err := checkLockSpecs(*spec, *kbuild, splitFlags(*cflags), *scope)
 		if err != nil {
 			return err
 		}
@@ -112,7 +112,7 @@ func cmdLockdom(args []string, out io.Writer) error {
 	if *kbuild != "" {
 		bc, srcArg, srcTree, err = kbuildCompile(fs.Arg(0), *kbuild, dir)
 	} else {
-		bc, err = llvmfe.Compile(fs.Arg(0), dir, splitList(*cflags)...)
+		bc, err = llvmfe.Compile(fs.Arg(0), dir, splitFlags(*cflags)...)
 		srcArg = fs.Arg(0)
 	}
 	if err != nil {

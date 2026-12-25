@@ -882,6 +882,10 @@ finding is tagged with its class, most severe first: a write out of
 bounds, a use after free or double free, a read out of bounds. The agent
 on a C file uses this mode by default.
 
+`-cflags` takes a list of compiler flags separated by commas or white
+space: `-cflags -DSEQ,-DTRANS` and `-cflags "-DSEQ -DTRANS"` are the same
+two flags, so a flag cannot itself contain a comma or a space (#458).
+
 Code whose build defines signed overflow passes the same flag: the
 kernel builds with `-fno-strict-overflow`, so for a kernel model give
 `-cflags -fno-strict-overflow` (or `-fwrapv`). clang then emits no `nsw`,
