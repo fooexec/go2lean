@@ -198,6 +198,46 @@ func TestLowerOffsetof(t *testing.T) {
 	}
 }
 
+// C11 atomics are the dialect's atomic ops (#455): c11_atomic.c's _Atomic
+// stores and loads, and atomic_fetch_add as an atomic load, an add and an
+// atomic store. static_offset.c's address of a static object is a
+// ptrtoint of the global (#456). Neither leaves an issue.
+func TestLowerAtomicAndPtrToInt(t *testing.T) {
+	for _, tool := range []string{"clang", "opt"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not found", tool)
+		}
+	}
+	for file, wants := range map[string][]string{
+		"c11_atomic.c":    {"(.atomicLoad 32)", "(.atomicStore 32)", "(.add false false false)"},
+		"static_offset.c": {"(.ptrtoint 64)"},
+	} {
+		bc, err := Compile("../../../examples/llvm/race/"+file, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := Load(bc, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range m.Funcs {
+			for _, is := range f.Issues {
+				if !strings.HasPrefix(is, "call abort does not return") {
+					t.Errorf("%s: %s: issue %s", file, f.Name, is)
+				}
+			}
+		}
+		for _, want := range wants {
+			if !strings.Contains(m.Lean, want) {
+				t.Errorf("%s: model lacks %s", file, want)
+			}
+		}
+		if strings.Contains(m.Lean, "unsupported") {
+			t.Errorf("%s: model has an unsupported op", file)
+		}
+	}
+}
+
 // A function that reaches the concurrency shim only through a callee is
 // sync too (#425): directly (2 calls 1, which calls 0, the shim caller),
 // or through a function value while an address-taken function synchronises

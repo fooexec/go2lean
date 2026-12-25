@@ -531,11 +531,11 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 	}
 	prop := fmt.Sprintf("p_llvm_%s_race", key)
 	if !res.Found {
+		summary := concNoRaceSummary(res)
 		if res.HavocDependent {
 			fmt.Fprintf(log, "    no race in %d schedules, but every candidate rests on unmodelled code\n", res.Trials)
 		} else {
-			fmt.Fprintf(log, "    no race in %d schedules (%d deadlocks, %d stuck, %d out of fuel)\n",
-				res.Trials, res.Deadlocks, res.Stuck, res.OutOfFuel)
+			fmt.Fprintf(log, "    %s\n", summary)
 		}
 		if l := coverageLine(res); l != "" {
 			fmt.Fprintf(log, "      %s\n", l)
@@ -553,8 +553,7 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 		}
 		ws.WriteHuntRecord(&contract.HuntRecord{
 			Property: prop,
-			Summary: fmt.Sprintf("no race in %d schedules (%d deadlocks, %d stuck, %d out of fuel)",
-				res.Trials, res.Deadlocks, res.Stuck, res.OutOfFuel),
+			Summary:  summary,
 		})
 		return nil
 	}
@@ -1561,4 +1560,18 @@ func (o Options) libDirs() []string {
 		}
 	}
 	return ds
+}
+
+// concNoRaceSummary is the headline of a concurrent search that found no
+// failing schedule. When no schedule ran to the end (every one got stuck
+// on an op the model does not support, or ran out of fuel), nothing was
+// checked past that point, so the search is inconclusive, not clean
+// (#456); the lines after it say where.
+func concNoRaceSummary(res concResult) string {
+	if res.Trials > 0 && res.Stuck+res.OutOfFuel >= res.Trials {
+		return fmt.Sprintf("inconclusive: none of %d schedules ran to the end (%d stuck, %d out of fuel)",
+			res.Trials, res.Stuck, res.OutOfFuel)
+	}
+	return fmt.Sprintf("no race in %d schedules (%d deadlocks, %d stuck, %d out of fuel)",
+		res.Trials, res.Deadlocks, res.Stuck, res.OutOfFuel)
 }

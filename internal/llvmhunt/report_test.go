@@ -69,3 +69,22 @@ func TestCoverageLine(t *testing.T) {
 		t.Errorf("coverageLine of an old result = %q, want empty", got)
 	}
 }
+
+// A concurrent search with no schedule that ran to the end is
+// inconclusive, not clean (#456); one where some schedules finished keeps
+// the "no race" headline with its counts.
+func TestConcNoRaceSummary(t *testing.T) {
+	for _, c := range []struct {
+		res  concResult
+		want string
+	}{
+		{concResult{Trials: 2000, Stuck: 2000}, "inconclusive: none of 2000 schedules ran to the end (2000 stuck, 0 out of fuel)"},
+		{concResult{Trials: 50, Stuck: 10, OutOfFuel: 40}, "inconclusive: none of 50 schedules ran to the end (10 stuck, 40 out of fuel)"},
+		{concResult{Trials: 2000, Stuck: 3, Deadlocks: 1}, "no race in 2000 schedules (1 deadlocks, 3 stuck, 0 out of fuel)"},
+		{concResult{Trials: 2000}, "no race in 2000 schedules (0 deadlocks, 0 stuck, 0 out of fuel)"},
+	} {
+		if got := concNoRaceSummary(c.res); got != c.want {
+			t.Errorf("%+v: got %q, want %q", c.res, got, c.want)
+		}
+	}
+}

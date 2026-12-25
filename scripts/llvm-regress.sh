@@ -60,6 +60,8 @@ for log in sorted(glob.glob(os.path.join(ws, "*.log"))):
             seen = "exhausted" if "exhaustive: no UB on all" in line else "held"
         if line.startswith("    no race in ") and fn is not None and seen is None:
             seen = "held"
+        if line.startswith("    inconclusive: ") and fn is not None and seen is None:
+            seen = "inconclusive"
     flush()
 print("\n".join(out))
 PY
