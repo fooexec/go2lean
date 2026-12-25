@@ -1,28 +1,28 @@
 confirmed access_line.main
-confirmed align.sum_aligned_bad
+confirmed align.sum_aligned_bad index_out_of_range
 exhausted align.sum_aligned
 exhausted align.dims
 held atomic.main
 held c11_atomic.main
-confirmed cstr.unterminated
-confirmed cstr.copy
+confirmed cstr.unterminated index_out_of_range
+confirmed cstr.copy index_out_of_range
 exhausted cstr.lookup
 confirmed ctype.collect_bad
 exhausted ctype.collect_ok
 exhausted ctype.first_lower
 held exported_helper.main
-confirmed float.scaled
+confirmed float.scaled index_out_of_range
 exhausted float.scaled_ok
-confirmed float.bucket
+confirmed float.bucket index_out_of_range
 exhausted float.spec_number
-confirmed float.spec_halve
-confirmed fuzz.weight_of
+confirmed float.spec_halve explicit
+confirmed fuzz.weight_of index_out_of_range
 fuzzed fuzz.weight_of_ok
-confirmed heap.uaf
-confirmed heap.dfree
+confirmed heap.uaf use_after_free
+confirmed heap.dfree double_free
 exhausted heap.grow
 confirmed helper_lock.main
-confirmed hooks.via_hooks
+confirmed hooks.via_hooks use_after_free
 confirmed kernel_guard.main
 held kernel_irq.main
 confirmed kernel_irq_nosync.main
@@ -36,33 +36,33 @@ confirmed kernel_symbol_mutex.main
 confirmed kernel_symbol_spin.main
 confirmed late_short.main
 confirmed late_store.main
-confirmed llvm.format_u8
+confirmed llvm.format_u8 index_out_of_range
 exhausted llvm.parse_u8
 exhausted llvm.clamp
-confirmed llvm.spec_round_trip
+confirmed llvm.spec_round_trip explicit
 exhausted llvm.spec_clamp
 held lockdom_falsepos.main
 held long_tail.main
 confirmed lost_update.main
-confirmed main_check.main
+confirmed main_check.main explicit
 exhausted multi.spec_parse
 confirmed multi.spec_parse_bad
 confirmed narrow_window.main
-confirmed offsetof.hdr_len
-confirmed offsetof.outer_y
+confirmed offsetof.hdr_len index_out_of_range
+confirmed offsetof.outer_y index_out_of_range
 exhausted offsetof.spec_hdr_len_matches
 exhausted offsetof.spec_outer_y_matches
-confirmed oob.sum
-confirmed oob.avg
+confirmed oob.sum index_out_of_range
+confirmed oob.avg undefined_behavior
 exhausted oob.max_of
 exhausted ptrdiff.span
-confirmed ptrdiff.span_bad
+confirmed ptrdiff.span_bad index_out_of_range
 confirmed race.main
 held safe.main
 confirmed sentinel.main
 held static_offset.main
-confirmed strtod.classify_bad
+confirmed strtod.classify_bad index_out_of_range
 exhausted strtod.classify_ok
 exhausted strtod.count_numbers
-confirmed uninit.poll_status
+confirmed uninit.poll_status undefined_behavior
 confirmed uninit_schedule.main
