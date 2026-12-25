@@ -12,8 +12,10 @@ object is undefined behaviour). The core's heap holds that memory state in
 slot 1 (slot 0 is the core's nil slot).
 
 Undefined behaviour stops the run as a core panic: an access through null
-is `nilDereference`, one outside its object `indexOutOfRange`, a division by
-zero `divideByZero`, and every other kind `undefinedBehavior`. For C sources
+is `nilDereference`, one to an object a `free` ended `useAfterFree`, one
+outside its (live) object `indexOutOfRange`, a second `free` of an object
+`doubleFree`, a division by zero `divideByZero`, and every other kind
+`undefinedBehavior`. For C sources
 the frontend sets `cUB` on arithmetic with `nsw` / `nuw`: C's signed overflow
 is undefined behaviour where it happens, while LLVM only makes the result
 poison.
@@ -221,6 +223,10 @@ def freeObj (m : Veir.MemoryState) (p : Veir.Data.Pointer) : Option Veir.MemoryS
   if m.globals.contains key || p.address != obj.base then none
   return { m with objects := m.objects.set! p.object ⟨obj.base, 0⟩, globals := m.globals.insert key p.object }
 
+/-- Whether a `free` ended object `o` (`freeObj` records it). -/
+def isFreed (m : Veir.MemoryState) (o : Nat) : Bool :=
+  m.globals.contains s!"#freed{o}"
+
 /-- The memory state, from heap slot 1. -/
 def memOf (heap : Heap Val) : Option Veir.MemoryState :=
   match (heap[1]? : Option Val) with
@@ -284,14 +290,16 @@ def leNat (bytes : ByteArray) : Nat :=
   bytes.toList.foldr (fun b acc => acc * 256 + b.toNat) 0
 
 /-- Check an access of `size` bytes at `p`, naming the kind of UB: through
-null, or outside the object. -/
+null, to a freed object (#460), or outside the object. -/
 def checkAccess (m : Veir.MemoryState) (p : LPtr) (size : Nat) : Res Veir.Data.Pointer :=
   match p with
   | .poison => .panic .undefinedBehavior
   | .val p =>
     if p.object == 0 then .panic .nilDereference else
     match m.getObject? p with
-    | some obj => if size == 0 || obj.holds p.address size then .ok p else .panic .indexOutOfRange
+    | some obj =>
+      if size == 0 || obj.holds p.address size then .ok p
+      else .panic (if isFreed m p.object then .useAfterFree else .indexOutOfRange)
     | none => .panic .modelStuck
 
 /-- `Res` as a monad, for the C string functions: a panic or running out
@@ -774,8 +782,8 @@ def denote (_ : Unit) (heap : Heap Val) : Op → List Val → Res (Val × Heap V
       match memOf heap with
       | some m =>
         match freeObj m q with
-        | some m => .ok (.unit, setMem heap m)
-        | none => .panic .undefinedBehavior
+        | some m' => .ok (.unit, setMem heap m')
+        | none => .panic (if isFreed m q.object then .doubleFree else .undefinedBehavior)
       | none => .panic .modelStuck
   | .realloc, [.ptr p, .int _ (.val size)] =>
     if size.toNat > maxAlloc then .panic .modelStuck else
@@ -796,7 +804,7 @@ def denote (_ : Unit) (heap : Heap Val) : Op → List Val → Res (Val × Heap V
               bs.insert (q.address + i.toUInt64) (m'.byte (old.address + i.toUInt64))) m'.bytes
             match freeObj { m' with bytes } old with
             | some m'' => .ok (.ptr (.val q), setMem heap m'')
-            | none => .panic .undefinedBehavior
+            | none => .panic (if isFreed m' old.object then .doubleFree else .undefinedBehavior)
           | none => .panic .undefinedBehavior
         | .poison => .panic .undefinedBehavior
       | .panic k => .panic k

@@ -814,7 +814,8 @@ number parser as in parson or cJSON runs in the model (`examples/llvm/strtod.c`)
 
 `malloc`, `calloc`, `realloc` and `free` are modelled (unless the file
 defines them): a freed object holds no bytes, so a later access is a use
-after free, and a second `free` is a double free (`examples/llvm/heap.c`),
+after free (`use_after_free`), and a second `free` is a double free
+(`double_free`; `examples/llvm/heap.c`),
 also when they are reached through a table of function pointers
 (`hooks.c`). `strlen`, `strcmp`, `strncmp`, `memcmp`, `strchr`, `strcpy`,
 `tolower` and `toupper` run byte by byte over the model's memory, so a
@@ -879,7 +880,11 @@ model, the replay and the fuzzer, and they run AddressSanitizer and the
 bounds checks without the rest of UBSan. So an overflow without a memory
 error neither stops a search nor counts as a finding. Each confirmed
 finding is tagged with its class, most severe first: a write out of
-bounds, a use after free or double free, a read out of bounds. The agent
+bounds, a use after free or double free, a read out of bounds. The model
+names the kind itself (#460): an access to an object a `free` ended is
+`use_after_free`, a second `free` `double_free`, an access outside a live
+object `index_out_of_range`; its location carries the source line, as in
+`model use_after_free at @uaf#1 (heap.c:13): ...`. The agent
 on a C file uses this mode by default.
 
 `-cflags` takes a list of compiler flags separated by commas or white
@@ -1468,7 +1473,7 @@ clang accepts it, searches only the specs (`go2lean llvm -specs-only`), and
 writes its report to `out/agent/<key>/report.md`. It needs a build with the
 LLVM tag. `scripts/llvm-regress.sh <ws>` runs every C
 example and compares each function's outcome with
-`testdata/regress/llvm.golden`, as CI's `llvm` job does. The first build of `lean-llvm/` fetches VeIR and
+`testdata/regress/llvm.golden` (a confirmed finding with the model's panic kind, such as `use_after_free`), as CI's `llvm` job does. The first build of `lean-llvm/` fetches VeIR and
 compiles the part of it the dialect imports (under two minutes); later runs
 reuse it. What is modelled so far is in
 [docs/design.md §4.4](../docs/design.md).
