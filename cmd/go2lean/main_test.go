@@ -71,3 +71,18 @@ func TestRequireModule(t *testing.T) {
 		t.Fatalf("a go.mod above: %v", err)
 	}
 }
+
+// TestSplitFlags: commas and white space both separate -cflags (#458).
+func TestSplitFlags(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"-DA,-DB", "-DA|-DB"},
+		{"-DA -DB", "-DA|-DB"},
+		{"-Iinclude, -DX=1\t-fwrapv", "-Iinclude|-DX=1|-fwrapv"},
+		{" ,, ", ""},
+		{"", ""},
+	} {
+		if got := strings.Join(splitFlags(c.in), "|"); got != c.want {
+			t.Errorf("splitFlags(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
