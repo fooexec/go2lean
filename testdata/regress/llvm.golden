@@ -3,6 +3,7 @@ confirmed align.sum_aligned_bad
 exhausted align.sum_aligned
 exhausted align.dims
 held atomic.main
+held c11_atomic.main
 confirmed cstr.unterminated
 confirmed cstr.copy
 exhausted cstr.lookup
@@ -59,6 +60,7 @@ confirmed ptrdiff.span_bad
 confirmed race.main
 held safe.main
 confirmed sentinel.main
+held static_offset.main
 confirmed strtod.classify_bad
 exhausted strtod.classify_ok
 exhausted strtod.count_numbers
