@@ -264,8 +264,10 @@ urem srem` (with `exact`), `shl lshr ashr and or xor`, `icmp`, `icmpPtr`,
 offset plus signed index × stride), `cond`, `unreachable`, `unsupported`. For TinyGo's IR also
 `agg` and `fn` values and the ops `zero extract insert goAlloc global
 resolveFn memcpy memset minmax abs bitCount fshl opaque`.
-UB stops the run as a core panic: through null `nilDereference`, outside
-the object `indexOutOfRange`, division by zero `divideByZero`, any other
+UB stops the run as a core panic: through null `nilDereference`, into an
+object a `free` ended `useAfterFree`, outside a live object
+`indexOutOfRange`, a second `free` `doubleFree` (#460), division by zero
+`divideByZero`, any other
 kind the new `undefinedBehavior` (a poison branch condition, `unreachable`,
 `INT_MIN / -1`). **C's signed overflow**: LLVM only makes `add nsw` poison;
 for C sources the frontend sets `cUB`, and a poison result from operands that

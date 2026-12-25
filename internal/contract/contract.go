@@ -110,6 +110,11 @@ const (
 	// PanicUndefined is undefined behaviour of a C/LLVM program that is not
 	// one of the kinds above (signed overflow, a poison branch condition).
 	PanicUndefined PanicKind = "undefined_behavior"
+	// PanicUseAfterFree and PanicDoubleFree: an access to an object a C
+	// free ended, and a second free of it, as an LLVM model names them
+	// (#460).
+	PanicUseAfterFree PanicKind = "use_after_free"
+	PanicDoubleFree   PanicKind = "double_free"
 	// The concurrent machine's outcomes (docs/concurrency.md): a send on a
 	// closed channel or a close of a closed or nil one; a fatal error of
 	// package sync (unlock of an unlocked mutex); the function under test

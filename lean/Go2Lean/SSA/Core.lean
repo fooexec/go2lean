@@ -36,6 +36,11 @@ inductive PanicKind where
   /-- Undefined behaviour of a C/LLVM program that is not one of the kinds
   above (signed overflow, a poison branch condition, `unreachable`). -/
   | undefinedBehavior
+  /-- An access to an object a C `free` (or `realloc`) ended, in an LLVM
+  model (#460). -/
+  | useAfterFree
+  /-- A second C `free` of an object, in an LLVM model (#460). -/
+  | doubleFree
   /-- A send on a closed channel, a close of a closed or nil channel. -/
   | closedChannel
   /-- A fatal error of the `sync` package: unlock of an unlocked mutex,
@@ -74,6 +79,8 @@ def PanicKind.tag : PanicKind → String
   | .nilMapWrite => "nil_map_write"
   | .explicit => "explicit"
   | .undefinedBehavior => "undefined_behavior"
+  | .useAfterFree => "use_after_free"
+  | .doubleFree => "double_free"
   | .closedChannel => "closed_channel"
   | .syncFatal => "sync_fatal"
   | .deadlock => "deadlock"
@@ -349,6 +356,21 @@ def srcNote : Option String → String
   | some x => s!" ({x})"
   | none => ""
 
+/-- `@fn#bid`, with ` (file.c:LINE)` when the block has debug information:
+where a run stopped (#460: the sequential machine reports the source line
+as the concurrent one does). -/
+def blockSite {Op : Type} (fn : Func Op) (bid : BlockId) : String :=
+  s!"@{fn.name}#{bid}{srcNote (fn.blocks[bid]? >>= (·.src))}"
+
+/-- A callee's panic `site`, as its caller at block `bid` passes it up: a
+site in a function without debug information (a libc stub such as `free`)
+gains `, called from` the first caller that has a source line (#460). -/
+def callerSite {Op : Type} (fn : Func Op) (bid : BlockId) (site : String) : String :=
+  if (site.takeWhile (· != ':')).contains '(' || (site.splitOn ", called from ").length > 1 then site
+  else match fn.blocks[bid]? >>= (·.src) with
+    | some _ => s!"{site}, called from {blockSite fn bid}"
+    | none => site
+
 /-- Run-time bookkeeping for havoc: how often each site fired and which
 values were handed out, so a counterexample can report them. -/
 structure HState (Val : Type) where
@@ -488,14 +510,14 @@ def runBlock (p : Prog Op) (or : Oracle) (h : Havoc Val) (track : Bool) (fn : Fu
         -- Name the function and block of the op the instructions recorded
         -- (once: callers see the innermost site).
         let s := match s.panicAt with
-          | some site => if site.startsWith "@" then s else { s with panicAt := some s!"@{fn.name}#{bid}: {site}" }
-          | none => { s with panicAt := some s!"@{fn.name}#{bid}" }
+          | some site => if site.startsWith "@" then { s with panicAt := some (callerSite fn bid site) } else { s with panicAt := some s!"{blockSite fn bid}: {site}" }
+          | none => { s with panicAt := some (blockSite fn bid) }
         (.panic k, s)
       | .outOfFuel, s => (.outOfFuel, s)
       | .ok env, s =>
         match blk.term with
         | .ret v => (.ok env[v]!, { s with exit := some (fn.name, bid) })
-        | .panic k => (.panic k, { s with panicAt := s.panicAt <|> some s!"@{fn.name}#{bid}: panic" })
+        | .panic k => (.panic k, { s with panicAt := s.panicAt <|> some s!"{blockSite fn bid}: panic" })
         | .jump b args =>
           runBlock p or h track fn b (enter fn b env args) s fuel
         | .br c t targs f fargs =>
@@ -514,7 +536,7 @@ def runBlock (p : Prog Op) (or : Oracle) (h : Havoc Val) (track : Bool) (fn : Fu
               -- heap and take the fallback, which havocs the result.
               let s'' := { s' with heap := s.heap, stuck := s.stuck }
               runBlock p or h track fn fb (enter fn fb env []) (s''.assume (stuckCallNote p f)) fuel
-            else (.panic k, s')
+            else (.panic k, { s' with panicAt := s'.panicAt.map (callerSite fn bid) })
           | (.outOfFuel, s') => (.outOfFuel, s')
         | .callv fv args dst next nargs fb =>
           match Dialect.callee (Op := Op) env[fv]! with
@@ -529,7 +551,7 @@ def runBlock (p : Prog Op) (or : Oracle) (h : Havoc Val) (track : Bool) (fn : Fu
               if k.isStuck then
                 let s'' := { s' with heap := s.heap, stuck := s.stuck }
                 runBlock p or h track fn fb (enter fn fb env []) (s''.assume (stuckCallNote p f)) fuel
-              else (.panic k, s')
+              else (.panic k, { s' with panicAt := s'.panicAt.map (callerSite fn bid) })
             | (.outOfFuel, s') => (.outOfFuel, s')
         | .spawn .. | .sync .. =>
           -- Concurrency needs the machine; run alone, the function is stuck.
@@ -657,14 +679,14 @@ def runBlockF (p : Prog Op) (or : Oracle) (h : Havoc Val) (track : Bool) (fn : F
         -- Name the function and block of the op the instructions recorded
         -- (once: callers see the innermost site).
         let s := match s.panicAt with
-          | some site => if site.startsWith "@" then s else { s with panicAt := some s!"@{fn.name}#{bid}: {site}" }
-          | none => { s with panicAt := some s!"@{fn.name}#{bid}" }
+          | some site => if site.startsWith "@" then { s with panicAt := some (callerSite fn bid site) } else { s with panicAt := some s!"{blockSite fn bid}: {site}" }
+          | none => { s with panicAt := some (blockSite fn bid) }
         (.panic k, s)
       | .outOfFuel, s => (.outOfFuel, s)
       | .ok env, s =>
         match blk.term with
         | .ret v => (.ok env[v]!, { s with exit := some (fn.name, bid) })
-        | .panic k => (.panic k, { s with panicAt := s.panicAt <|> some s!"@{fn.name}#{bid}: panic" })
+        | .panic k => (.panic k, { s with panicAt := s.panicAt <|> some s!"{blockSite fn bid}: panic" })
         | .jump b args =>
           runBlockF p or h track fn b (enter fn b env args) s fuel
         | .br c t targs f fargs =>
@@ -677,7 +699,7 @@ def runBlockF (p : Prog Op) (or : Oracle) (h : Havoc Val) (track : Bool) (fn : F
           | (.ok v, s') =>
             let env := env.set! dst v
             runBlockF p or h track fn next (enter fn next env nargs) s' fuel
-          | (.panic k, s') => (.panic k, s')
+          | (.panic k, s') => (.panic k, { s' with panicAt := s'.panicAt.map (callerSite fn bid) })
           | (.outOfFuel, s') => (.outOfFuel, s')
         | .callv fv args dst next nargs fb =>
           match Dialect.callee (Op := Op) env[fv]! with
@@ -688,7 +710,7 @@ def runBlockF (p : Prog Op) (or : Oracle) (h : Havoc Val) (track : Bool) (fn : F
             | (.ok v, s') =>
               let env := env.set! dst v
               runBlockF p or h track fn next (enter fn next env nargs) s' fuel
-            | (.panic k, s') => (.panic k, s')
+            | (.panic k, s') => (.panic k, { s' with panicAt := s'.panicAt.map (callerSite fn bid) })
             | (.outOfFuel, s') => (.outOfFuel, s')
         | .spawn .. | .sync .. =>
           -- Concurrency needs the machine; run alone, the function is stuck.
