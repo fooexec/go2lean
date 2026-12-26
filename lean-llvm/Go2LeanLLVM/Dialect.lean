@@ -169,7 +169,7 @@ inductive Op where
   set `endptr`, return the value. Args `[nptr, endptr]`. -/
   | strtod
   /-- A C string function (#269), by name: `strlen`, `strcmp`, `strncmp`,
-  `memcmp`, `strchr`, `strcpy`, `tolower`, `toupper`. Each reads the bytes
+  `memcmp`, `strchr`, `strcpy`, `strncpy`, `tolower`, `toupper`. Each reads the bytes
   one by one, so a string without its terminator is read out of bounds,
   undefined behaviour as in C. -/
   | cstr (name : String)
@@ -333,6 +333,16 @@ def cScan (m : Veir.MemoryState) (p : Veir.Data.Pointer) (stop : Nat → Bool) :
     | .panic k => .panic k
     | .outOfFuel => .outOfFuel
 
+/-- `cScan` bounded by `n`: the index of the first byte below `n` that
+`stop` accepts, or `n` when none does; bytes at or past `n` are not read. -/
+def cScanN (m : Veir.MemoryState) (p : Veir.Data.Pointer) (stop : Nat → Bool) : Nat → Nat → Res Nat
+  | 0, i => .ok i
+  | fuel + 1, i =>
+    match cByte m p i with
+    | .ok b => if stop b then .ok i else cScanN m p stop fuel (i + 1)
+    | .panic k => .panic k
+    | .outOfFuel => .outOfFuel
+
 /-- `strncmp`/`memcmp`'s loop: the sign of the first difference in `n`
 bytes; `nul` stops at a common terminator. -/
 def cCmp (m : Veir.MemoryState) (a b : Veir.Data.Pointer) (nul : Bool) : Nat → Nat → Res Int
@@ -385,6 +395,24 @@ def evalCStr (heap : Heap Val) (name : String) (args : List Val) : Res (Val × H
     let n ← cScan m q (· == 0) maxCStr 0
     let _ ← checkAccess m (.val p) (n + 1)
     match ofInterp .indexOutOfRange (m.memcpy p q (n + 1)) with
+    | .ok m => return (d, setMem heap m)
+    | .panic k => .panic k
+    | .outOfFuel => .outOfFuel
+  | "strncpy", [d, s, .int _ (.val n)] => do
+    -- Copy up to `n` bytes, stop at the terminator and zero the rest of
+    -- the `n` (#464): all `n` bytes of `d` are written, and `s` is read up
+    -- to its terminator or `n`, whichever comes first.
+    let n := n.toNat
+    if n == 0 then return (d, heap)
+    if n > maxCStr then .panic .modelStuck else
+    let (p, q) := (← ptrOf d, ← ptrOf s)
+    let k ← cScanN m q (· == 0) n 0
+    let _ ← checkAccess m (.val p) n
+    let c := min (k + 1) n
+    match ofInterp .indexOutOfRange (do
+        let m ← m.memcpy p q c
+        if c < n then m.memset ⟨p.object, p.address + c.toUInt64⟩ (.int 8 (.val 0#8)) (n - c)
+        else pure m) with
     | .ok m => return (d, setMem heap m)
     | .panic k => .panic k
     | .outOfFuel => .outOfFuel
@@ -961,6 +989,9 @@ def accesses : Op → List Val → List (Val × Nat)
   | .memcpy _, [.ptr d, .ptr s, .int _ n] =>
     (bytePtrs d (natOf (.int _ n))).map (·, 1) ++ (bytePtrs s (natOf (.int _ n))).map (·, 0)
   | .memset, [.ptr d, _, .int _ n] => (bytePtrs d (natOf (.int _ n))).map (·, 1)
+  -- `strncpy` writes all `n` bytes of its destination (#464); its reads,
+  -- up to the source's terminator, depend on memory and are not listed.
+  | .cstr "strncpy", [.ptr d, _, .int _ n] => (bytePtrs d (natOf (.int _ n))).map (·, 1)
   | .atomicLoad w, [.ptr p] =>
     (bytePtrs p (max 1 (w / 8))).map (·, 4) ++ (bytePtrs p 1).map (·, 2)
   | .atomicStore w, [_, .ptr p] =>

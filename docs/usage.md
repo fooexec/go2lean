@@ -818,8 +818,11 @@ after free (`use_after_free`), and a second `free` is a double free
 (`double_free`; `examples/llvm/heap.c`),
 also when they are reached through a table of function pointers
 (`hooks.c`). `strlen`, `strcmp`, `strncmp`, `memcmp`, `strchr`, `strcpy`,
-`tolower` and `toupper` run byte by byte over the model's memory, so a
-string without its terminator is read out of bounds (`cstr.c`).
+`strncpy`, `tolower` and `toupper` run byte by byte over the model's
+memory, so a string without its terminator is read out of bounds
+(`cstr.c`). `strncpy` copies up to `n` bytes, stops at the terminator and
+zeroes the rest of the `n`; the race detector sees its `n` writes, not its
+reads (#464; `race/kernel_strncpy.c` finds a race past one).
 
 `inttoptr` gives back a pointer into the live object that holds the
 address, so a buffer aligned by arithmetic on its address keeps its bounds

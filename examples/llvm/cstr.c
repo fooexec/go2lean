@@ -1,6 +1,7 @@
 // Ground truth for the LLVM line's C string functions (#269): strlen on a
-// buffer without its terminator, strcpy into a buffer too small, and
-// correct uses of strcmp, strncmp, strchr and tolower.
+// buffer without its terminator, strcpy into a buffer too small, strncpy
+// past the end of a source without a terminator (#464), and correct uses of
+// strcmp, strncmp, strchr, tolower and a bounded strncpy.
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
@@ -39,4 +40,31 @@ int32_t lookup(const char *key) {
     const char *dot = strchr(key, '.');
     if (dot && tolower(dot[1]) == 'x') return 3;
     return 0;
+}
+
+// strncpy of 8 bytes from a source of n bytes; the source has no
+// terminator when flag is set, so the copy reads past its end.
+int32_t ncopy(int32_t flag, int32_t n) {
+    if (n < 1 || n > 8) return 0;
+    char *src = malloc((size_t)n);
+    if (!src) return 0;
+    memset(src, 'c', (size_t)n);
+    if (!flag) src[n - 1] = 0;
+    char dst[8];
+    strncpy(dst, src, sizeof dst);
+    free(src);
+    return dst[7];
+}
+
+// Correct: a bounded copy into a fixed field, terminated by hand, padded
+// with zeros past the source.
+int32_t name(int32_t n) {
+    if (n < 0 || n > 15) return 0;
+    char src[16];
+    memset(src, 'd', (size_t)n);
+    src[n] = 0;
+    char field[8];
+    strncpy(field, src, sizeof field);
+    field[sizeof field - 1] = 0;
+    return field[n < 7 ? n : 6];
 }
