@@ -943,7 +943,9 @@ g2l_thread_join(&b);
 The header is compiled twice. The model build sees `__g2l_*` declarations,
 which the LLVM frontend lowers to the core's thread start (`threadCreate`)
 and `threadJoin`, the lock and unlock of the concurrent machine, and the
-dialect's atomic load and store. A thread handle is the address of a
+dialect's atomic load and store; only a declaration is a marker, so a
+helper the shim defines under the same prefix (`g2l_kernel.h`'s
+workqueue and devres) is an ordinary call. A thread handle is the address of a
 `g2l_thread_t` variable, so a join names the thread that a create
 registered under that address. The replay build (`-DG2L_REPLAY`) forwards
 the same calls to pthreads and `__atomic_*`, so it runs the program as
@@ -1177,6 +1179,32 @@ each keeps of the kernel.
   into, a confirmed race. Run the remove path in a thread of its own, as
   these do: `main`'s code between creating the device thread and joining
   it is one step, which no handler can split.
+- **Workqueues** (#465): `INIT_WORK`, `queue_work`, `schedule_work`,
+  `mod_delayed_work` and the delayed forms run each queued instance on a
+  kworker thread of its own, created at queue time. A pending work is not
+  queued twice; one queued while it runs runs once more afterwards, never
+  alongside itself. `cancel_work_sync` drops a pending instance and waits
+  for a running one, after which the work can be queued again;
+  `disable_work_sync` also refuses later queues until `enable_work`;
+  `flush_work` and `flush_workqueue` wait. The shim never touches a work
+  after a cancel returns or after its function starts, so a work may free
+  its own container. A delay is not modelled (the work may run at any
+  point after it is queued), and every workqueue runs works concurrently,
+  as `system_wq` does. End `main` with `g2l_work_drain()`, which waits
+  for every instance.
+- **Devres** (#465): `devm_kzalloc` (and `devm_kmalloc`, `devm_kcalloc`),
+  `devm_add_action`, `devm_add_action_or_reset`, `devm_request_irq`,
+  `devm_request_threaded_irq` and `devm_work_autocancel` register their
+  release on one device's list; `g2l_devres_release()` runs it last
+  registered first, as the driver core does after `.remove()`. An unbind
+  thread calls `.remove()` and then `g2l_devres_release()`.
+  `kernel_work.c` disables the interrupt and cancels the work in
+  `.remove()`, and holds; `kernel_work_requeue.c` only cancels, so an
+  interrupt before devres frees the line queues the work again and it
+  runs on the freed chip, a confirmed use after free;
+  `kernel_work_devm_order.c` registers `devm_work_autocancel` after the
+  interrupt, so devres cancels first, the same use after free;
+  `kernel_work_self_free.c` frees the container from the work and holds.
 
 A real kbuild build never calls `g2l_kernel.h`'s names: `mutex_lock` and
 the `spin_lock`/`spin_unlock` family stay real, out-of-line, exported
@@ -1188,7 +1216,7 @@ its final `-c -o x.o` as `-emit-llvm -c -o x.bc`, with no source edit;
 frontend also recognises `mutex_lock`/`mutex_unlock`,
 `pthread_mutex_lock`/`pthread_mutex_unlock`, and the whole
 `_raw_spin_lock*`/`_raw_spin_unlock*` family by name, the same way it
-recognises the shim's `__g2l_*` calls, without a header swap or an edit
+recognises the shim's `__g2l_*` markers, without a header swap or an edit
 to the driver's own source (#395); `_raw_spin_unlock_irqrestore`'s flags
 argument is read but not passed on, since the model has no IRQ state to
 restore. `kernel_symbol_mutex.c` and `kernel_symbol_spin.c` are
