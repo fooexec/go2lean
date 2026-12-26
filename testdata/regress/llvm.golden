@@ -7,6 +7,8 @@ held c11_atomic.main
 confirmed cstr.unterminated index_out_of_range
 confirmed cstr.copy index_out_of_range
 exhausted cstr.lookup
+confirmed cstr.ncopy index_out_of_range
+exhausted cstr.name
 confirmed ctype.collect_bad
 exhausted ctype.collect_ok
 exhausted ctype.first_lower
@@ -32,6 +34,7 @@ held kernel_rcu.main
 confirmed kernel_rcu_early_free.main
 confirmed kernel_saa6588.main
 held kernel_spin.main
+confirmed kernel_strncpy.main
 confirmed kernel_symbol_mutex.main
 confirmed kernel_symbol_spin.main
 held kernel_work.main

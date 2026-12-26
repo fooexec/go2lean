@@ -1999,7 +1999,7 @@ func (t *fnState) call(in llvm.Value) {
 			t.vars[in] = t.fresh()
 			t.emit(t.vars[in], ".strtod", nptr, endptr)
 			return
-		case "strlen", "strcmp", "strncmp", "memcmp", "strchr", "strcpy", "tolower", "toupper":
+		case "strlen", "strcmp", "strncmp", "memcmp", "strchr", "strcpy", "strncpy", "tolower", "toupper":
 			// string.h and ctype.h, byte by byte over the model's memory.
 			args := make([]int, in.OperandsCount()-1)
 			for k := range args {
