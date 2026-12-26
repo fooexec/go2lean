@@ -29,18 +29,20 @@
  *     scheduling points there) and sleep in the replay.
  *
  *   - cond_resched() and schedule() are g2l_preempt(), a scheduling point.
- *   - RCU's read side, guard()/scoped_guard() and threaded interrupts are
- *     at the end of the file, each with what it keeps of the kernel.
+ *   - RCU's read side, guard()/scoped_guard(), threaded interrupts,
+ *     workqueues and devres are at the end of the file, each with what it
+ *     keeps of the kernel.
  *
  * This is for cut-down models, not for building the kernel: it defines the
- * lock, atomic, RCU, guard and interrupt types and operations, and nothing
- * else.
+ * lock, atomic, RCU, guard, interrupt, workqueue and devres types and
+ * operations, and nothing else.
  */
 #ifndef GO2LEAN_G2L_KERNEL_H
 #define GO2LEAN_G2L_KERNEL_H
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 #include "g2l.h"
 
@@ -377,10 +379,11 @@ static inline int request_threaded_irq(unsigned irq, irq_handler_t handler, irq_
   return r;
 }
 #define request_irq(irq, handler, flags, name, dev) request_threaded_irq((irq), (handler), NULL, (flags), (name), (dev))
+/* The devm_ forms also register the free with the shim's devres (below). */
 #define devm_request_threaded_irq(d, irq, handler, thread_fn, flags, name, dev) \
-  ((void)(d), request_threaded_irq((irq), (handler), (thread_fn), (flags), (name), (dev)))
+  ((void)(d), __g2l_devm_irq(request_threaded_irq((irq), (handler), (thread_fn), (flags), (name), (dev)), (irq), (dev)))
 #define devm_request_irq(d, irq, handler, flags, name, dev) \
-  ((void)(d), request_threaded_irq((irq), (handler), NULL, (flags), (name), (dev)))
+  ((void)(d), __g2l_devm_irq(request_threaded_irq((irq), (handler), NULL, (flags), (name), (dev)), (irq), (dev)))
 
 static inline void synchronize_hardirq(unsigned irq) {
   struct __g2l_irq_line *l = &__g2l_irqs[irq % G2L_NR_IRQS];
@@ -451,6 +454,371 @@ static inline void g2l_irq_fire(unsigned irq) {
     }
   if (l->oneshot)
     mutex_unlock(&l->hard);
+}
+
+/* Workqueues (#465). INIT_WORK() names a work's function; queue_work()
+ * and its relatives queue it, and each queued instance runs on a kworker
+ * of its own: a thread the shim creates at queue time, from whichever
+ * thread queues (an interrupt handler, a work, the driver). The kernel's
+ * guarantees hold:
+ *
+ *   - a work already pending is not queued twice, and the call says so
+ *     (false); a work queued while it runs runs once more afterwards, and
+ *     never alongside itself;
+ *   - cancel_work_sync() drops a pending instance and waits for a running
+ *     one; the work can be queued again afterwards (the race this models
+ *     most often: a live interrupt queues it again after the cancel);
+ *   - disable_work_sync() also makes every later queue fail until
+ *     enable_work(); cancel_work() and disable_work() do not wait;
+ *   - flush_work() waits until the instance pending or running when it is
+ *     called has finished;
+ *   - the shim touches a work only while the kernel would: never after a
+ *     cancel or disable has returned, and never after the work function
+ *     starts, so a work may free its own container.
+ *
+ * A delayed work is a work whose delay is not modelled: it may run at any
+ * point after it is queued, and mod_delayed_work() queues it if it is not
+ * pending. The workqueue argument is ignored: every queue behaves like
+ * system_wq, which runs works concurrently; an ordered or single-threaded
+ * workqueue's serialisation of different works is not kept, which can
+ * only add interleavings. flush_workqueue() and destroy_workqueue() wait
+ * for every work instance, of any queue. devm_work_autocancel() and
+ * devm_delayed_work_autocancel() initialise the work and register its
+ * cancel_work_sync() with the shim's devres (below).
+ *
+ * A model that wants every queued instance to have run before it returns
+ * calls g2l_work_drain(), which waits for them all (main's last step, as
+ * a rule). At most G2L_NR_WORK_RUNS instances are queued per run of the
+ * model; a queue beyond that is dropped (it returns false). */
+#ifndef G2L_NR_WORK_RUNS
+#define G2L_NR_WORK_RUNS 8
+#endif
+struct work_struct;
+typedef void (*work_func_t)(struct work_struct *);
+struct work_struct {
+  work_func_t func;
+  int g2l_disable; /* disable_work() nesting, under the shim's lock */
+};
+struct delayed_work {
+  struct work_struct work;
+};
+struct workqueue_struct {
+  int g2l_unused;
+};
+enum { __G2L_WK_FREE, __G2L_WK_QUEUED, __G2L_WK_STARTING, __G2L_WK_RUNNING, __G2L_WK_DONE, __G2L_WK_CANCELLED };
+struct __g2l_work_run {
+  struct work_struct *w;
+  work_func_t fn;
+  int state;
+  int prev;      /* an earlier instance of the same work this one waits for, or -1 */
+  int joined;    /* a waiter has claimed the join */
+  struct mutex joining; /* held by that waiter while it joins */
+  g2l_thread_t t;
+};
+static struct mutex __g2l_wq = G2L_MUTEX_INITIALIZER;
+static struct __g2l_work_run __g2l_wruns[G2L_NR_WORK_RUNS];
+static int __g2l_nwruns;
+static struct workqueue_struct __g2l_system_wq;
+#define system_wq (&__g2l_system_wq)
+#define system_highpri_wq (&__g2l_system_wq)
+#define system_long_wq (&__g2l_system_wq)
+#define system_unbound_wq (&__g2l_system_wq)
+#define system_freezable_wq (&__g2l_system_wq)
+#define system_power_efficient_wq (&__g2l_system_wq)
+#define system_freezable_power_efficient_wq (&__g2l_system_wq)
+#define system_bh_wq (&__g2l_system_wq)
+#define system_percpu_wq (&__g2l_system_wq)
+#define system_dfl_wq (&__g2l_system_wq)
+
+#define INIT_WORK(w, f) ((void)((w)->func = (f), (w)->g2l_disable = 0))
+#define INIT_DELAYED_WORK(dw, f) INIT_WORK(&(dw)->work, (f))
+#define INIT_DEFERRABLE_WORK(dw, f) INIT_DELAYED_WORK((dw), (f))
+#define to_delayed_work(w) ((struct delayed_work *)(void *)(w))
+#define devm_work_autocancel(dev, w, f) ((void)(dev), INIT_WORK((w), (f)), __g2l_devm_cancel((w)))
+#define devm_delayed_work_autocancel(dev, dw, f) \
+  ((void)(dev), INIT_DELAYED_WORK((dw), (f)), __g2l_devm_cancel(&(dw)->work))
+
+/* An instance waiting for the work (queued, or behind an earlier one). */
+static inline int __g2l_work_pending_locked(struct work_struct *w) {
+  int i;
+  for (i = 0; i < __g2l_nwruns; i++)
+    if (__g2l_wruns[i].w == w &&
+        (__g2l_wruns[i].state == __G2L_WK_QUEUED || __g2l_wruns[i].state == __G2L_WK_STARTING))
+      return 1;
+  return 0;
+}
+
+/* Wait until run i's kworker has exited. Called without the lock. */
+static inline void __g2l_work_wait(int i) {
+  struct __g2l_work_run *r = &__g2l_wruns[i];
+  mutex_lock(&__g2l_wq);
+  if (!r->joined) {
+    r->joined = 1;
+    mutex_lock(&r->joining);
+    mutex_unlock(&__g2l_wq);
+    g2l_thread_join(&r->t);
+    mutex_unlock(&r->joining);
+    return;
+  }
+  mutex_unlock(&__g2l_wq);
+  mutex_lock(&r->joining); /* the claimer holds it until the join is done */
+  mutex_unlock(&r->joining);
+}
+
+static inline void *__g2l_kworker(void *arg) {
+  struct __g2l_work_run *r = (struct __g2l_work_run *)arg;
+  int prev;
+  mutex_lock(&__g2l_wq);
+  if (r->state == __G2L_WK_CANCELLED) {
+    r->state = __G2L_WK_DONE;
+    mutex_unlock(&__g2l_wq);
+    return 0;
+  }
+  r->state = __G2L_WK_STARTING;
+  prev = r->prev;
+  mutex_unlock(&__g2l_wq);
+  if (prev >= 0)
+    __g2l_work_wait(prev); /* never alongside itself */
+  mutex_lock(&__g2l_wq);
+  if (r->state == __G2L_WK_CANCELLED) {
+    r->state = __G2L_WK_DONE;
+    mutex_unlock(&__g2l_wq);
+    return 0;
+  }
+  r->state = __G2L_WK_RUNNING; /* no longer pending: it may be queued again */
+  mutex_unlock(&__g2l_wq);
+  r->fn(r->w);
+  mutex_lock(&__g2l_wq);
+  r->state = __G2L_WK_DONE;
+  mutex_unlock(&__g2l_wq);
+  return 0;
+}
+
+static inline bool queue_work(struct workqueue_struct *wq, struct work_struct *w) {
+  struct __g2l_work_run *r;
+  int i, prev = -1;
+  (void)wq;
+  mutex_lock(&__g2l_wq);
+  if (w->g2l_disable > 0 || __g2l_work_pending_locked(w) || __g2l_nwruns >= G2L_NR_WORK_RUNS) {
+    mutex_unlock(&__g2l_wq);
+    return false;
+  }
+  for (i = 0; i < __g2l_nwruns; i++)
+    if (__g2l_wruns[i].w == w && __g2l_wruns[i].state == __G2L_WK_RUNNING)
+      prev = i;
+  r = &__g2l_wruns[__g2l_nwruns++];
+  r->w = w;
+  r->fn = w->func;
+  r->state = __G2L_WK_QUEUED;
+  r->prev = prev;
+  r->joined = 0;
+  /* created under the lock, so that a waiter never joins a thread not yet
+   * created; the kworker's first step takes the lock */
+  g2l_thread_create(&r->t, __g2l_kworker, r);
+  mutex_unlock(&__g2l_wq);
+  return true;
+}
+#define queue_work_on(cpu, wq, w) ((void)(cpu), queue_work((wq), (w)))
+#define schedule_work(w) queue_work(system_wq, (w))
+#define schedule_work_on(cpu, w) ((void)(cpu), queue_work(system_wq, (w)))
+#define queue_delayed_work(wq, dw, delay) ((void)(delay), queue_work((wq), &(dw)->work))
+#define queue_delayed_work_on(cpu, wq, dw, delay) ((void)(cpu), queue_delayed_work((wq), (dw), (delay)))
+#define schedule_delayed_work(dw, delay) queue_delayed_work(system_wq, (dw), (delay))
+#define schedule_delayed_work_on(cpu, dw, delay) ((void)(cpu), queue_delayed_work(system_wq, (dw), (delay)))
+/* mod_delayed_work(): true if the work was pending (its timer is reset,
+ * which the shim does not model), false if it was idle and is now queued. */
+static inline bool mod_delayed_work(struct workqueue_struct *wq, struct delayed_work *dw, unsigned long delay) {
+  (void)delay;
+  return !queue_work(wq, &dw->work);
+}
+#define mod_delayed_work_on(cpu, wq, dw, delay) ((void)(cpu), mod_delayed_work((wq), (dw), (delay)))
+
+static inline bool work_pending(struct work_struct *w) {
+  bool p;
+  mutex_lock(&__g2l_wq);
+  p = __g2l_work_pending_locked(w);
+  mutex_unlock(&__g2l_wq);
+  return p;
+}
+#define delayed_work_pending(dw) work_pending(&(dw)->work)
+
+/* Drop the pending instances of w (and with disable, stop later queues);
+ * with sync, also wait for the running ones. Returns whether one was
+ * pending. */
+static inline bool __g2l_work_cancel(struct work_struct *w, int sync, int disable) {
+  int i, n = 0, wait[G2L_NR_WORK_RUNS];
+  bool was = false;
+  mutex_lock(&__g2l_wq);
+  if (disable)
+    w->g2l_disable++;
+  for (i = 0; i < __g2l_nwruns; i++) {
+    struct __g2l_work_run *r = &__g2l_wruns[i];
+    if (r->w != w)
+      continue;
+    if (r->state == __G2L_WK_QUEUED || r->state == __G2L_WK_STARTING) {
+      r->state = __G2L_WK_CANCELLED; /* its kworker exits without touching w */
+      was = true;
+    } else if (r->state == __G2L_WK_RUNNING && sync) {
+      wait[n++] = i;
+    }
+  }
+  mutex_unlock(&__g2l_wq);
+  for (i = 0; i < n; i++)
+    __g2l_work_wait(wait[i]);
+  return was;
+}
+#define cancel_work(w) __g2l_work_cancel((w), 0, 0)
+#define cancel_work_sync(w) __g2l_work_cancel((w), 1, 0)
+#define disable_work(w) __g2l_work_cancel((w), 0, 1)
+#define disable_work_sync(w) __g2l_work_cancel((w), 1, 1)
+#define cancel_delayed_work(dw) cancel_work(&(dw)->work)
+#define cancel_delayed_work_sync(dw) cancel_work_sync(&(dw)->work)
+#define disable_delayed_work(dw) disable_work(&(dw)->work)
+#define disable_delayed_work_sync(dw) disable_work_sync(&(dw)->work)
+static inline bool enable_work(struct work_struct *w) {
+  bool on;
+  mutex_lock(&__g2l_wq);
+  if (w->g2l_disable > 0)
+    w->g2l_disable--;
+  on = w->g2l_disable == 0;
+  mutex_unlock(&__g2l_wq);
+  return on;
+}
+#define enable_delayed_work(dw) enable_work(&(dw)->work)
+
+/* Wait for the instances of w (all instances, with w NULL) pending or
+ * running now. Returns whether there was one. */
+static inline bool __g2l_work_flush(struct work_struct *w) {
+  int i, n = 0, wait[G2L_NR_WORK_RUNS];
+  mutex_lock(&__g2l_wq);
+  for (i = 0; i < __g2l_nwruns; i++) {
+    int st = __g2l_wruns[i].state;
+    if ((!w || __g2l_wruns[i].w == w) &&
+        (st == __G2L_WK_QUEUED || st == __G2L_WK_STARTING || st == __G2L_WK_RUNNING))
+      wait[n++] = i;
+  }
+  mutex_unlock(&__g2l_wq);
+  for (i = 0; i < n; i++)
+    __g2l_work_wait(wait[i]);
+  return n > 0;
+}
+#define flush_work(w) __g2l_work_flush((w))
+#define flush_delayed_work(dw) __g2l_work_flush(&(dw)->work)
+#define flush_workqueue(wq) ((void)(wq), (void)__g2l_work_flush(NULL))
+#define drain_workqueue(wq) flush_workqueue((wq))
+#define flush_scheduled_work() flush_workqueue(system_wq)
+static inline struct workqueue_struct *__g2l_alloc_workqueue(void) { return &__g2l_system_wq; }
+#define alloc_workqueue(fmt, ...) __g2l_alloc_workqueue()
+#define alloc_ordered_workqueue(fmt, ...) __g2l_alloc_workqueue()
+#define create_workqueue(name) __g2l_alloc_workqueue()
+#define create_singlethread_workqueue(name) __g2l_alloc_workqueue()
+#define destroy_workqueue(wq) flush_workqueue((wq))
+
+/* Wait for every work instance queued so far, and for those they queue. */
+static inline void g2l_work_drain(void) {
+  int i, n;
+  for (i = 0;; i++) {
+    mutex_lock(&__g2l_wq);
+    n = __g2l_nwruns;
+    mutex_unlock(&__g2l_wq);
+    if (i >= n)
+      break;
+    __g2l_work_wait(i);
+  }
+}
+
+/* Devres (#465). The driver core releases a device's managed resources
+ * after .remove() returns (or when probe fails), in the reverse order of
+ * their registration; a race between a callback and that order (an
+ * interrupt freed after the memory its handler reads, a devm cancel run
+ * before the interrupt that queues the work is freed) needs the order
+ * itself. The shim keeps one device's list:
+ *
+ *   - devm_add_action() and devm_add_action_or_reset() register an
+ *     action, devm_kzalloc()/devm_kmalloc()/devm_kcalloc() a zeroed
+ *     allocation freed on release, devm_request_irq() and
+ *     devm_request_threaded_irq() a free_irq() (above), and
+ *     devm_work_autocancel() a cancel_work_sync();
+ *   - g2l_devres_release() runs them, last registered first, as the
+ *     driver core does: an unbind model calls it after its .remove().
+ *
+ * The device argument is ignored and there is one list (G2L_NR_DEVRES
+ * entries; a registration beyond fails with -ENOMEM). Register and
+ * release from one thread at a time, as probe and unbind are: the list
+ * takes no lock, so that it adds no scheduling point. devm_free_irq()
+ * frees at once and leaves the entry, whose second free_irq() finds no
+ * action and only waits. */
+#ifndef G2L_NR_DEVRES
+#define G2L_NR_DEVRES 16
+#endif
+enum { __G2L_DR_ACTION, __G2L_DR_FREE, __G2L_DR_IRQ, __G2L_DR_CANCEL };
+struct __g2l_devres {
+  int kind;
+  void (*fn)(void *);
+  void *arg;
+  unsigned irq;
+};
+static struct __g2l_devres __g2l_devres_list[G2L_NR_DEVRES];
+static int __g2l_ndevres;
+
+static inline int __g2l_devres_add(int kind, void (*fn)(void *), void *arg, unsigned irq) {
+  struct __g2l_devres *d;
+  if (__g2l_ndevres >= G2L_NR_DEVRES)
+    return -12; /* -ENOMEM */
+  d = &__g2l_devres_list[__g2l_ndevres++];
+  d->kind = kind;
+  d->fn = fn;
+  d->arg = arg;
+  d->irq = irq;
+  return 0;
+}
+static inline int __g2l_devm_irq(int r, unsigned irq, void *dev_id) {
+  if (r == 0 && __g2l_devres_add(__G2L_DR_IRQ, NULL, dev_id, irq)) {
+    free_irq(irq, dev_id);
+    return -12;
+  }
+  return r;
+}
+static inline int __g2l_devm_cancel(struct work_struct *w) { return __g2l_devres_add(__G2L_DR_CANCEL, NULL, w, 0); }
+#define devm_add_action(dev, fn, data) ((void)(dev), __g2l_devres_add(__G2L_DR_ACTION, (fn), (data), 0))
+static inline int __g2l_devm_add_action_or_reset(void (*fn)(void *), void *data) {
+  int r = __g2l_devres_add(__G2L_DR_ACTION, fn, data, 0);
+  if (r)
+    fn(data);
+  return r;
+}
+#define devm_add_action_or_reset(dev, fn, data) ((void)(dev), __g2l_devm_add_action_or_reset((fn), (data)))
+static inline void *__g2l_devm_alloc(size_t n) {
+  void *p = calloc(1, n);
+  if (p && __g2l_devres_add(__G2L_DR_FREE, NULL, p, 0)) {
+    free(p);
+    return NULL;
+  }
+  return p;
+}
+#define devm_kzalloc(dev, size, gfp) ((void)(dev), (void)(gfp), __g2l_devm_alloc((size)))
+#define devm_kmalloc(dev, size, gfp) devm_kzalloc((dev), (size), (gfp))
+#define devm_kcalloc(dev, n, size, gfp) devm_kzalloc((dev), (size_t)(n) * (size), (gfp))
+
+/* Release the device's managed resources, last registered first. */
+static inline void g2l_devres_release(void) {
+  while (__g2l_ndevres > 0) {
+    struct __g2l_devres *d = &__g2l_devres_list[--__g2l_ndevres];
+    switch (d->kind) {
+    case __G2L_DR_ACTION:
+      d->fn(d->arg);
+      break;
+    case __G2L_DR_FREE:
+      free(d->arg);
+      break;
+    case __G2L_DR_IRQ:
+      free_irq(d->irq, d->arg);
+      break;
+    case __G2L_DR_CANCEL:
+      cancel_work_sync((struct work_struct *)d->arg);
+      break;
+    }
+  }
 }
 
 #endif /* GO2LEAN_G2L_KERNEL_H */

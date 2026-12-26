@@ -34,6 +34,10 @@ confirmed kernel_saa6588.main
 held kernel_spin.main
 confirmed kernel_symbol_mutex.main
 confirmed kernel_symbol_spin.main
+held kernel_work.main
+confirmed kernel_work_devm_order.main
+confirmed kernel_work_requeue.main
+held kernel_work_self_free.main
 confirmed late_short.main
 confirmed late_store.main
 confirmed llvm.format_u8 index_out_of_range

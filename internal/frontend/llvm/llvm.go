@@ -1925,7 +1925,9 @@ func (t *fnState) call(in llvm.Value) {
 		t.emit(t.fresh(), ".memset", dst, b, n)
 		return
 	}
-	if strings.HasPrefix(name, "__g2l_") {
+	// Only the shim's markers, which have no body in the model build; a
+	// helper the shim defines under the same prefix is an ordinary call.
+	if strings.HasPrefix(name, "__g2l_") && callee.IsDeclaration() {
 		t.g2lCall(in, name)
 		return
 	}

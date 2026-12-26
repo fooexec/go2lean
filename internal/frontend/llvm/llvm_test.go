@@ -258,3 +258,37 @@ func TestSyncClosure(t *testing.T) {
 		t.Error("a call through a value is sync with no synchronising function address-taken")
 	}
 }
+
+// The kernel shim's workqueue (#465) has helpers named __g2l_ with a body
+// (__g2l_work_cancel and others): they are ordinary calls, not shim markers
+// the model does not know, so kernel_work.c lowers with no "not modelled"
+// issue and the helpers are functions of the model.
+func TestShimHelpersAreCalls(t *testing.T) {
+	for _, tool := range []string{"clang", "opt"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not found", tool)
+		}
+	}
+	bc, err := Compile("../../../examples/llvm/race/kernel_work.c", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Load(bc, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := map[string]bool{}
+	for _, f := range m.Funcs {
+		have[f.Name] = true
+		for _, is := range f.Issues {
+			if strings.Contains(is, "not modelled") {
+				t.Errorf("%s: issue %s", f.Name, is)
+			}
+		}
+	}
+	for _, want := range []string{"__g2l_work_cancel", "__g2l_kworker", "__g2l_work_wait"} {
+		if !have[want] {
+			t.Errorf("model lacks function %s", want)
+		}
+	}
+}
