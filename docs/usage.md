@@ -1060,8 +1060,10 @@ $ go2lean llvm examples/llvm/race/lost_wakeup_fixed.c
 
 The default `-engine all` gives it a quarter of `-trials` runs (500) and
 stops at the first failure; when it does not finish, the sampling trials
-below run, and the summary says how far it got (`exhaustive search:
-stopped after 500 runs (543 states)`). `-engine exhaustive` runs it alone
+below run, and the summary says how far it got, as for
+`examples/llvm/race/kernel_work.c`, whose four threads have more
+schedules than that (`exhaustive search: stopped after 500 runs (394
+states)`). `-engine exhaustive` runs it alone
 with up to 100000 runs and keeps the shortest failing schedule it meets.
 A fingerprint is 64 bits, so a collision could prune a state not seen.
 

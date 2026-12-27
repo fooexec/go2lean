@@ -2,8 +2,8 @@ confirmed access_line.main
 confirmed align.sum_aligned_bad index_out_of_range
 exhausted align.sum_aligned
 exhausted align.dims
-held atomic.main
-held c11_atomic.main
+exhausted atomic.main
+exhausted c11_atomic.main
 confirmed cstr.unterminated index_out_of_range
 confirmed cstr.copy index_out_of_range
 exhausted cstr.lookup
@@ -12,7 +12,7 @@ exhausted cstr.name
 confirmed ctype.collect_bad
 exhausted ctype.collect_ok
 exhausted ctype.first_lower
-held exported_helper.main
+exhausted exported_helper.main
 confirmed float.scaled index_out_of_range
 exhausted float.scaled_ok
 confirmed float.bucket index_out_of_range
@@ -26,7 +26,7 @@ exhausted heap.grow
 confirmed helper_lock.main
 confirmed hooks.via_hooks use_after_free
 confirmed kernel_guard.main
-held kernel_irq.main
+exhausted kernel_irq.main
 confirmed kernel_irq_nosync.main
 confirmed kernel_late_store.main
 confirmed kernel_preempt.main
@@ -34,8 +34,8 @@ held kernel_rcu.main
 confirmed kernel_rcu_early_free.main
 confirmed kernel_saa6588.main
 confirmed kernel_sleep_window.main
-held kernel_sleep_window_fixed.main
-held kernel_spin.main
+exhausted kernel_sleep_window_fixed.main
+exhausted kernel_spin.main
 confirmed kernel_strncpy.main
 confirmed kernel_symbol_mutex.main
 confirmed kernel_symbol_spin.main
@@ -51,11 +51,11 @@ exhausted llvm.clamp
 confirmed llvm.spec_round_trip explicit
 exhausted llvm.spec_clamp
 confirmed lock_after_free.main
-held lockdom_falsepos.main
-held long_tail.main
+exhausted lockdom_falsepos.main
+exhausted long_tail.main
 confirmed lost_update.main
 confirmed lost_wakeup.main
-held lost_wakeup_fixed.main
+exhausted lost_wakeup_fixed.main
 confirmed main_check.main explicit
 exhausted multi.spec_parse
 confirmed multi.spec_parse_bad
@@ -72,9 +72,9 @@ confirmed poison_site.quotient divide_by_zero
 exhausted ptrdiff.span
 confirmed ptrdiff.span_bad index_out_of_range
 confirmed race.main
-held safe.main
+exhausted safe.main
 confirmed sentinel.main
-held static_offset.main
+exhausted static_offset.main
 confirmed strtod.classify_bad index_out_of_range
 exhausted strtod.classify_ok
 exhausted strtod.count_numbers
