@@ -353,6 +353,13 @@ it ran. The replay stage replays it. -/
   no mutexes; the LLVM dialect's C machine blocks a lock while another
   thread holds the mutex. -/
   mutex : Std.HashMap (Nat × List Nat) Nat := {}
+  /-- Keep running after a data race (#430): the detector records the
+  first race in `race` and the schedule goes on, so a later failure the
+  race leads to (a lost wakeup's timeout) is found too. -/
+  afterRace : Bool := false
+  /-- The first data race of an `afterRace` run, and the length of the
+  schedule at the step that made it. -/
+  race : Option (String × Nat) := none
 
 /-- `" (file.c:LINE)"` after a race report's clause, or "" when the model
 has no debug information: where that access happened. -/

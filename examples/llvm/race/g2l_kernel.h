@@ -29,6 +29,9 @@
  *     scheduling points there) and sleep in the replay.
  *
  *   - cond_resched() and schedule() are g2l_preempt(), a scheduling point.
+ *     So is a doorbell or other MMIO write that starts a device in a model
+ *     of it: follow it with g2l_preempt(), or the device can never run
+ *     between the start and the next statement (lost_wakeup.c, #430).
  *   - RCU's read side, guard()/scoped_guard(), threaded interrupts,
  *     workqueues and devres are at the end of the file, each with what it
  *     keeps of the kernel.

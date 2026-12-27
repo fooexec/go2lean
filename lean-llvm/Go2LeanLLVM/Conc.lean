@@ -348,14 +348,16 @@ def checkAccess (s : HState Val) (vc : Array Nat) (g : Nat) (k : Nat × List Nat
     (if depth > k.2.length then
       paths.fold (fun r q e => r <|> (if q.length > k.2.length && k.2.isPrefixOf q then check e else none)) none
     else none)
+  -- The access is recorded either way: a run that goes on after the race
+  -- (#430) checks later accesses against it.
+  let clk := vcGet vc g
+  let (w, rs) := paths.getD k.2 (none, [])
+  let entry := if write then (some (g, clk, atomic, src), []) else (w, (g, clk, atomic, src) :: rs.filter (·.1 != g))
+  let s := { s with conc.shadow := shadow.insert k.1 (max depth k.2.length, paths.insert k.2 entry) }
   match race with
   | some (h, what, hsrc) =>
     (some s!"data race on object {k.1} at {k.2}: thread {g} {if write then "writes" else "reads"} it{srcNote src}, thread {h} {what} it{srcNote hsrc}, neither ordered before the other", s)
-  | none =>
-    let clk := vcGet vc g
-    let (w, rs) := paths.getD k.2 (none, [])
-    let entry := if write then (some (g, clk, atomic, src), []) else (w, (g, clk, atomic, src) :: rs.filter (·.1 != g))
-    (none, { s with conc.shadow := shadow.insert k.1 (max depth k.2.length, paths.insert k.2 entry) })
+  | none => (none, s)
 
 /-- After thread `i` stepped from `gs` to `gs'`, firing `name`: its
 synchronisation, then its accesses, in order. -/
@@ -403,7 +405,10 @@ def raceStep (gs gs' : Array Gor) (i : Nat) (name : String) (s : HState Val) :
         | _ =>
           match checkAccess s vc i k (kind == 1 || kind == 5) (kind ≥ 4) src with
           | (none, s) => go rest vc s
-          | (some e, s) => (.error e, s)
+          | (some e, s) =>
+            if s.conc.afterRace then
+              go rest vc { s with conc.race := s.conc.race <|> some (e, s.conc.sched.size) }
+            else (.error e, s)
   -- The thread's clock for this step's accesses. A release publishes the
   -- clock of the step it is in, and an access after that release (in the
   -- thread's program order) is not ordered by it: ticking here gives the
@@ -609,9 +614,9 @@ def scheduleS (p : Prog) (h : Havoc Val) (pol : Policy) (stepFuel : Nat) :
 and every thread it starts. `stepFuel` bounds one thread's run between two
 scheduling points; `fuel` bounds the scheduling steps of the run. -/
 def runConc (p : Prog) (h : Havoc Val) (pol : Policy) (fid : FuncId) (args : List Val)
-    (stepFuel fuel : Nat) (heap : Heap Val := #[]) : Res Val × HState Val :=
+    (stepFuel fuel : Nat) (heap : Heap Val := #[]) (afterRace : Bool := false) : Res Val × HState Val :=
   match p.funcs[fid]? with
   | none => (.panic .modelStuck, { heap })
-  | some fn => scheduleS p h pol stepFuel #[{ frames := [entryFrame fn args], vc := #[1] }] {} { heap } fuel
+  | some fn => scheduleS p h pol stepFuel #[{ frames := [entryFrame fn args], vc := #[1] }] {} { heap, conc.afterRace := afterRace } fuel
 
 end Go2Lean.LLVMConc

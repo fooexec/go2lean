@@ -32,8 +32,12 @@ type Options struct {
 	// a trial of the per-function search, a thread's step between two
 	// thread operations in the concurrent search. 0 is the engine's
 	// default (seqFuel, concStepFuel).
-	Fuel       int
-	Engine     string // random, exhaustive, pct or all (pct: the concurrent search only)
+	Fuel   int
+	Engine string // random, exhaustive, pct or all (pct: the concurrent search only)
+	// AfterRace keeps main's concurrent search going after a data race
+	// (#430): the race is recorded, and the search looks on for a
+	// schedule that breaks an assertion, reporting both.
+	AfterRace  bool
 	ExhaustLen int
 	// Init is the model index of the function run before each trial (a Go
 	// package's initialisation), or -1.
@@ -197,6 +201,9 @@ type searchResult struct {
 	// assumption; this is the first.
 	HavocDependent bool           `json:"havoc_dependent"`
 	StuckSites     map[string]int `json:"stuck_sites"`
+	// Race: with -conc-after-race, the first data race of the search, when
+	// the result itself is a later failure (#430).
+	Race *concResult `json:"race"`
 }
 
 var nonIdent = regexp.MustCompile(`[^A-Za-z0-9_]`)
@@ -474,6 +481,9 @@ type concResult struct {
 	OutOfFuel      int            `json:"out_of_fuel"`
 	FuelSites      map[string]int `json:"fuel_sites"`
 	StuckSites     map[string]int `json:"stuck_sites"`
+	// Race: with -conc-after-race, the first data race of the search, when
+	// the result itself is a later failure (#430).
+	Race *concResult `json:"race"`
 }
 
 // RaceOp is one step of the schedule that led to the race: the thread that
@@ -506,7 +516,7 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 	spec := map[string]any{
 		"model": key, "conc": true, "func": mainIdx,
 		"trials": trials, "seed": opts.Seed, "fuel": concSchedSteps, "stepFuel": fuel,
-		"policy": concPolicy(opts.Engine),
+		"policy": concPolicy(opts.Engine), "afterRace": opts.AfterRace,
 	}
 	b, err := json.Marshal(spec)
 	if err != nil {
@@ -557,16 +567,42 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 		})
 		return nil
 	}
+	if k := res.ModelOutput.Panic; k != "" && k != contract.PanicDataRace {
+		// With -conc-after-race, the race first, then the failure the
+		// search found after it (#430).
+		if res.Race != nil {
+			if err := reportRace(ws, src, key, prop, fuel, *res.Race, opts, log); err != nil {
+				return err
+			}
+		}
+		return scheduleFailure(ws, src, key, prop, fuel, res, scheduleTrace(res.Schedule), opts, log)
+	}
+	if err := reportRace(ws, src, key, prop, fuel, res, opts, log); err != nil {
+		return err
+	}
+	if opts.AfterRace {
+		fmt.Fprintf(log, "    no other failure in %d schedules after the race\n", res.Trials)
+	}
+	return nil
+}
+
+// scheduleTrace is a schedule as a counterexample's input: one "tN op"
+// line per step.
+func scheduleTrace(sched []RaceOp) []string {
+	var trace []string
+	for _, st := range sched {
+		trace = append(trace, fmt.Sprintf("t%d %s", st.Thread, st.Op))
+	}
+	return trace
+}
+
+// reportRace records a data race the concurrent search found and replays
+// it under ThreadSanitizer.
+func reportRace(ws contract.Workspace, src, key, prop string, fuel int, res concResult, opts Options, log io.Writer) error {
 	// The schedule as the counterexample's input: the replay cannot
 	// reproduce it (a real execution runs one interleaving), so what it
 	// says is whether the program races at all, which is the property.
-	var trace []string
-	for _, st := range res.Schedule {
-		trace = append(trace, fmt.Sprintf("t%d %s", st.Thread, st.Op))
-	}
-	if k := res.ModelOutput.Panic; k != "" && k != contract.PanicDataRace {
-		return scheduleFailure(ws, src, key, prop, fuel, res, trace, opts, log)
-	}
+	trace := scheduleTrace(res.Schedule)
 	cx := &contract.Counterexample{
 		ID:                fmt.Sprintf("cx_llvm_%s_race_conc_s%d", key, res.Seed),
 		Property:          prop,

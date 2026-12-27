@@ -604,6 +604,10 @@ structure ConcSpec where
   /-- Which schedulers the trials use (#435): `mixed` alternates a uniform
   trial and a PCT one, `uniform` and `pct` use one only. -/
   policy : String := "mixed"
+  /-- Search on after a data race (#430): a race no longer ends its trial,
+  and the trials go on until one breaks an assertion (or another check),
+  which is reported with the first race. -/
+  afterRace : Bool := false
 
 /-- Trial `t`'s scheduler. A uniform trial keeps its seed's draws (trial 0
 is the same under every policy). A PCT trial gives each thread a random
@@ -626,9 +630,12 @@ def policyOf (sp : ConcSpec) (t len : Nat) : Go2Lean.LLVMConc.Policy × Nat :=
 /-- Search the schedules of a C program for a data race. Each trial is an
 interleaving drawn by its scheduler (`policyOf`), seeded by the trial's
 number; a race ends its trial and is reported with the schedule that led
-to it. -/
+to it. With `afterRace` a race is recorded and the trial goes on: the
+search stops at the first other failure, which carries the first race
+under `race`, or reports the race alone once the trials are done (#430). -/
 def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := Id.run do
   let mut found : Option Json := none
+  let mut firstRace : Option Json := none
   let mut deadlocks := 0
   let mut stuck := 0
   let mut fuelOut := 0
@@ -646,7 +653,7 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
   for t in [0:sp.trials] do
     let h := havocOf (sp.seed + t) p.havocWidths
     let (pol, bugDepth) := policyOf sp t longest
-    let (r, s) := Go2Lean.LLVMConc.runConc p h pol sp.func [] sp.stepFuel sp.fuel heap
+    let (r, s) := Go2Lean.LLVMConc.runConc p h pol sp.func [] sp.stepFuel sp.fuel heap sp.afterRace
     longest := max longest s.conc.sched.size
     seen := seen.insert (s.conc.sched.foldl (fun a e => mixHash a (hash e.1)) 7)
     let mut per : Array Nat := #[]
@@ -667,6 +674,21 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
         ("schedule", Json.arr (s.conc.sched.map fun (i, name, _, _) =>
           Json.mkObj [("thread", Json.num i), ("op", Json.str name)])),
         ("assumptions", Json.arr (assumed.map Json.str))]
+    -- The race of an `afterRace` trial, with the schedule up to its step
+    -- (a race on a schedule that took no under-approximation first).
+    if let some (e, n) := s.conc.race then
+      if firstRace.isNone || (s.assumed.isEmpty && (firstRace.bind (·.getObjVal? "assumptions" |>.toOption)) != some (Json.arr #[])) then
+        let j := Json.mkObj [("found", true), ("engine", "conc"), ("trial", t), ("seed", sp.seed),
+          ("policy", Json.str policyName),
+          ("model_output", Json.mkObj [("res", "panic"), ("panic", "data_race")]),
+          ("panic_at", Json.str e),
+          ("schedule", Json.arr ((s.conc.sched.extract 0 n).map fun (i, name, _, _) =>
+            Json.mkObj [("thread", Json.num i), ("op", Json.str name)])),
+          ("assumptions", Json.arr (s.assumed.map Json.str))]
+        firstRace := some j
+    let withRace (j : Json) : Json := match firstRace with
+      | some r => j.setObjVal! "race" r
+      | none => j
     match r with
     | .panic .dataRace =>
       -- A race on a schedule that took no under-approximation is the
@@ -686,7 +708,7 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
       -- an atomicity violation that no data race shows, as when each
       -- access to a device register is atomic behind a bus lock but a
       -- read-modify-write of it is not (#427).
-      if s.assumed.isEmpty then return hit k.tag
+      if s.assumed.isEmpty then return withRace (hit k.tag)
       if found.isNone then found := some (hit k.tag)
     | .outOfFuel =>
       fuelOut := fuelOut + 1
@@ -698,7 +720,15 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
         | none => if fuelSites.length < 20 then (site, 1) :: fuelSites else fuelSites
     | .ok _ => pure ()
   if let some j := found then
+    let j := match firstRace with
+      | some r => j.setObjVal! "race" r
+      | none => j
     return j.setObjVal! "havoc_dependent" true
+  -- Races but no other failure: the first race, as without `afterRace`.
+  if let some r := firstRace then
+    let r := r.setObjVal! "trials" (Json.num sp.trials)
+    let assumedRace := (r.getObjVal? "assumptions" |>.toOption) != some (Json.arr #[])
+    return if assumedRace then r.setObjVal! "havoc_dependent" true else r
   let top := (sites.toArray.qsort (fun a b => a.2 > b.2)).toList.take 3
   let topFuel := (fuelSites.toArray.qsort (fun a b => a.2 > b.2)).toList.take 3
   return Json.mkObj [("found", false), ("trials", Json.num sp.trials),
@@ -715,7 +745,8 @@ def concSpecOfJson (j : Json) : Except String ConcSpec := do
   let opt (k : String) (d : Nat) : Nat := (j.getObjValAs? Nat k).toOption.getD d
   return { func := func, trials := opt "trials" 200, seed := opt "seed" 42,
            fuel := opt "fuel" 100000, stepFuel := opt "stepFuel" 100000,
-           policy := (j.getObjValAs? String "policy").toOption.getD "mixed" }
+           policy := (j.getObjValAs? String "policy").toOption.getD "mixed",
+           afterRace := (j.getObjValAs? Bool "afterRace").toOption.getD false }
 
 /-- The driver: `go2lean-llvm-search <spec.json>` with the spec naming a
 model of the registry. -/
