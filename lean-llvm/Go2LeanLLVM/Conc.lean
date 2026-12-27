@@ -106,8 +106,10 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
       match execInstrs (Op := Op) () h true blk.instrs.toList fr.env { s with conc.curSrc := blk.src } with
       | (.panic k, s) =>
         -- Name the function and block (once: the innermost site).
+        -- At the op's own line, with where a poison operand came from (#462).
         let s := match s.panicAt with
-          | some site => if site.startsWith "@" then s else { s with panicAt := some s!"{frameName fr}: {site}" }
+          | some site => if site.startsWith "@" then s
+            else { s with panicAt := some s!"{opSite fr.fn fr.bid k s.panicVar s.panicEnv}: {site}", panicVar := none, panicEnv := #[] }
           | none => { s with panicAt := some (frameName fr) }
         (.panicked k, s)
       | (.outOfFuel, s) => (.outOfFuel, s)

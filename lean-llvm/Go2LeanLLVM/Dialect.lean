@@ -1004,6 +1004,9 @@ instance : Dialect Op Val Unit where
   toBool
     | .int 1 (.val b) => some (b == 1#1)
     | _ => none
+  isPoison
+    | .int _ .poison | .ptr .poison => true
+    | _ => false
   callee
     | .fn f => .known f []
     | .ptr (.val p) => if p.object == 0 then .nil else .unknown

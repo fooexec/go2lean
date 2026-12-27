@@ -886,8 +886,13 @@ finding is tagged with its class, most severe first: a write out of
 bounds, a use after free or double free, a read out of bounds. The model
 names the kind itself (#460): an access to an object a `free` ended is
 `use_after_free`, a second `free` `double_free`, an access outside a live
-object `index_out_of_range`; its location carries the source line, as in
-`model use_after_free at @uaf#1 (heap.c:13): ...`. In the concurrent
+object `index_out_of_range`; its location carries the source line of the
+faulting op itself, not of its block's first instruction (#462), as in
+`model use_after_free at @uaf#4 (heap.c:13): ...`. Undefined behaviour on
+a poison value (a branch on the result of a shift by a negative amount)
+also names the op in the same function that made the poison:
+`model undefined_behavior at @scale#2 (poison_site.c:11), poison from
+poison_site.c:10: ...`, line 10 being where UBSan's replay stops. In the concurrent
 search a lock, unlock or join on an object a `free` ended is a use after
 free at that operation, not at the next load (#463;
 `race/lock_after_free.c`); the ASan replay reads a byte of the object
