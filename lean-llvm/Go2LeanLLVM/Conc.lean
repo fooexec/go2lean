@@ -539,12 +539,69 @@ def schedChoice (pick : Nat → Nat → Nat) (s : HState Val) (arity : Nat) : Na
   let c := pick draw arity
   (c, { s with conc.arity := s.conc.arity.push arity })
 
+/-! ## State fingerprints (#471)
+
+The exhaustive search prunes a run that reaches a state it saw before, so
+it needs a fingerprint of everything that decides what can happen next:
+each thread's frames, clock and handle, the thread table, the heap (the
+memory's objects byte by byte), havoc counts, and the race detector's and
+mutexes' state. The schedule log and the draws are not part of it: two
+schedules that reach the same state continue the same way. A collision
+of two 64-bit fingerprints would prune a state not seen; maps are hashed
+order-independently (a sum). -/
+
+def memHash (m : Veir.MemoryState) : UInt64 :=
+  let objs := (List.range m.objects.size).foldl (fun a i =>
+    let o := m.objects[i]?.getD ⟨0, 0⟩
+    let bytes := (List.range o.size).foldl (fun b j =>
+      let x := m.byte (o.base + j.toUInt64)
+      mixHash b (mixHash (hash x.value) (hash x.poison))) 0
+    mixHash a (mixHash (hash i) (mixHash (hash o.base) (mixHash (hash o.size) bytes)))) 23
+  mixHash objs (m.globals.fold (fun a k v => a + mixHash (hash k) (hash v)) 0)
+
+partial def valHash : Val → UInt64
+  | .int w (.val b) => mixHash (mixHash 1 (hash w)) (hash b.toNat)
+  | .int w .poison => mixHash 2 (hash w)
+  | .ptr (.val p) => mixHash 3 (hash p)
+  | .ptr .poison => 4
+  | .mem m => mixHash 5 (memHash m)
+  | .agg fs => fs.foldl (fun a v => mixHash a (valHash v)) 6
+  | .fn f => mixHash 7 (hash f)
+  | .unit => 8
+
+def envHash (env : Env Val) : UInt64 := env.foldl (fun a v => mixHash a (valHash v)) 9
+
+def frameHash (fr : Frame) : UInt64 :=
+  mixHash (hash fr.fn.name) (mixHash (hash fr.bid) (mixHash (envHash fr.env)
+    (mixHash (hash fr.atTerm) (mixHash (hash fr.dst) (mixHash (hash fr.next) (hash fr.nargs))))))
+
+def gorHash (g : Gor) : UInt64 :=
+  mixHash (g.frames.foldl (fun a fr => mixHash a (frameHash fr)) 11)
+    (mixHash (hash g.done) (mixHash (valHash g.result) (mixHash (hash g.vc.toList) (hash g.handle))))
+
+/-- The fingerprint of a scheduling point: threads, thread table and run
+state, without the schedule log. -/
+def stateHash (gs : Array Gor) (th : Threads) (s : HState Val) : UInt64 :=
+  let a := gs.foldl (fun a g => mixHash a (gorHash g)) 13
+  let a := mixHash a (th.fold (fun x k v => x + mixHash (hash k) (hash v)) 0)
+  let a := mixHash a (s.heap.foldl (fun x v => mixHash x (valHash v)) 17)
+  let a := mixHash a (hash s.counts.toList)
+  let a := mixHash a (s.conc.syncVC.fold (fun x k v => x + mixHash (hash k) (hash v.toList)) 0)
+  let a := mixHash a (s.conc.mutex.fold (fun x k v => x + mixHash (hash k) (hash v)) 0)
+  let a := mixHash a (s.conc.shadow.fold (fun x k dp =>
+    x + mixHash (hash k) (mixHash (hash dp.1) (dp.2.fold (fun y q e => y + mixHash (hash q) (hash e)) 0))) 0)
+  mixHash a (hash s.conc.race.isSome)
+
 /-- How the next thread is chosen (#435). -/
 inductive Policy where
   /-- Each draw is `pick draw arity` over the threads that can move: every
   interleaving can come up, but a thread with few steps almost always
   finishes before the deep steps of a long one. -/
   | uniform (pick : Nat → Nat → Nat)
+  /-- The exhaustive search's run (#471): draw `i` takes `pre[i]`, and
+  every draw past `pre` takes the first thread; a state seen before at a
+  draw past `pre` ends the run (`conc.pruned`). -/
+  | enumerate (pre : Array Nat)
   /-- PCT, probabilistic concurrency testing (Burckhardt et al., ASPLOS
   2010): thread `i` starts at priority `base i`, and the movable thread of
   the highest priority runs. After the step numbered by the `j`-th change
@@ -574,6 +631,9 @@ def choose (pol : Policy) (s : HState Val) (cands : List Nat) : Nat × HState Va
   | .uniform pick =>
     let (c, s) := schedChoice pick s cands.length
     (cands[c % cands.length]!, s)
+  | .enumerate pre =>
+    let c := pre[s.conc.arity.size]?.getD 0
+    (cands[c % cands.length]!, { s with conc.arity := s.conc.arity.push cands.length })
   | .pct base changes =>
     let prio := pctPrio s.conc.sched base changes
     let best := cands.foldl (fun b i => if prio i > prio b then i else b) cands[0]!
@@ -595,6 +655,16 @@ def scheduleS (p : Prog) (h : Havoc Val) (pol : Policy) (stepFuel : Nat) :
         else (.panic .deadlock, { s with panicAt := some (describeBlocked gs) })
       | none => (.panic .modelStuck, s)
     else
+      -- The exhaustive search stops at a state it saw before (#471).
+      let (prune, s) := match pol with
+        | .enumerate pre =>
+          if cands.length ≤ 1 || s.conc.arity.size < pre.size then (false, s)
+          else
+            let k := stateHash gs th s
+            if s.conc.seen.contains k then (true, s)
+            else (false, { s with conc.seen := s.conc.seen.insert k })
+        | _ => (false, s)
+      if prune then (.ok .unit, { s with conc.pruned := true }) else
       let (i, s) := if cands.length ≤ 1 then (cands[0]!, s) else choose pol s cands
       let name := pendingName gs[i]!
       match stepGor p h th gs i { s with conc.acc := #[] } stepFuel with
@@ -614,9 +684,10 @@ def scheduleS (p : Prog) (h : Havoc Val) (pol : Policy) (stepFuel : Nat) :
 and every thread it starts. `stepFuel` bounds one thread's run between two
 scheduling points; `fuel` bounds the scheduling steps of the run. -/
 def runConc (p : Prog) (h : Havoc Val) (pol : Policy) (fid : FuncId) (args : List Val)
-    (stepFuel fuel : Nat) (heap : Heap Val := #[]) (afterRace : Bool := false) : Res Val × HState Val :=
+    (stepFuel fuel : Nat) (heap : Heap Val := #[]) (afterRace : Bool := false)
+    (seen : Std.HashSet UInt64 := {}) : Res Val × HState Val :=
   match p.funcs[fid]? with
   | none => (.panic .modelStuck, { heap })
-  | some fn => scheduleS p h pol stepFuel #[{ frames := [entryFrame fn args], vc := #[1] }] {} { heap, conc.afterRace := afterRace } fuel
+  | some fn => scheduleS p h pol stepFuel #[{ frames := [entryFrame fn args], vc := #[1] }] {} { heap, conc.afterRace := afterRace, conc.seen := seen } fuel
 
 end Go2Lean.LLVMConc

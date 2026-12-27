@@ -412,6 +412,14 @@ load and store. It differs from the Go machine above where C does:
   exit status 86 instead of hanging it (#440): the thread with the turn
   waits for a held lock or an unfinished join, or the turn falls to a
   thread that does not exist or has returned.
+- **Exhaustive search** (#471): before sampling, the schedules are
+  enumerated depth first by re-running the program on a prefix of
+  scheduler choices (stateless, as CHESS does), with a set of state
+  fingerprints shared by the runs: a run stops at a scheduling point
+  whose threads, heap, clocks, shadow and locks an earlier run reached.
+  A complete enumeration with no stuck, out-of-fuel or havoc-reading run
+  is a certificate within the model's bounds (`exhaustive: no race on
+  all N states`); one stopped at its budget falls back to the samplers.
 - **Schedulers** (#435): trials alternate two. A uniform trial picks
   among the threads that can move at random, so a thread with a few steps
   almost always finishes before the deep steps of a long one. A PCT trial

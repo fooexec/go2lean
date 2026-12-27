@@ -360,6 +360,11 @@ it ran. The replay stage replays it. -/
   /-- The first data race of an `afterRace` run, and the length of the
   schedule at the step that made it. -/
   race : Option (String × Nat) := none
+  /-- The exhaustive schedule search's states already seen, by fingerprint,
+  across its runs (#471): a run that reaches one at a new choice stops
+  there (`pruned`), as everything after it was or is being explored. -/
+  seen : Std.HashSet UInt64 := {}
+  pruned : Bool := false
 
 /-- `" (file.c:LINE)"` after a race report's clause, or "" when the model
 has no debug information: where that access happened. -/

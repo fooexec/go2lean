@@ -1042,6 +1042,29 @@ of the model, #455; an atomic pointer access is still a plain one);
 still races with a read under it (an unlock does not order accesses that
 come after it), the shape of ov5648's `state->streaming` fix in the kernel.
 
+The search first explores the schedules exhaustively (#471). It re-runs
+the program depth first, a draw of the scheduler at a time: each run
+follows a prefix of choices and takes the first thread after it, and the
+next run advances the last draw with a choice left. A run stops at a
+scheduling point whose state (threads, memory, clocks, the race
+detector's shadow, locks) an earlier run reached, so interleavings of
+independent steps that meet again are explored once. When every schedule
+is explored, and no run got stuck, ran out of fuel or read a havoc value,
+the summary is a certificate within the model's bounds, and
+`scripts/llvm-regress.sh` records `exhausted`:
+
+```
+$ go2lean llvm examples/llvm/race/lost_wakeup_fixed.c
+    no race in 4 schedules (0 deadlocks); exhaustive: no race on all 3 states
+```
+
+The default `-engine all` gives it a quarter of `-trials` runs (500) and
+stops at the first failure; when it does not finish, the sampling trials
+below run, and the summary says how far it got (`exhaustive search:
+stopped after 500 runs (543 states)`). `-engine exhaustive` runs it alone
+with up to 100000 runs and keeps the shortest failing schedule it meets.
+A fingerprint is 64 bits, so a collision could prune a state not seen.
+
 Trials alternate two schedulers (#435). A uniform trial picks the next
 thread at random among those that can move, so a short thread almost
 never runs after a long one's 60th step. A PCT trial gives each thread a
@@ -1050,13 +1073,14 @@ steps, so the short thread runs late when the long one is demoted there.
 `-engine random` keeps the uniform scheduler alone, `-engine pct` the
 PCT one alone. A search that finds nothing says what it covered:
 `examples/llvm/race/late_short.c` is a 90-write refresh against a
-one-step watchdog that spoils it only during the last third.
+one-step watchdog that spoils it only during the last third (the
+exhaustive search of `-engine all` finds it at its 4th run).
 
 ```
 $ go2lean llvm -engine random examples/llvm/race/late_short.c
     no race in 2000 schedules (0 deadlocks, 0 stuck, 0 out of fuel)
       61 distinct (uniform); most steps per thread: t0 185, t1 3
-$ go2lean llvm examples/llvm/race/late_short.c
+$ go2lean llvm -engine pct examples/llvm/race/late_short.c
     conc: model explicit on a schedule at trial 11 (pct depth 3) (188 steps), at @main#6 (examples/llvm/race/late_short.c:52)
     -> confirmed poc: examples/llvm/race/late_short.c:52: int main(void): Assertion `!spoiled' failed.
 ```

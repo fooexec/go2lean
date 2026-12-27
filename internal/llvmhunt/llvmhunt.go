@@ -201,9 +201,6 @@ type searchResult struct {
 	// assumption; this is the first.
 	HavocDependent bool           `json:"havoc_dependent"`
 	StuckSites     map[string]int `json:"stuck_sites"`
-	// Race: with -conc-after-race, the first data race of the search, when
-	// the result itself is a later failure (#430).
-	Race *concResult `json:"race"`
 }
 
 var nonIdent = regexp.MustCompile(`[^A-Za-z0-9_]`)
@@ -484,6 +481,19 @@ type concResult struct {
 	// Race: with -conc-after-race, the first data race of the search, when
 	// the result itself is a later failure (#430).
 	Race *concResult `json:"race"`
+	// Exhaust: what the exhaustive schedule search did (#471), when it ran.
+	Exhaust *concExhaust `json:"exhaust"`
+}
+
+// concExhaust is the exhaustive schedule search's account (#471): its runs,
+// the distinct states it reached, whether it explored every schedule, and
+// why a search that finished is still no certificate (a havoc value, a
+// stuck run, a run out of fuel).
+type concExhaust struct {
+	Runs     int    `json:"runs"`
+	States   int    `json:"states"`
+	Complete bool   `json:"complete"`
+	Caveat   string `json:"caveat"`
 }
 
 // RaceOp is one step of the schedule that led to the race: the thread that
@@ -548,6 +558,9 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 			fmt.Fprintf(log, "    %s\n", summary)
 		}
 		if l := coverageLine(res); l != "" {
+			fmt.Fprintf(log, "      %s\n", l)
+		}
+		if l := exhaustLine(res); l != "" {
 			fmt.Fprintf(log, "      %s\n", l)
 		}
 		sites := make([]string, 0, len(res.StuckSites))
@@ -994,6 +1007,8 @@ func concPolicy(engine string) string {
 		return "uniform"
 	case "pct":
 		return "pct"
+	case "exhaustive":
+		return "exhaustive"
 	}
 	return "mixed"
 }
@@ -1009,7 +1024,7 @@ func seqEngine(engine string) string {
 
 // policyNote names the scheduler of a finding's trial when it was PCT.
 func policyNote(p string) string {
-	if strings.HasPrefix(p, "pct") {
+	if strings.HasPrefix(p, "pct") || p == "exhaustive" {
 		return " (" + p + ")"
 	}
 	return ""
@@ -1608,6 +1623,25 @@ func concNoRaceSummary(res concResult) string {
 		return fmt.Sprintf("inconclusive: none of %d schedules ran to the end (%d stuck, %d out of fuel)",
 			res.Trials, res.Stuck, res.OutOfFuel)
 	}
-	return fmt.Sprintf("no race in %d schedules (%d deadlocks, %d stuck, %d out of fuel)",
+	sum := fmt.Sprintf("no race in %d schedules (%d deadlocks, %d stuck, %d out of fuel)",
 		res.Trials, res.Deadlocks, res.Stuck, res.OutOfFuel)
+	if e := res.Exhaust; e != nil && e.Complete {
+		// Every schedule was explored (#471): a certificate within the
+		// model's bounds.
+		sum = fmt.Sprintf("no race in %d schedules (%d deadlocks); exhaustive: no race on all %d states", e.Runs, res.Deadlocks, e.States)
+	}
+	return sum
+}
+
+// exhaustLine says why the exhaustive schedule search is no certificate
+// when it ran and did not finish, or finished with a caveat (#471).
+func exhaustLine(res concResult) string {
+	e := res.Exhaust
+	if e == nil || e.Complete {
+		return ""
+	}
+	if e.Caveat != "" {
+		return fmt.Sprintf("exhaustive search: %d runs, %d states, not a certificate: %s", e.Runs, e.States, e.Caveat)
+	}
+	return fmt.Sprintf("exhaustive search: stopped after %d runs (%d states); -engine exhaustive raises the budget", e.Runs, e.States)
 }
