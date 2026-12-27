@@ -63,6 +63,8 @@ exhausted offsetof.spec_outer_y_matches
 confirmed oob.sum index_out_of_range
 confirmed oob.avg undefined_behavior
 exhausted oob.max_of
+confirmed poison_site.scale undefined_behavior
+confirmed poison_site.quotient divide_by_zero
 exhausted ptrdiff.span
 confirmed ptrdiff.span_bad index_out_of_range
 confirmed race.main
