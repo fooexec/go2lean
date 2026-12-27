@@ -46,7 +46,7 @@ func TestFuelLine(t *testing.T) {
 }
 
 func TestConcPolicy(t *testing.T) {
-	for engine, want := range map[string]string{"random": "uniform", "pct": "pct", "all": "mixed", "exhaustive": "mixed", "": "mixed"} {
+	for engine, want := range map[string]string{"random": "uniform", "pct": "pct", "all": "mixed", "exhaustive": "exhaustive", "": "mixed"} {
 		if got := concPolicy(engine); got != want {
 			t.Errorf("concPolicy(%q) = %q, want %q", engine, got, want)
 		}
@@ -54,8 +54,8 @@ func TestConcPolicy(t *testing.T) {
 	if seqEngine("pct") != "all" || seqEngine("random") != "random" {
 		t.Errorf("seqEngine: pct runs every sequential engine, others pass through")
 	}
-	if policyNote("uniform") != "" || policyNote("pct depth 2") != " (pct depth 2)" {
-		t.Errorf("policyNote names a PCT trial only")
+	if policyNote("uniform") != "" || policyNote("pct depth 2") != " (pct depth 2)" || policyNote("exhaustive") != " (exhaustive)" {
+		t.Errorf("policyNote names a PCT trial and the exhaustive search only")
 	}
 }
 
@@ -82,9 +82,30 @@ func TestConcNoRaceSummary(t *testing.T) {
 		{concResult{Trials: 50, Stuck: 10, OutOfFuel: 40}, "inconclusive: none of 50 schedules ran to the end (10 stuck, 40 out of fuel)"},
 		{concResult{Trials: 2000, Stuck: 3, Deadlocks: 1}, "no race in 2000 schedules (1 deadlocks, 3 stuck, 0 out of fuel)"},
 		{concResult{Trials: 2000}, "no race in 2000 schedules (0 deadlocks, 0 stuck, 0 out of fuel)"},
+		// Every schedule explored (#471): the exhaustive search's counts.
+		{concResult{Trials: 4, Exhaust: &concExhaust{Runs: 4, States: 3, Complete: true}}, "no race in 4 schedules (0 deadlocks); exhaustive: no race on all 3 states"},
+		{concResult{Trials: 2000, Exhaust: &concExhaust{Runs: 500, States: 9000}}, "no race in 2000 schedules (0 deadlocks, 0 stuck, 0 out of fuel)"},
 	} {
 		if got := concNoRaceSummary(c.res); got != c.want {
 			t.Errorf("%+v: got %q, want %q", c.res, got, c.want)
+		}
+	}
+}
+
+// The exhaustive search says why it is no certificate (#471): stopped at
+// its budget, or finished with a caveat; nothing when it finished cleanly.
+func TestExhaustLine(t *testing.T) {
+	for _, c := range []struct {
+		e    *concExhaust
+		want string
+	}{
+		{nil, ""},
+		{&concExhaust{Runs: 4, States: 3, Complete: true}, ""},
+		{&concExhaust{Runs: 500, States: 9000}, "exhaustive search: stopped after 500 runs (9000 states); -engine exhaustive raises the budget"},
+		{&concExhaust{Runs: 12, States: 11, Caveat: "a run got stuck"}, "exhaustive search: 12 runs, 11 states, not a certificate: a run got stuck"},
+	} {
+		if got := exhaustLine(concResult{Exhaust: c.e}); got != c.want {
+			t.Errorf("%+v: got %q, want %q", c.e, got, c.want)
 		}
 	}
 }

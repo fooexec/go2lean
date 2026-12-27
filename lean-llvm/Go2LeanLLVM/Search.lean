@@ -608,6 +608,11 @@ structure ConcSpec where
   and the trials go on until one breaks an assertion (or another check),
   which is reported with the first race. -/
   afterRace : Bool := false
+  /-- Runs the exhaustive schedule search may take (#471): with the
+  `exhaustive` policy its own budget; with `mixed` it runs first with a
+  quarter of the trials, and the sampling trials follow when it did not
+  finish. -/
+  exhaustRuns : Nat := 100000
 
 /-- Trial `t`'s scheduler. A uniform trial keeps its seed's draws (trial 0
 is the same under every policy). A PCT trial gives each thread a random
@@ -627,6 +632,94 @@ def policyOf (sp : ConcSpec) (t len : Nat) : Go2Lean.LLVMConc.Policy × Nat :=
   let changes := ((List.range d).map fun j => h j % (max len 1)).mergeSort (· ≤ ·)
   (.pct base changes, d + 1)
 
+/-- A schedule the concurrent search reports, as the frontend reads it. -/
+def concHit (t seed : Nat) (policyName tag : String) (s : HState Val) (assumed : Array String) : Json :=
+  Json.mkObj [("found", true), ("engine", "conc"), ("trial", t), ("seed", seed),
+    ("policy", Json.str policyName),
+    ("model_output", Json.mkObj [("res", "panic"), ("panic", tag)]),
+    ("panic_at", (s.panicAt.map Json.str).getD Json.null),
+    ("schedule", Json.arr (s.conc.sched.map fun (i, name, _, _) =>
+      Json.mkObj [("thread", Json.num i), ("op", Json.str name)])),
+    ("assumptions", Json.arr (assumed.map Json.str))]
+
+/-- What the exhaustive schedule search found (#471). -/
+structure Exhaust where
+  /-- The shortest failing schedule it met (fewest steps), preferring one
+  that took no under-approximation, and that schedule's length. -/
+  hit : Option (Json × Nat × Bool) := none
+  /-- With `afterRace`, the shortest data race met, cut to its step: the
+  run went on past it, so `hit` holds its consequence. -/
+  race : Option (Json × Nat × Bool) := none
+  /-- Every schedule was explored: no draw left, no run stuck, out of fuel
+  or reading a havoc value. -/
+  complete : Bool := false
+  runs : Nat := 0
+  states : Nat := 0
+  deadlocks : Nat := 0
+  /-- Why it is not a certificate, when it finished but is not one. -/
+  caveat : Option String := none
+
+/-- Explore every schedule of `main` (#471), depth first by re-running the
+program on a prefix of choices: draw `i` of a run takes `pre[i]`, and the
+next prefix is the last draw that has a choice left, advanced. A run stops
+at a state an earlier run reached (`stateHash`), so interleavings of
+independent steps that meet again are explored once. Stops after `limit`
+runs. Races and other failures are kept, not returned at once, so the
+reported schedule is the shortest the search met; with `firstHit` it stops
+at the first failure that took no under-approximation instead. -/
+def concExhaust (p : Prog) (heap : Heap Val) (sp : ConcSpec) (limit : Nat)
+    (firstHit : Bool := false) : Exhaust := Id.run do
+  let h := havocOf sp.seed p.havocWidths
+  let mut seen : Std.HashSet UInt64 := {}
+  let mut pre : Array Nat := #[]
+  let mut e : Exhaust := {}
+  let mut caveat : Option String := none
+  let mut more := true
+  while more && e.runs < limit do
+    let (r, s) := Go2Lean.LLVMConc.runConc p h (.enumerate pre) sp.func [] sp.stepFuel sp.fuel heap sp.afterRace seen
+    seen := s.conc.seen
+    e := { e with runs := e.runs + 1 }
+    if s.counts.any (· > 0) then caveat := caveat <|> some "a run read a havoc value (one draw of it was explored)"
+    let tag : Option String := match r with
+      | .panic .dataRace => some "data_race"
+      | .panic .deadlock | .panic .goroutineLeak => none
+      | .panic .modelStuck => none
+      | .panic k => some k.tag
+      | _ => none
+    match r with
+    | .panic .deadlock | .panic .goroutineLeak => e := { e with deadlocks := e.deadlocks + 1 }
+    | .panic .modelStuck => caveat := caveat <|> some "a run got stuck"
+    | .outOfFuel => caveat := caveat <|> some "a run ran out of fuel"
+    | _ => pure ()
+    -- With afterRace a race does not end its run: kept as a race hit, cut
+    -- to its step.
+    let raceHit : Option (Json × Nat) := match s.conc.race with
+      | some (msg, n) =>
+        let s' := { s with panicAt := some msg, conc.sched := s.conc.sched.extract 0 n }
+        some (concHit e.runs sp.seed "exhaustive" "data_race" s' s.assumed, n)
+      | none => none
+    let better (old : Option (Json × Nat × Bool)) (n : Nat) (clean : Bool) : Bool :=
+      match old with
+      | none => true
+      | some (_, m, c) => (clean && !c) || (clean == c && n < m)
+    let clean := s.assumed.isEmpty
+    if let some t := tag then
+      if better e.hit s.conc.sched.size clean then
+        e := { e with hit := some (concHit e.runs sp.seed "exhaustive" t s s.assumed, s.conc.sched.size, clean) }
+    if let some (j, n) := raceHit then
+      if better e.race n clean then e := { e with race := some (j, n, clean) }
+    -- Before the sampling trials, the first failure that took no
+    -- under-approximation is enough.
+    if firstHit && (e.hit.any (·.2.2)) then
+      return { e with states := seen.size, caveat := some "stopped at the first failure" }
+    -- The next prefix: advance the last draw with a choice left.
+    let ar := s.conc.arity
+    let cs := (List.range ar.size).map fun i => pre[i]?.getD 0
+    match ((List.range ar.size).reverse.find? fun k => cs[k]! + 1 < ar[k]!) with
+    | some k => pre := (cs.take k ++ [cs[k]! + 1]).toArray
+    | none => more := false
+  return { e with complete := !more && caveat.isNone, states := seen.size, caveat }
+
 /-- Search the schedules of a C program for a data race. Each trial is an
 interleaving drawn by its scheduler (`policyOf`), seeded by the trial's
 number; a race ends its trial and is reported with the schedule that led
@@ -634,6 +727,38 @@ to it. With `afterRace` a race is recorded and the trial goes on: the
 search stops at the first other failure, which carries the first race
 under `race`, or reports the race alone once the trials are done (#430). -/
 def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := Id.run do
+  let heap0 := match initGlobals globals with
+    | some (m, gptrs) => #[.unit, .mem m] ++ gptrs
+    | none => #[]
+  -- The exhaustive search first (#471): with `exhaustive` alone, with
+  -- `mixed` on a quarter of the trials' budget before them.
+  let exhaust : Option Exhaust :=
+    match sp.policy with
+    | "exhaustive" => some (concExhaust p heap0 sp sp.exhaustRuns)
+    | "mixed" => some (concExhaust p heap0 sp (max 1 (sp.trials / 4)) (firstHit := true))
+    | _ => none
+  let exhaustInfo : List (String × Json) := match exhaust with
+    | some e => [("exhaust", Json.mkObj [("runs", Json.num e.runs), ("states", Json.num e.states),
+        ("complete", Json.bool e.complete), ("caveat", (e.caveat.map Json.str).getD Json.null)])]
+    | none => []
+  if let some e := exhaust then
+    -- The consequence of a race with `afterRace`, carrying the race; else
+    -- the race alone.
+    let res := match e.hit, e.race with
+      | some (j, _, c), some (r, _, _) => some (j.setObjVal! "race" r, c)
+      | some (j, _, c), none => some (j, c)
+      | none, some (r, _, c) => some (r.setObjVal! "trials" (Json.num e.runs), c)
+      | none, none => none
+    if let some (j, clean) := res then
+      let j := exhaustInfo.foldl (fun j (k, v) => j.setObjVal! k v) j
+      return if clean then j else j.setObjVal! "havoc_dependent" true
+    if e.complete || sp.policy == "exhaustive" then
+      return Json.mkObj (([("found", Json.bool false), ("trials", Json.num e.runs),
+        ("policy", Json.str "exhaustive"), ("distinct", Json.num 0),
+        ("thread_steps", Json.arr #[]),
+        ("deadlocks", Json.num e.deadlocks), ("stuck", Json.num 0),
+        ("out_of_fuel", Json.num 0), ("assumptions", Json.arr #[]),
+        ("stuck_sites", Json.mkObj []), ("fuel_sites", Json.mkObj [])] : List (String × Json)) ++ exhaustInfo)
   let mut found : Option Json := none
   let mut firstRace : Option Json := none
   let mut deadlocks := 0
@@ -731,13 +856,13 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
     return if assumedRace then r.setObjVal! "havoc_dependent" true else r
   let top := (sites.toArray.qsort (fun a b => a.2 > b.2)).toList.take 3
   let topFuel := (fuelSites.toArray.qsort (fun a b => a.2 > b.2)).toList.take 3
-  return Json.mkObj [("found", false), ("trials", Json.num sp.trials),
+  return Json.mkObj (([("found", Json.bool false), ("trials", Json.num sp.trials),
     ("policy", Json.str sp.policy), ("distinct", Json.num seen.size),
     ("thread_steps", Json.arr (depth.map fun (n : Nat) => toJson n)),
     ("deadlocks", Json.num deadlocks), ("stuck", Json.num stuck),
     ("out_of_fuel", Json.num fuelOut), ("assumptions", Json.arr (assumed.map Json.str)),
     ("stuck_sites", Json.mkObj (top.map fun (k, n) => (k, Json.num n))),
-    ("fuel_sites", Json.mkObj (topFuel.map fun (k, n) => (k, Json.num n)))]
+    ("fuel_sites", Json.mkObj (topFuel.map fun (k, n) => (k, Json.num n)))] : List (String × Json)) ++ exhaustInfo)
 
 /-- The concurrent search's spec from the JSON the frontend writes. -/
 def concSpecOfJson (j : Json) : Except String ConcSpec := do
@@ -746,7 +871,8 @@ def concSpecOfJson (j : Json) : Except String ConcSpec := do
   return { func := func, trials := opt "trials" 200, seed := opt "seed" 42,
            fuel := opt "fuel" 100000, stepFuel := opt "stepFuel" 100000,
            policy := (j.getObjValAs? String "policy").toOption.getD "mixed",
-           afterRace := (j.getObjValAs? Bool "afterRace").toOption.getD false }
+           afterRace := (j.getObjValAs? Bool "afterRace").toOption.getD false,
+           exhaustRuns := opt "exhaustRuns" 100000 }
 
 /-- The driver: `go2lean-llvm-search <spec.json>` with the spec naming a
 model of the registry. -/

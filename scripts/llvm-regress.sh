@@ -6,7 +6,8 @@
 # with testdata/regress/llvm.golden. An outcome is the replay's verdict
 # (confirmed, spurious, ...) for a function where the search found
 # undefined behaviour, "exhausted" when the exhaustive engine found none
-# on its whole domain, and "held" when only the random search ran.
+# on its whole domain (for main's concurrent search: on every schedule,
+# #471), and "held" when only the random search ran.
 # Needs LLVM 18's development files and sanitizer runtime (llvm-18-dev,
 # libclang-rt-18-dev) and the Lean toolchain.
 # usage: scripts/llvm-regress.sh <workspace> [-update]
@@ -66,7 +67,7 @@ for log in sorted(glob.glob(os.path.join(ws, "*.log"))):
         if line.startswith("    no UB in ") and fn is not None and seen is None:
             seen = "exhausted" if "exhaustive: no UB on all" in line else "held"
         if line.startswith("    no race in ") and fn is not None and seen is None:
-            seen = "held"
+            seen = "exhausted" if "exhaustive: no race on all" in line else "held"
         if line.startswith("    inconclusive: ") and fn is not None and seen is None:
             seen = "inconclusive"
     flush()

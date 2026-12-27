@@ -188,7 +188,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.llvm == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # The C examples run one after another, about 35 s each; the job took
+    # 29-42 minutes at 82 functions, so 45 left no room for a slow runner.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
