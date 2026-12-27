@@ -33,6 +33,8 @@ confirmed kernel_preempt.main
 held kernel_rcu.main
 confirmed kernel_rcu_early_free.main
 confirmed kernel_saa6588.main
+confirmed kernel_sleep_window.main
+held kernel_sleep_window_fixed.main
 held kernel_spin.main
 confirmed kernel_strncpy.main
 confirmed kernel_symbol_mutex.main

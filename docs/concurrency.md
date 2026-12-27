@@ -388,7 +388,9 @@ load and store. It differs from the Go machine above where C does:
   copied under the lock) is never split: `g2l_preempt()` is a shim call
   that only ends the step (the core's `yield`, #436), for where the kernel
   could be preempted. `g2l_kernel.h`'s `cond_resched()` and
-  `rcu_dereference()` use it.
+  `rcu_dereference()` use it, and so does every sleep (`msleep`,
+  `usleep_range`, `schedule_timeout`; #473), the kernel's counterpart of
+  an `await`. A busy-wait delay (`udelay`) does not.
 - **Frames**: a call to a function that can synchronise pushes a frame
   the thread resumes after a shim call; any other call runs to its end
   inside the step. A function can synchronise when it calls the shim or

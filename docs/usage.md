@@ -1191,6 +1191,23 @@ each keeps of the kernel.
   `kernel_preempt.c` calls through an ops pointer copied under a lock
   after the unlock, while another thread frees the table: found only with
   the `cond_resched()` there, and confirmed by ASan on the schedule.
+- **Sleeps** (#473): `msleep`, `msleep_interruptible`, `ssleep`,
+  `usleep_range`, `fsleep` above 10 us, `schedule_timeout*` and
+  `might_sleep` are that scheduling point. The replay really sleeps and
+  then yields at the same point, so a model's schedule still applies. In
+  the kernel another thread, or the device's interrupt, runs during every
+  sleep: a register write, a sleep for the device and a read of the
+  result are three steps, and another thread can come between them.
+  `udelay`, `ndelay` and `mdelay` busy-wait and stay inside the step. A
+  scaffold's stub for a transfer that sleeps (I2C, SPI, regmap on a
+  sleeping bus, a firmware call) should end with `g2l_preempt()` too.
+  `kernel_sleep_window.c` selects a channel, sleeps and reads the result
+  while a second reader selects its own: every access is one bus
+  transaction, so nothing races, and the search finds the schedule on
+  which main reads the other channel (confirmed on the schedule).
+  `kernel_sleep_window_fixed.c` holds the lock across the three steps and
+  holds. `-cflags -DG2L_SLEEP_NO_PREEMPT` makes a sleep a delay again, as
+  it was before; the same model then cannot see the window.
 - **RCU's read side**: `rcu_read_lock`/`unlock` (and `_bh`, `_sched`)
   count open sections, `synchronize_rcu` waits until none is open,
   `rcu_dereference` is an acquiring load and then a scheduling point,
