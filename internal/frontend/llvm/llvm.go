@@ -480,7 +480,8 @@ func (t *fnState) emit(dst int, op string, args ...int) {
 
 // locate gives the heap accesses of in the line of in: a `.loc` when that
 // line is not the block's last `.loc`, so that a data race names the
-// access's line, not the block's first (#451). The first access of a block
+// access's line, not the block's first (#451), and a panic its op's (#462;
+// the ops that can panic or make poison are located too). The first access of a block
 // gets one even on the block's own line: a function that does not
 // synchronise runs inside its caller's step, where the line in effect is
 // the caller's, and its accesses name their own lines all the same. Only
@@ -1433,7 +1434,11 @@ func (t *fnState) instr(in llvm.Value) {
 	op := in.InstructionOpcode()
 	ty := in.Type()
 	switch op {
-	case llvm.Load, llvm.Store, llvm.Call, opAtomicRMW:
+	case llvm.Load, llvm.Store, llvm.Call, opAtomicRMW,
+		// Ops that can panic or make poison (#462): a panic names their
+		// line, and undefined behaviour on poison the line that made it.
+		llvm.UDiv, llvm.SDiv, llvm.URem, llvm.SRem, llvm.Shl, llvm.LShr, llvm.AShr,
+		llvm.Add, llvm.Sub, llvm.Mul, llvm.GetElementPtr, llvm.Br, llvm.Switch:
 		t.locate(in)
 	}
 	switch op {

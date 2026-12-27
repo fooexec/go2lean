@@ -151,6 +151,10 @@ class Dialect (Op : Type) (Val Oracle : outParam Type) where
   against happens-before (two atomic accesses never race; an atomic and a
   plain one can). -/
   accesses : Op → List Val → List (Val × Nat) := fun _ _ => []
+  /-- Whether a value is poison (the LLVM dialect's deferred undefined
+  behaviour): a panic site names where the poison an op choked on was
+  made (#462). A dialect without poison keeps the default. -/
+  isPoison : Val → Bool := fun _ => false
 
 inductive Instr (Op : Type) where
   /-- `dst := op args` -/
@@ -371,6 +375,60 @@ def callerSite {Op : Type} (fn : Func Op) (bid : BlockId) (site : String) : Stri
     | some _ => s!"{site}, called from {blockSite fn bid}"
     | none => site
 
+abbrev Env (Val : Type) := Array Val
+
+/-- The source location in effect at the instruction list's op `d`: `l`
+at first, then that of the last `Instr.loc` before it; `none` when the
+list has no op `d`. -/
+def locAt {Op : Type} (d : Var) : List (Instr Op) → Option String → Option (List Var × Option String)
+  | [], _ => none
+  | .loc src :: rest, _ => locAt d rest (some src)
+  | .op dst _ args :: rest, l => if dst == d then some (args, l) else locAt d rest l
+  | _ :: rest, l => locAt d rest l
+
+/-- The operands and source location of the op that defines `d` in `fn`,
+in whichever block it is. -/
+def defOf {Op : Type} (fn : Func Op) (d : Var) : Option (List Var × Option String) :=
+  fn.blocks.toList.findSome? fun blk => locAt d blk.instrs.toList blk.src
+
+/-- Where the poison in `x` was made: follow the op that defines it through
+its first poison operand to an op whose operands are not poison, and give
+that op's source location (#462). `none` when the chain leaves the function
+(a parameter, a loaded value's origin) or has no debug information. -/
+def poisonFrom {Op Val Oracle : Type} [Dialect Op Val Oracle] [Inhabited Val]
+    (fn : Func Op) (env : Env Val) : Nat → Var → Option String
+  | 0, _ => none
+  | fuel + 1, x =>
+    match defOf fn x with
+    | none => none
+    | some (args, l) =>
+      match args.find? (fun a => Dialect.isPoison (Op := Op) env[a]!) with
+      | some a => poisonFrom fn env fuel a
+      | none => l
+
+/-- The site of a panic in block `bid` raised by op `d` (#462): the op's
+own source line rather than the block's first, and for undefined
+behaviour on a poison operand, `, poison from` where the poison was made. -/
+def opSite {Op Val Oracle : Type} [Dialect Op Val Oracle] [Inhabited Val]
+    (fn : Func Op) (bid : BlockId) (k : PanicKind) (d : Option Var) (env : Env Val) : String :=
+  match d, fn.blocks[bid]? with
+  | some d, some blk =>
+    match locAt d blk.instrs.toList blk.src with
+    | some (args, l) =>
+      let base := s!"@{fn.name}#{bid}{srcNote (l <|> blk.src)}"
+      let poison := match k with
+        | .undefinedBehavior =>
+          match args.find? (fun a => Dialect.isPoison (Op := Op) env[a]!) with
+          | some a =>
+            match poisonFrom fn env 64 a with
+            | some src => if some src == l then "" else s!", poison from {src}"
+            | none => ""
+          | none => ""
+        | _ => ""
+      base ++ poison
+    | none => blockSite fn bid
+  | _, _ => blockSite fn bid
+
 /-- Run-time bookkeeping for havoc: how often each site fired and which
 values were handed out, so a counterexample can report them. -/
 structure HState (Val : Type) where
@@ -392,6 +450,11 @@ structure HState (Val : Type) where
   /-- Where the run panicked: the function, block and op (or terminator),
   set by the first panic, for diagnosing a counterexample. -/
   panicAt : Option String := none
+  /-- The result variable of the op that panicked, and the environment it
+  ran in, until the block's site is built from them (#462): the site then
+  names the op's own source line, and where a poison operand came from. -/
+  panicVar : Option Var := none
+  panicEnv : Env Val := #[]
   /-- The concurrent machine's state (schedule, race detector): one field,
   so the sequential interpreter's state updates stay small for the prover. -/
   conc : ConcState Val := {}
@@ -418,7 +481,6 @@ end HState
 
 variable {Op Val Oracle : Type} [Dialect Op Val Oracle] [Inhabited Val] [Repr Op] [Repr Val]
 
-abbrev Env (Val : Type) := Array Val
 
 /-- Bind block/function parameters to argument values. -/
 def bindParams (env : Env Val) : List Var → List Val → Env Val
@@ -454,7 +516,10 @@ def execInstrs (or : Oracle) (h : Havoc Val) (track : Bool) :
         | some d => (d.take 300).toString
         | none => (s!"{repr o} {repr vals}".take 160).toString
       (.panic .modelStuck, { s with heap := heap, stuck := s.stuck <|> some site })
-    | (.panic k, heap) => (.panic k, { s with heap := heap, panicAt := s.panicAt <|> some (s!"{repr o}".take 160).toString })
+    | (.panic k, heap) =>
+      if s.panicAt.isSome then (.panic k, { s with heap := heap }) else
+      (.panic k, { s with heap := heap, panicAt := some (s!"{repr o}".take 160).toString,
+                          panicVar := some dst, panicEnv := env })
     | (.outOfFuel, heap) => (.outOfFuel, { s with heap := heap })
   | .probe label v :: rest, env, s =>
     execInstrs or h track rest env { s with probes := s.probes.push (label, env[v]!) }
@@ -504,13 +569,14 @@ def runBlock (p : Prog Op) (or : Oracle) (h : Havoc Val) (track : Bool) (fn : Fu
         if catching && !k.isStuck then
           -- Recovered (#209): the recovery block, in the environment of
           -- the failing instruction, the panic site forgotten.
-          runBlock p or h track fn fn.catchB envAt { s1 with panicAt := s.panicAt } fuel
+          runBlock p or h track fn fn.catchB envAt { s1 with panicAt := s.panicAt, panicVar := none, panicEnv := #[] } fuel
         else
         let s := s1
         -- Name the function and block of the op the instructions recorded
-        -- (once: callers see the innermost site).
+        -- (once: callers see the innermost site), at the op's own line.
         let s := match s.panicAt with
-          | some site => if site.startsWith "@" then { s with panicAt := some (callerSite fn bid site) } else { s with panicAt := some s!"{blockSite fn bid}: {site}" }
+          | some site => if site.startsWith "@" then { s with panicAt := some (callerSite fn bid site) }
+            else { s with panicAt := some s!"{opSite fn bid k s.panicVar s.panicEnv}: {site}", panicVar := none, panicEnv := #[] }
           | none => { s with panicAt := some (blockSite fn bid) }
         (.panic k, s)
       | .outOfFuel, s => (.outOfFuel, s)
@@ -643,7 +709,10 @@ def execInstrsF (or : Oracle) (h : Havoc Val) (track : Bool) :
         | some d => (d.take 300).toString
         | none => (s!"{repr o} {repr vals}".take 160).toString
       (.panic .modelStuck, { s with heap := heap, stuck := s.stuck <|> some site })
-    | (.panic k, heap) => (.panic k, { s with heap := heap, panicAt := s.panicAt <|> some (s!"{repr o}".take 160).toString })
+    | (.panic k, heap) =>
+      if s.panicAt.isSome then (.panic k, { s with heap := heap }) else
+      (.panic k, { s with heap := heap, panicAt := some (s!"{repr o}".take 160).toString,
+                          panicVar := some dst, panicEnv := env })
     | (.outOfFuel, heap) => (.outOfFuel, { s with heap := heap })
   | .probe label v :: rest, env, s =>
     execInstrsF or h track rest env { s with probes := s.probes.push (label, env[v]!) }
@@ -673,13 +742,14 @@ def runBlockF (p : Prog Op) (or : Oracle) (h : Havoc Val) (track : Bool) (fn : F
         if catching && !k.isStuck then
           -- Recovered (#209): the recovery block, in the environment of
           -- the failing instruction, the panic site forgotten.
-          runBlockF p or h track fn fn.catchB envAt { s1 with panicAt := s.panicAt } fuel
+          runBlockF p or h track fn fn.catchB envAt { s1 with panicAt := s.panicAt, panicVar := none, panicEnv := #[] } fuel
         else
         let s := s1
         -- Name the function and block of the op the instructions recorded
-        -- (once: callers see the innermost site).
+        -- (once: callers see the innermost site), at the op's own line.
         let s := match s.panicAt with
-          | some site => if site.startsWith "@" then { s with panicAt := some (callerSite fn bid site) } else { s with panicAt := some s!"{blockSite fn bid}: {site}" }
+          | some site => if site.startsWith "@" then { s with panicAt := some (callerSite fn bid site) }
+            else { s with panicAt := some s!"{opSite fn bid k s.panicVar s.panicEnv}: {site}", panicVar := none, panicEnv := #[] }
           | none => { s with panicAt := some (blockSite fn bid) }
         (.panic k, s)
       | .outOfFuel, s => (.outOfFuel, s)
