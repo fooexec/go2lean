@@ -74,6 +74,9 @@ confirmed ptrdiff.span_bad index_out_of_range
 confirmed race.main
 exhausted safe.main
 confirmed sentinel.main
+confirmed serial_lost_update.main
+exhausted serial_lost_update_fixed.main
+exhausted serial_stats.main
 exhausted static_offset.main
 confirmed strtod.classify_bad index_out_of_range
 exhausted strtod.classify_ok

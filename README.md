@@ -46,8 +46,10 @@ under AddressSanitizer (C) is the judge.
   data races, each racing access reported at its C source line from the
   debug information of a `-g` build and confirmed under ThreadSanitizer
   (for a narrow window, on the model's schedule),
-  and for schedules that break the program's own assertion (a lost update
-  behind a lock), replayed on that schedule
+  and for schedules that break the program's own assertion or whose
+  marked results no one-at-a-time order of the threads gives (a lost
+  update behind a lock), searched exhaustively first and replayed on that
+  schedule
   ([C and LLVM IR](docs/usage.md#c-and-llvm-ir), [races](docs/usage.md#threads-and-data-races), [C specs](docs/usage.md#specs-in-c)).
 - **Attack chains across versions** — a repository-free catalog of
   source → transform → guard → sink patterns, instantiated per target

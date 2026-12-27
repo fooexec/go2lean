@@ -22,6 +22,14 @@
  * an unlock, between an unlocked load and its use); a dummy lock and
  * unlock there would also order the two sides.
  *
+ * g2l_serial_result(x) names a value for the linearizability oracle
+ * (#472): what a thread's entry point returns or observes, and in main,
+ * after the joins, the state it reads. The search runs the threads one at
+ * a time in every order and fails a concurrent schedule whose values
+ * match none of those orders'. In the replay it records the values, and
+ * on a schedule run with G2L_SERIAL (the serial outcomes, separated by
+ * " | ") it aborts at exit when the outcome is not one of them.
+ *
  * A thread handle is the address of a g2l_thread_t variable, so that the
  * model can identify the thread a join waits for; a create into the same
  * variable twice would reuse that identity.
@@ -37,6 +45,7 @@
 #include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -306,6 +315,75 @@ static inline void __g2l_yield(void) {
     sched_yield();
 }
 
+/* The linearizability marker (#472): values by thread, checked at exit
+ * against G2L_SERIAL on a schedule run. Its lock is hidden from TSan, so
+ * marking a value orders nothing. */
+#define __G2L_SERIAL_MAX 4096
+static struct {
+  pthread_mutex_t mu;
+  int n, hooked;
+  int who[__G2L_SERIAL_MAX];
+  long long v[__G2L_SERIAL_MAX];
+} __g2l_ser = { PTHREAD_MUTEX_INITIALIZER, 0, 0, { 0 }, { 0 } };
+static inline void __g2l_serial_check(void) {
+  const char *want = getenv("G2L_SERIAL");
+  static char out[65536];
+  size_t len = 0;
+  int t, i, top = -1, first = 1;
+  if (!want || !*want || !__g2l_sched_on())
+    return;
+  for (i = 0; i < __g2l_ser.n; i++)
+    if (__g2l_ser.who[i] > top)
+      top = __g2l_ser.who[i];
+  out[0] = 0;
+  /* The model's format: "t0=[i64 3]; t1=[i64 1, i64 2]". */
+  for (t = 0; t <= top; t++) {
+    int any = 0;
+    for (i = 0; i < __g2l_ser.n && len + 64 < sizeof out; i++) {
+      if (__g2l_ser.who[i] != t)
+        continue;
+      if (!any)
+        len += (size_t)snprintf(out + len, sizeof out - len, "%st%d=[", first ? "" : "; ", t);
+      len += (size_t)snprintf(out + len, sizeof out - len, "%si64 %lld", any ? ", " : "", __g2l_ser.v[i]);
+      any = 1;
+    }
+    if (any) {
+      len += (size_t)snprintf(out + len, sizeof out - len, "]");
+      first = 0;
+    }
+  }
+  {
+    size_t ol = strlen(out);
+    const char *p = want;
+    while (*p) {
+      const char *e = strstr(p, " | ");
+      size_t pl = e ? (size_t)(e - p) : strlen(p);
+      if (pl == ol && strncmp(p, out, ol) == 0)
+        return;
+      if (!e)
+        break;
+      p = e + 3;
+    }
+  }
+  fprintf(stderr, "G2L_SERIAL: outcome %s matches no serial order\n", out);
+  fflush(stderr);
+  abort();
+}
+static inline void __g2l_serial(long long v) {
+  __G2L_SYNC_HIDDEN_BEGIN();
+  pthread_mutex_lock(&__g2l_ser.mu);
+  if (!__g2l_ser.hooked) {
+    __g2l_ser.hooked = 1;
+    atexit(__g2l_serial_check);
+  }
+  if (__g2l_ser.n < __G2L_SERIAL_MAX) {
+    __g2l_ser.who[__g2l_ser.n] = __g2l_me;
+    __g2l_ser.v[__g2l_ser.n++] = v;
+  }
+  pthread_mutex_unlock(&__g2l_ser.mu);
+  __G2L_SYNC_HIDDEN_END();
+}
+
 #else /* the model build: markers the frontend lowers */
 
 typedef unsigned long g2l_thread_t;
@@ -318,6 +396,7 @@ void __g2l_mutex_lock(g2l_mutex_t *m);
 void __g2l_mutex_unlock(g2l_mutex_t *m);
 void __g2l_fence(void);
 void __g2l_yield(void);
+void __g2l_serial(long long v);
 int32_t __g2l_atomic_load4(const void *p);
 int64_t __g2l_atomic_load8(const void *p);
 void __g2l_atomic_store4(void *p, int32_t v);
@@ -332,6 +411,7 @@ void __g2l_atomic_store8(void *p, int64_t v);
 #define g2l_mutex_unlock(m) __g2l_mutex_unlock((m))
 #define g2l_fence() __g2l_fence()
 #define g2l_preempt() __g2l_yield()
+#define g2l_serial_result(x) __g2l_serial((long long)(x))
 
 #ifdef G2L_REPLAY
 

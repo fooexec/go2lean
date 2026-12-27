@@ -1067,6 +1067,34 @@ states)`). `-engine exhaustive` runs it alone
 with up to 100000 runs and keeps the shortest failing schedule it meets.
 A fingerprint is 64 bits, so a collision could prune a state not seen.
 
+A model need not write its property by hand (#472). With
+`g2l_serial_result(x)` (in `g2l.h`) it names the values the threads'
+entry points return or observe and, in `main` after the joins, the state
+it reads. The search first runs the threads one at a time, in every
+order of the threads `main` starts (up to 6), and keeps each order's
+outcome: the marked values by thread. A schedule that runs to its end
+with an outcome no order gives fails as `not_linearizable`. The replay
+runs the real program on that schedule with the serial outcomes in
+`G2L_SERIAL`, and the shim aborts at exit when its outcome is none of
+them. `examples/llvm/race/serial_lost_update.c` is `lost_update.c`
+without its check; `serial_lost_update_fixed.c` holds, and so does
+`serial_stats.c`, whose lossy statistics counter is not marked:
+
+```
+$ go2lean llvm examples/llvm/race/serial_lost_update.c
+    conc: model not_linearizable on a schedule at trial 11 (exhaustive) (17 steps), at outcome t0=[i64 0]; t2=[i64 0] matches no serial order (t0=[i64 2]; t2=[i64 0])
+    -> confirmed G2L_SERIAL: outcome t0=[i64 0]; t2=[i64 0] matches no serial order
+$ go2lean llvm examples/llvm/race/serial_lost_update_fixed.c
+    no race in 25 schedules (0 deadlocks); exhaustive: no race on all 24 states
+      every run that ended matched the serial outcome t0=[i64 2]; t2=[i64 0]
+```
+
+Only what is marked is compared, so a value the entry points do not
+promise (an approximate counter) stays out of the marks. Threads are
+numbered in creation order, as in a schedule, so the check assumes `main`
+starts them in a fixed order. A data race still ends its run unless
+`-conc-after-race` is given.
+
 Trials alternate two schedulers (#435). A uniform trial picks the next
 thread at random among those that can move, so a short thread almost
 never runs after a long one's 60th step. A PCT trial gives each thread a

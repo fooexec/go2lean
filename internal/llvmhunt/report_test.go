@@ -109,3 +109,24 @@ func TestExhaustLine(t *testing.T) {
 		}
 	}
 }
+
+// The linearizability oracle says what it compared the runs with, or why
+// a model that marks values has none (#472).
+func TestSerialLine(t *testing.T) {
+	for _, c := range []struct {
+		res  concResult
+		want string
+	}{
+		{concResult{}, ""},
+		{concResult{Serial: []string{"t0=[i64 2]"}}, "every run that ended matched the serial outcome t0=[i64 2]"},
+		{concResult{Serial: []string{"t0=[i64 1]", "t0=[i64 2]"}}, "every run that ended matched one of 2 serial outcomes"},
+		{concResult{SerialOff: "7 threads: more than 6 to order"}, "serial oracle off: 7 threads: more than 6 to order"},
+	} {
+		if got := serialLine(c.res); got != c.want {
+			t.Errorf("%+v: got %q, want %q", c.res, got, c.want)
+		}
+	}
+	if got := serialEnv([]string{"t0=[i64 1]; t1=[i64 0]", "t0=[i64 2]"}); got != "t0=[i64 1]; t1=[i64 0] | t0=[i64 2]" {
+		t.Errorf("serialEnv = %q", got)
+	}
+}

@@ -420,6 +420,14 @@ load and store. It differs from the Go machine above where C does:
   A complete enumeration with no stuck, out-of-fuel or havoc-reading run
   is a certificate within the model's bounds (`exhaustive: no race on
   all N states`); one stopped at its budget falls back to the samplers.
+- **Linearizability** (#472): the values a model marks with
+  `g2l_serial_result` are filed by thread (`ConcState.serial`). The
+  `serial` policy runs one thread at a time: the thread that ran last
+  goes on while it can, then `main`, then the first thread of a given
+  order that can move. The outcomes of every order are the oracle, and a
+  concurrent run that ends with any other outcome fails as
+  `not_linearizable`. The marks are part of the state fingerprint, so the
+  exhaustive search does not prune two runs that marked different values.
 - **Schedulers** (#435): trials alternate two. A uniform trial picks
   among the threads that can move at random, so a thread with a few steps
   almost always finishes before the deep steps of a long one. A PCT trial

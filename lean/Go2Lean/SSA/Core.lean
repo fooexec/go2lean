@@ -365,6 +365,9 @@ it ran. The replay stage replays it. -/
   there (`pruned`), as everything after it was or is being explored. -/
   seen : Std.HashSet UInt64 := {}
   pruned : Bool := false
+  /-- The values each thread named with the linearizability marker
+  (`g2l_serial_result`, #472), in the order they ran: (thread, value). -/
+  serial : Array (Nat × String) := #[]
 
 /-- `" (file.c:LINE)"` after a race report's clause, or "" when the model
 has no debug information: where that access happened. -/
