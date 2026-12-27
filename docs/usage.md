@@ -1127,6 +1127,32 @@ A turn that reaches no thread operation in `G2L_SCHEDULE_GRACE` seconds
 writes a control register back from a stale read while an op sets its
 enable bit under the subsystem lock.
 
+The search stops at the first data race, so a failure that the race
+itself leads to is not looked for. `-conc-after-race` (#430) records the
+first race and keeps searching. The search then ends at the first
+schedule that fails some other way and reports both, each with its own
+schedule and replay: the race under ThreadSanitizer, the failure on
+`G2L_SCHEDULE`. A lost wakeup is the shape: a transfer starts the device,
+then re-arms the completion the device signals, then waits. The re-arm
+races with `complete()`, and if the device completes in between, the
+wait times out on a finished transfer:
+
+```
+  main (concurrent)
+    conc: model data race at trial 0, data race on object 1 at [65576]: thread 1 reads it (lost_wakeup.c:32), thread 0 wrote it (lost_wakeup.c:36), neither ordered before the other
+    -> confirmed WARNING: ThreadSanitizer: data race
+    conc: model explicit on a schedule at trial 1 (pct depth 1) (9 steps), at @main#1 (lost_wakeup.c:70)
+    -> confirmed aborted on the model's schedule (exit 134)
+```
+
+With no such schedule, the race is reported alone, followed by `no other
+failure in N schedules after the race`. `examples/llvm/race/lost_wakeup.c`
+and `lost_wakeup_fixed.c` (re-armed before the start) are the pair. The
+device's start is followed by `g2l_preempt()`. A step runs from one
+thread operation to the next, so without that call the start and the
+re-arm are one step, and the device can never run between them. A doorbell
+or other MMIO write that starts a device is such a point in the kernel.
+
 Kernel code keeps the kernel's names: `examples/llvm/race/g2l_kernel.h`
 defines `mutex_*`, the spinlock forms (`spin_lock`, `_bh`, `_irq`,
 `spin_lock_irqsave`, and the `raw_*` aliases), read-write locks and
