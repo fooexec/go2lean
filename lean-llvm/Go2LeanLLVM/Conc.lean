@@ -539,6 +539,9 @@ def schedChoice (pick : Nat → Nat → Nat) (s : HState Val) (arity : Nat) : Na
   let c := pick draw arity
   (c, { s with conc.arity := s.conc.arity.push arity })
 
+/-- The probe label of the linearizability marker (#472). -/
+def serialLabel : String := "g2l_serial"
+
 /-! ## State fingerprints (#471)
 
 The exhaustive search prunes a run that reaches a state it saw before, so
@@ -590,6 +593,7 @@ def stateHash (gs : Array Gor) (th : Threads) (s : HState Val) : UInt64 :=
   let a := mixHash a (s.conc.mutex.fold (fun x k v => x + mixHash (hash k) (hash v)) 0)
   let a := mixHash a (s.conc.shadow.fold (fun x k dp =>
     x + mixHash (hash k) (mixHash (hash dp.1) (dp.2.fold (fun y q e => y + mixHash (hash q) (hash e)) 0))) 0)
+  let a := mixHash a (hash s.conc.serial.toList)
   mixHash a (hash s.conc.race.isSome)
 
 /-- How the next thread is chosen (#435). -/
@@ -602,6 +606,10 @@ inductive Policy where
   every draw past `pre` takes the first thread; a state seen before at a
   draw past `pre` ends the run (`conc.pruned`). -/
   | enumerate (pre : Array Nat)
+  /-- One thread at a time (#472): the thread that ran last goes on while
+  it can, then the main thread, then the first of `order` that can move,
+  so each thread `main` starts runs alone to its end, in `order`. -/
+  | serial (order : List Nat)
   /-- PCT, probabilistic concurrency testing (Burckhardt et al., ASPLOS
   2010): thread `i` starts at priority `base i`, and the movable thread of
   the highest priority runs. After the step numbered by the `j`-th change
@@ -634,6 +642,14 @@ def choose (pol : Policy) (s : HState Val) (cands : List Nat) : Nat × HState Va
   | .enumerate pre =>
     let c := pre[s.conc.arity.size]?.getD 0
     (cands[c % cands.length]!, { s with conc.arity := s.conc.arity.push cands.length })
+  | .serial order =>
+    let last := s.conc.sched.back?.map (·.1)
+    let i := match last with
+      | some j => if j != 0 && cands.contains j then j
+        else if cands.contains 0 then 0
+        else (order.find? cands.contains).getD cands[0]!
+      | none => if cands.contains 0 then 0 else (order.find? cands.contains).getD cands[0]!
+    (i, { s with conc.arity := s.conc.arity.push cands.length })
   | .pct base changes =>
     let prio := pctPrio s.conc.sched base changes
     let best := cands.foldl (fun b i => if prio i > prio b then i else b) cands[0]!
@@ -671,6 +687,12 @@ def scheduleS (p : Prog) (h : Havoc Val) (pol : Policy) (stepFuel : Nat) :
       | (.ok (gs', th'), s) =>
         -- `threadCreate` and `threadJoin` are C calls, part of the trace.
         let s := { s with conc.sched := s.conc.sched.push (i, name, [], "") }
+        -- The linearizability marker's values are this thread's (#472).
+        let s := if s.probes.any (·.1 == serialLabel) then
+            { s with probes := s.probes.filter (·.1 != serialLabel),
+                     conc.serial := s.probes.foldl (fun a (l, v) =>
+                       if l == serialLabel then a.push (i, v.str) else a) s.conc.serial }
+          else s
         match raceStep gs gs' i name s with
         | (.ok gs', s) => scheduleS p h pol stepFuel gs' th' s n
         | (.error e, s) => (.panic .dataRace, { s with panicAt := some e })

@@ -483,6 +483,11 @@ type concResult struct {
 	Race *concResult `json:"race"`
 	// Exhaust: what the exhaustive schedule search did (#471), when it ran.
 	Exhaust *concExhaust `json:"exhaust"`
+	// Serial: the outcomes of the threads run one at a time in every order,
+	// when the model marks values with g2l_serial_result (#472); SerialOff
+	// why it marks values but has no oracle (too many threads to order).
+	Serial    []string `json:"serial"`
+	SerialOff string   `json:"serial_off"`
 }
 
 // concExhaust is the exhaustive schedule search's account (#471): its runs,
@@ -561,6 +566,9 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 			fmt.Fprintf(log, "      %s\n", l)
 		}
 		if l := exhaustLine(res); l != "" {
+			fmt.Fprintf(log, "      %s\n", l)
+		}
+		if l := serialLine(res); l != "" {
 			fmt.Fprintf(log, "      %s\n", l)
 		}
 		sites := make([]string, 0, len(res.StuckSites))
@@ -672,6 +680,9 @@ func scheduleFailure(ws contract.Workspace, src, key, prop string, fuel int, res
 		RevalidatedInLean: true,
 		PanicAt:           res.PanicAt,
 	}
+	if k == panicNotLinearizable {
+		cx.Inputs["serial"] = serialEnv(res.Serial)
+	}
 	if err := ws.WriteCounterexample(cx); err != nil {
 		return err
 	}
@@ -714,7 +725,15 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 	if err := os.WriteFile(filepath.Join(dir, "schedule.txt"), []byte(schedule+"\n"), 0o644); err != nil {
 		return nil, err
 	}
-	ev, stderr, err := runOnSchedule(bin, schedule, nil, opts)
+	var extra []string
+	if serial, ok := cx.Inputs["serial"]; ok {
+		// The serial outcomes the shim compares the run's with at exit (#472).
+		extra = append(extra, "G2L_SERIAL="+serial)
+		if err := os.WriteFile(filepath.Join(dir, "serial.txt"), []byte(serial+"\n"), 0o644); err != nil {
+			return nil, err
+		}
+	}
+	ev, stderr, err := runOnSchedule(bin, schedule, extra, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -750,6 +769,10 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 	case exit == 0:
 		v.Status = contract.VerdictSpurious
 		v.Diagnosis = &contract.Diagnosis{Reason: "no_failure_on_schedule"}
+	case cx.ModelOutput.Panic == panicNotLinearizable && strings.Contains(stderr, serialMismatch):
+		// The shim found the run's marked values in no serial order (#472).
+		v.Status = contract.VerdictConfirmed
+		v.Evidence.PanicMsg = firstLine(stderr[strings.Index(stderr, serialMismatch):])
 	case cx.ModelOutput.Panic == contract.PanicKind("explicit"):
 		// abort() kills the process with SIGABRT, which no sanitizer
 		// reports: the schedule reached the program's own check.
@@ -763,6 +786,31 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 		v.Diagnosis = &contract.Diagnosis{Reason: "crash_without_sanitizer_report"}
 	}
 	return v, ws.WriteVerdict(v)
+}
+
+// panicNotLinearizable: a concurrent run whose marked values no serial
+// order of its threads gives (#472).
+const panicNotLinearizable = contract.PanicKind("not_linearizable")
+
+// serialMismatch starts the shim's line when the outcome of a run on a
+// schedule matches none of G2L_SERIAL's (g2l.h's __g2l_serial_check).
+const serialMismatch = "G2L_SERIAL: outcome "
+
+// serialEnv is the serial outcomes as G2L_SERIAL takes them.
+func serialEnv(outcomes []string) string { return strings.Join(outcomes, " | ") }
+
+// serialLine says what the linearizability oracle compared the runs with,
+// or why a model that marks values has none (#472).
+func serialLine(res concResult) string {
+	switch {
+	case res.SerialOff != "":
+		return "serial oracle off: " + res.SerialOff
+	case len(res.Serial) == 1:
+		return "every run that ended matched the serial outcome " + res.Serial[0]
+	case len(res.Serial) > 1:
+		return fmt.Sprintf("every run that ended matched one of %d serial outcomes", len(res.Serial))
+	}
+	return ""
 }
 
 // tsanReport is the line ThreadSanitizer prints when it finds a race.

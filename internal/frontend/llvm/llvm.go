@@ -1774,6 +1774,11 @@ func (t *fnState) g2lCall(in llvm.Value, name string) {
 	case "__g2l_yield":
 		// g2l_preempt(): a scheduling point that orders nothing (#436).
 		sync(".yield")
+	case "__g2l_serial":
+		// g2l_serial_result(x): a value the linearizability oracle
+		// compares with the serial orders' (#472); the concurrent machine
+		// files it under the thread that ran it.
+		t.cur.instrs = append(t.cur.instrs, fmt.Sprintf(".probe %q %d", "g2l_serial", t.val(in.Operand(0))))
 	case "__g2l_atomic_load4", "__g2l_atomic_load8":
 		w := 32
 		if name == "__g2l_atomic_load8" {

@@ -632,6 +632,55 @@ def policyOf (sp : ConcSpec) (t len : Nat) : Go2Lean.LLVMConc.Policy × Nat :=
   let changes := ((List.range d).map fun j => h j % (max len 1)).mergeSort (· ≤ ·)
   (.pct base changes, d + 1)
 
+/-! ## Linearizability (#472)
+
+With the marker `g2l_serial_result(x)` a model names the values its
+threads return or observe (main, after the joins, the state it reads).
+Every concurrent run that ends must give an outcome that some
+one-at-a-time order of the threads gives too. -/
+
+/-- A run's outcome: each thread's marked values, in thread order. -/
+def serialOutcome (s : HState Val) : String :=
+  let n := s.conc.serial.foldl (fun m (i, _) => max m (i + 1)) 0
+  "; ".intercalate ((List.range n).filterMap fun i =>
+    match s.conc.serial.filter (·.1 == i) with
+    | #[] => none
+    | vs => some s!"t{i}=[{", ".intercalate (vs.toList.map (·.2))}]")
+
+/-- Every order of `xs`. -/
+def permutations : List Nat → List (List Nat)
+  | [] => [[]]
+  | x :: xs => (permutations xs).flatMap fun p =>
+    (List.range (p.length + 1)).map fun k => p.take k ++ [x] ++ p.drop k
+
+/-- The most threads the serial orders are enumerated for (6! = 720). -/
+def serialMaxThreads : Nat := 6
+
+/-- The outcomes of the threads run one at a time in every order, when
+the model marks values and starts at most `serialMaxThreads` threads; or
+why there is no oracle. Orders whose run does not end are left out. -/
+def serialSet (p : Prog) (heap : Heap Val) (sp : ConcSpec) : Except String (Array String) := Id.run do
+  let h := havocOf sp.seed p.havocWidths
+  let run (order : List Nat) :=
+    Go2Lean.LLVMConc.runConc p h (.serial order) sp.func [] sp.stepFuel sp.fuel heap sp.afterRace
+  let (_, s0) := run []
+  if s0.conc.serial.isEmpty then return .error "no g2l_serial_result marker ran"
+  let n := s0.conc.sched.foldl (fun m e => max m e.1) 0
+  if n > serialMaxThreads then
+    return .error s!"{n} threads: more than {serialMaxThreads} to order"
+  let mut outs : Array String := #[]
+  for order in permutations ((List.range n).map (· + 1)) do
+    let (r, s) := run order
+    if let .ok _ := r then
+      let o := serialOutcome s
+      if !outs.contains o then outs := outs.push o
+  if outs.isEmpty then return .error "no serial order ran to its end"
+  return .ok outs
+
+/-- Where a run that matches no serial order says so. -/
+def serialMsg (serial : Array String) (s : HState Val) : String :=
+  s!"outcome {serialOutcome s} matches no serial order ({" | ".intercalate serial.toList})"
+
 /-- A schedule the concurrent search reports, as the frontend reads it. -/
 def concHit (t seed : Nat) (policyName tag : String) (s : HState Val) (assumed : Array String) : Json :=
   Json.mkObj [("found", true), ("engine", "conc"), ("trial", t), ("seed", seed),
@@ -668,7 +717,7 @@ runs. Races and other failures are kept, not returned at once, so the
 reported schedule is the shortest the search met; with `firstHit` it stops
 at the first failure that took no under-approximation instead. -/
 def concExhaust (p : Prog) (heap : Heap Val) (sp : ConcSpec) (limit : Nat)
-    (firstHit : Bool := false) : Exhaust := Id.run do
+    (firstHit : Bool := false) (serial : Array String := #[]) : Exhaust := Id.run do
   let h := havocOf sp.seed p.havocWidths
   let mut seen : Std.HashSet UInt64 := {}
   let mut pre : Array Nat := #[]
@@ -680,7 +729,12 @@ def concExhaust (p : Prog) (heap : Heap Val) (sp : ConcSpec) (limit : Nat)
     seen := s.conc.seen
     e := { e with runs := e.runs + 1 }
     if s.counts.any (· > 0) then caveat := caveat <|> some "a run read a havoc value (one draw of it was explored)"
-    let tag : Option String := match r with
+    -- A run that ends with an outcome no serial order gives (#472).
+    let nonSerial := match r with
+      | .ok _ => !s.conc.pruned && !serial.isEmpty && !serial.contains (serialOutcome s)
+      | _ => false
+    let s := if nonSerial then { s with panicAt := some (serialMsg serial s) } else s
+    let tag : Option String := if nonSerial then some "not_linearizable" else match r with
       | .panic .dataRace => some "data_race"
       | .panic .deadlock | .panic .goroutineLeak => none
       | .panic .modelStuck => none
@@ -730,12 +784,19 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
   let heap0 := match initGlobals globals with
     | some (m, gptrs) => #[.unit, .mem m] ++ gptrs
     | none => #[]
+  -- The serial outcomes, when the model marks values (#472).
+  let serialRes := serialSet p heap0 sp
+  let serial := match serialRes with | .ok o => o | .error _ => #[]
+  let serialInfo : List (String × Json) := match serialRes with
+    | .ok o => [("serial", Json.arr (o.map Json.str))]
+    | .error e => if e.startsWith "no g2l_serial_result" then [] else [("serial_off", Json.str e)]
+  let withSerial (j : Json) : Json := serialInfo.foldl (fun j (k, v) => j.setObjVal! k v) j
   -- The exhaustive search first (#471): with `exhaustive` alone, with
   -- `mixed` on a quarter of the trials' budget before them.
   let exhaust : Option Exhaust :=
     match sp.policy with
-    | "exhaustive" => some (concExhaust p heap0 sp sp.exhaustRuns)
-    | "mixed" => some (concExhaust p heap0 sp (max 1 (sp.trials / 4)) (firstHit := true))
+    | "exhaustive" => some (concExhaust p heap0 sp sp.exhaustRuns (serial := serial))
+    | "mixed" => some (concExhaust p heap0 sp (max 1 (sp.trials / 4)) (firstHit := true) (serial := serial))
     | _ => none
   let exhaustInfo : List (String × Json) := match exhaust with
     | some e => [("exhaust", Json.mkObj [("runs", Json.num e.runs), ("states", Json.num e.states),
@@ -750,7 +811,7 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
       | none, some (r, _, c) => some (r.setObjVal! "trials" (Json.num e.runs), c)
       | none, none => none
     if let some (j, clean) := res then
-      let j := exhaustInfo.foldl (fun j (k, v) => j.setObjVal! k v) j
+      let j := withSerial (exhaustInfo.foldl (fun j (k, v) => j.setObjVal! k v) j)
       return if clean then j else j.setObjVal! "havoc_dependent" true
     if e.complete || sp.policy == "exhaustive" then
       return Json.mkObj (([("found", Json.bool false), ("trials", Json.num e.runs),
@@ -758,7 +819,7 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
         ("thread_steps", Json.arr #[]),
         ("deadlocks", Json.num e.deadlocks), ("stuck", Json.num 0),
         ("out_of_fuel", Json.num 0), ("assumptions", Json.arr #[]),
-        ("stuck_sites", Json.mkObj []), ("fuel_sites", Json.mkObj [])] : List (String × Json)) ++ exhaustInfo)
+        ("stuck_sites", Json.mkObj []), ("fuel_sites", Json.mkObj [])] : List (String × Json)) ++ exhaustInfo ++ serialInfo)
   let mut found : Option Json := none
   let mut firstRace : Option Json := none
   let mut deadlocks := 0
@@ -843,7 +904,13 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
       fuelSites := match fuelSites.lookup site with
         | some n => fuelSites.map fun (k, c) => if k == site then (k, n + 1) else (k, c)
         | none => if fuelSites.length < 20 then (site, 1) :: fuelSites else fuelSites
-    | .ok _ => pure ()
+    | .ok _ =>
+      -- A run that ends with an outcome no serial order gives (#472).
+      if !serial.isEmpty && !serial.contains (serialOutcome s) then
+        let j := withSerial (concHit t sp.seed policyName "not_linearizable"
+          { s with panicAt := some (serialMsg serial s) } s.assumed)
+        if s.assumed.isEmpty then return withRace j
+        if found.isNone then found := some j
   if let some j := found then
     let j := match firstRace with
       | some r => j.setObjVal! "race" r
@@ -862,7 +929,7 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
     ("deadlocks", Json.num deadlocks), ("stuck", Json.num stuck),
     ("out_of_fuel", Json.num fuelOut), ("assumptions", Json.arr (assumed.map Json.str)),
     ("stuck_sites", Json.mkObj (top.map fun (k, n) => (k, Json.num n))),
-    ("fuel_sites", Json.mkObj (topFuel.map fun (k, n) => (k, Json.num n)))] : List (String × Json)) ++ exhaustInfo)
+    ("fuel_sites", Json.mkObj (topFuel.map fun (k, n) => (k, Json.num n)))] : List (String × Json)) ++ exhaustInfo ++ serialInfo)
 
 /-- The concurrent search's spec from the JSON the frontend writes. -/
 def concSpecOfJson (j : Json) : Except String ConcSpec := do
