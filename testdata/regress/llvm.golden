@@ -52,6 +52,8 @@ confirmed lock_after_free.main
 held lockdom_falsepos.main
 held long_tail.main
 confirmed lost_update.main
+confirmed lost_wakeup.main
+held lost_wakeup_fixed.main
 confirmed main_check.main explicit
 exhausted multi.spec_parse
 confirmed multi.spec_parse_bad
