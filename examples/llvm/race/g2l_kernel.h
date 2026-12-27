@@ -25,8 +25,17 @@
  *     g2l_fence(), which the model does not order accesses through: an
  *     ordering that a fence alone provides can be reported as a race, as
  *     with g2l_fence() itself.
- *   - msleep() and the delay helpers are no-ops in the model (they are not
- *     scheduling points there) and sleep in the replay.
+ *   - A sleep is a scheduling point (#473): msleep(), msleep_interruptible(),
+ *     ssleep(), usleep_range(), fsleep() above 10 us, schedule_timeout*()
+ *     and might_sleep() are g2l_preempt() in the model, and sleep (then
+ *     yield) in the replay. In the kernel another thread, or the device's
+ *     interrupt, runs during every sleep, so a register write, a sleep for
+ *     the device and a read of the result are three steps another thread
+ *     can come between. udelay(), ndelay() and mdelay() busy-wait in the
+ *     kernel and stay inside the step. A scaffold's stub for a transfer
+ *     that sleeps (I2C, SPI, regmap on a sleeping bus, a firmware call)
+ *     should end with g2l_preempt() too. Define G2L_SLEEP_NO_PREEMPT before
+ *     including this header for the old behaviour (sleeps inside the step).
  *
  *   - cond_resched() and schedule() are g2l_preempt(), a scheduling point.
  *     So is a doorbell or other MMIO write that starts a device in a model
@@ -179,18 +188,45 @@ typedef struct {
 #define smp_wmb() g2l_fence()
 #define barrier() g2l_fence()
 
-/* Delays: real sleeps in the replay, no-ops in the model. */
+/* Sleeps and delays (#473). A sleep is a scheduling point, as in the
+ * kernel, where another thread or the device's interrupt runs during it:
+ * g2l_preempt() in the model, a real sleep and then the same scheduling
+ * point in the replay (which G2L_SCHEDULE counts as a step boundary, so a
+ * model's schedule still applies). A delay busy-waits in the kernel and
+ * is no scheduling point: a no-op in the model, a real wait in the replay.
+ * G2L_SLEEP_NO_PREEMPT makes a sleep a delay again. */
 #ifdef G2L_REPLAY
-#define msleep(m) usleep((m) * 1000)
-#define usleep_range(lo, hi) usleep((lo))
-#define udelay(u) usleep((u))
-#define fsleep(us) usleep((us))
+#define __g2l_wait_us(us) ((void)usleep((us)))
 #else
-#define msleep(m) ((void)(m))
-#define usleep_range(lo, hi) ((void)(lo), (void)(hi))
-#define udelay(u) ((void)(u))
-#define fsleep(us) ((void)(us))
+#define __g2l_wait_us(us) ((void)(us))
 #endif
+#ifdef G2L_SLEEP_NO_PREEMPT
+#define __g2l_sleep_point() ((void)0)
+#else
+#define __g2l_sleep_point() g2l_preempt()
+#endif
+#define __g2l_sleep_us(us) (__g2l_wait_us(us), __g2l_sleep_point())
+
+#define msleep(m) __g2l_sleep_us((m) * 1000)
+#define msleep_interruptible(m) (__g2l_sleep_us((m) * 1000), 0UL)
+#define ssleep(s) __g2l_sleep_us((s) * 1000000)
+#define usleep_range(lo, hi) ((void)(hi), __g2l_sleep_us((lo)))
+#define usleep_range_state(lo, hi, st) ((void)(st), usleep_range((lo), (hi)))
+/* fsleep() busy-waits up to 10 us, as the kernel's does. */
+#define fsleep(us) ((us) <= 10 ? __g2l_wait_us((us)) : __g2l_sleep_us((us)))
+/* A timed wait that nothing wakes: the scheduling point, then a timeout
+ * (0 jiffies left). */
+#define schedule_timeout(t) ((void)(t), __g2l_sleep_point(), 0L)
+#define schedule_timeout_interruptible(t) schedule_timeout((t))
+#define schedule_timeout_uninterruptible(t) schedule_timeout((t))
+#define schedule_timeout_killable(t) schedule_timeout((t))
+#define schedule_timeout_idle(t) schedule_timeout((t))
+/* With voluntary preemption, might_sleep() is also might_resched(). */
+#define might_sleep() __g2l_sleep_point()
+
+#define udelay(u) __g2l_wait_us((u))
+#define ndelay(n) __g2l_wait_us(((n) + 999) / 1000)
+#define mdelay(m) __g2l_wait_us((m) * 1000)
 
 /* A scheduling point (#436): any thread may run next, and nothing is
  * ordered. Put one where the kernel can be preempted between two steps no
