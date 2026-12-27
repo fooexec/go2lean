@@ -196,10 +196,32 @@ inductive Fire where
   | blocked (heap : Heap Val)
   | panic (k : PanicKind) (heap : Heap Val)
 
+/-- The UB of a sync operation on the memory at `a` (#463): a lock, unlock
+or join reads the object its address names, so one on a freed object is a
+use after free and one outside its object out of bounds, as a load there
+would be. `none` when the address is live, or not a pointer into memory. -/
+def syncAddrUB (heap : Heap Val) (a : Val) : Option PanicKind :=
+  match a, memOf heap with
+  | .ptr p, some m =>
+    match checkAccess m p 1 with
+    | .panic k => some k
+    | _ => none
+  | _, _ => none
+
+/-- The UB of thread `i`'s pending lock, unlock or join, if its address is
+not live memory. -/
+def pendingUB (heap : Heap Val) (gs : Array Gor) (i : Nat) : Option PanicKind :=
+  match gs[i]? >>= pendingSync with
+  | some (.lock, a :: _) | some (.unlock, a :: _) | some (.threadJoin, a :: _) => syncAddrUB heap a
+  | _ => none
+
 /-- Fire thread `i`'s pending operation. The model's mutexes only appear in
 `wouldBlock` and in `stepGor`, which takes and frees them: `fire` itself
-runs the operation. -/
+runs the operation, after checking that its address is live (#463). -/
 def fire (heap : Heap Val) (gs : Array Gor) (i : Nat) : Fire :=
+  match pendingUB heap gs i with
+  | some k => .panic k heap
+  | none =>
   match gs[i]? >>= pendingSync with
   | some (.lock, _) | some (.unlock, _) | some (.threadJoin, _) | some (.yield, _) =>
     .done gs heap
@@ -212,8 +234,10 @@ def locKeyOf : Val → Option (Nat × List Nat)
   | _ => none
 
 /-- Whether thread `i`'s pending operation is blocked: a lock whose mutex
-another thread holds, or a join whose thread has not ended yet. -/
+another thread holds, or a join whose thread has not ended yet. One on
+memory that is not live never blocks: it fires, and `fire` reports it. -/
 def wouldBlock (s : HState Val) (th : Threads) (gs : Array Gor) (i : Nat) : Bool :=
+  if (pendingUB s.heap gs i).isSome then false else
   match gs[i]? >>= pendingSync with
   | some (.threadJoin, h :: _) =>
     match locKeyOf h with
@@ -466,7 +490,11 @@ def stepGor (p : Prog) (h : Havoc Val) (th : Threads) (gs : Array Gor) (i : Nat)
                 | _ => s
               (.ok (gs.modify i (complete · .unit), th), s)
             | .blocked heap => (.error .modelStuck, { s with heap })
-            | .panic k heap => (.error k, { s with heap })
+            | .panic k heap =>
+              let op := match pend with
+                | some (o, _) => (s!"{repr o}".replace "Go2Lean.SSA.SyncOp." "").takeWhile (· != ' ') |>.toString
+                | none => "sync"
+              (.error k, { s with heap, panicAt := s.panicAt <|> some s!"{frameName f}: {op}" })
           | _ => (.error .modelStuck, s)
         | none => (.error .modelStuck, s)
       | [] => (.error .modelStuck, s)

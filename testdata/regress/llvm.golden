@@ -48,6 +48,7 @@ exhausted llvm.parse_u8
 exhausted llvm.clamp
 confirmed llvm.spec_round_trip explicit
 exhausted llvm.spec_clamp
+confirmed lock_after_free.main
 held lockdom_falsepos.main
 held long_tail.main
 confirmed lost_update.main

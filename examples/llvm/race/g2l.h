@@ -262,9 +262,23 @@ static inline void __g2l_thread_create(g2l_thread_t *t, void *(*fn)(void *), voi
     __G2L_SYNC_HIDDEN_END();
   }
 }
+/* A lock, unlock or join on freed memory is a use after free (#463), but
+ * libc's own accesses to the object are not instrumented: under ASan, the
+ * shim reads a byte of it first, so the report names the operation. */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define __G2L_ASAN 1
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__) || defined(__G2L_ASAN)
+#define __G2L_TOUCH(p) ((void)*(volatile const unsigned char *)(p))
+#else
+#define __G2L_TOUCH(p) ((void)0)
+#endif
 static inline void __g2l_thread_join(g2l_thread_t *t) {
   int id;
   __g2l_op();
+  __G2L_TOUCH(t);
   if (__g2l_sched_on() && (id = __g2l_id_of(*t)) > 0)
     __g2l_check_wait(2, id);
   pthread_join(*t, NULL);
@@ -272,6 +286,7 @@ static inline void __g2l_thread_join(g2l_thread_t *t) {
 static inline void __g2l_mutex_init(g2l_mutex_t *m) { pthread_mutex_init(m, NULL); }
 static inline void __g2l_mutex_lock(g2l_mutex_t *m) {
   __g2l_op();
+  __G2L_TOUCH(m);
   if (__g2l_sched_on()) {
     if (pthread_mutex_trylock(m) == 0)
       return;
@@ -279,7 +294,11 @@ static inline void __g2l_mutex_lock(g2l_mutex_t *m) {
   }
   pthread_mutex_lock(m);
 }
-static inline void __g2l_mutex_unlock(g2l_mutex_t *m) { __g2l_op(); pthread_mutex_unlock(m); }
+static inline void __g2l_mutex_unlock(g2l_mutex_t *m) {
+  __g2l_op();
+  __G2L_TOUCH(m);
+  pthread_mutex_unlock(m);
+}
 static inline void __g2l_fence(void) { __atomic_thread_fence(__ATOMIC_SEQ_CST); }
 static inline void __g2l_yield(void) {
   __g2l_op();
