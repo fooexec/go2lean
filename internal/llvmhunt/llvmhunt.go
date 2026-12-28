@@ -1677,11 +1677,20 @@ func (o Options) libDirs() []string {
 // failing schedule. When no schedule ran to the end (every one got stuck
 // on an op the model does not support, or ran out of fuel), nothing was
 // checked past that point, so the search is inconclusive, not clean
-// (#456); the lines after it say where.
+// (#456); so is one where some schedules got stuck (#485). The lines after
+// it say where.
 func concNoRaceSummary(res concResult) string {
 	if res.Trials > 0 && res.Stuck+res.OutOfFuel >= res.Trials {
 		return fmt.Sprintf("inconclusive: none of %d schedules ran to the end (%d stuck, %d out of fuel)",
 			res.Trials, res.Stuck, res.OutOfFuel)
+	}
+	if res.Stuck > 0 {
+		// A schedule stuck on an unsupported op was not checked past it,
+		// and it may be just the one that fails (a model that prints
+		// before it aborts, #485): the stuck share is unexplored, and the
+		// search is no pass.
+		return fmt.Sprintf("inconclusive: %d of %d schedules stuck on an op the model does not support (below); no race in the %d that ran to the end (%d deadlocks, %d out of fuel)",
+			res.Stuck, res.Trials, res.Trials-res.Stuck-res.OutOfFuel, res.Deadlocks, res.OutOfFuel)
 	}
 	sum := fmt.Sprintf("no race in %d schedules (%d deadlocks, %d stuck, %d out of fuel)",
 		res.Trials, res.Deadlocks, res.Stuck, res.OutOfFuel)

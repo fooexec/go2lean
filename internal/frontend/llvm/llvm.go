@@ -899,6 +899,9 @@ func ctypeMask(c int) uint16 {
 
 // errnoGlobal is a 4-byte zero global standing for errno; __errno_location
 // returns a pointer to it.
+// stdStreams are the stdio globals the model holds as null FILE pointers.
+var stdStreams = map[string]bool{"stdin": true, "stdout": true, "stderr": true}
+
 func (l *lowerer) errnoGlobal() int {
 	if l.ctypeIdx == nil {
 		l.ctypeIdx = map[string]int{}
@@ -980,6 +983,16 @@ func (l *lowerer) global(v llvm.Value) int {
 	}
 	init := v.Initializer()
 	if init.IsNil() {
+		if stdStreams[v.Name()] {
+			// stdin, stdout and stderr (#485): a cell holding a null FILE
+			// pointer, enough for the stdio calls the model takes as no-ops
+			// (below), so that a path that prints before it aborts goes on
+			// to the abort instead of getting stuck.
+			i := len(l.globals)
+			l.globalIdx[v.Name()] = i
+			l.globals = append(l.globals, &globalInit{size: 8, bytes: make([]byte, 8)})
+			return i
+		}
 		l.globalIdx[v.Name()] = -1
 		return -1
 	}
@@ -1511,8 +1524,8 @@ func (t *fnState) instr(in llvm.Value) {
 		t.vars[in] = t.fresh()
 		t.emit(t.vars[in], fmt.Sprintf("(.ptrtoint %d)", ty.IntTypeWidth()), a)
 	case llvm.IntToPtr:
-		// The address back to a pointer (#269): null, or into the object
-		// that holds it.
+		// The address back to a pointer (#269): null, into the object
+		// that holds it, or a pointer in no object carrying it (#486).
 		a := t.val(in.Operand(0))
 		t.vars[in] = t.fresh()
 		t.emit(t.vars[in], ".inttoptr", a)
@@ -2038,6 +2051,25 @@ func (t *fnState) call(in llvm.Value) {
 			}
 			t.vars[in] = t.fresh()
 			t.emit(t.vars[in], ".strtod", nptr, endptr)
+			return
+		case "printf", "fprintf", "dprintf", "vprintf", "vfprintf", "__printf_chk", "__fprintf_chk",
+			"puts", "fputs", "fputc", "putc", "putchar", "fflush", "fwrite", "perror", "setbuf", "setvbuf":
+			// Output (#485): a no-op that consumes its arguments, so that a
+			// model that prints before it aborts reaches the abort. What is
+			// printed is not read (a race on it is not seen). A character
+			// call returns its character, fwrite its count, the others 0.
+			t.issue("call %s: output not modelled (a no-op)", name)
+			if ty.TypeKind() == llvm.IntegerTypeKind {
+				switch name {
+				case "fputc", "putc", "putchar":
+					t.vars[in] = t.val(in.Operand(0))
+				case "fwrite":
+					t.vars[in] = t.val(in.Operand(2))
+				default:
+					t.vars[in] = t.fresh()
+					t.emit(t.vars[in], fmt.Sprintf("(.const %d 0)", ty.IntTypeWidth()))
+				}
+			}
 			return
 		case "strlen", "strcmp", "strncmp", "memcmp", "strchr", "strcpy", "strncpy", "tolower", "toupper":
 			// string.h and ctype.h, byte by byte over the model's memory.

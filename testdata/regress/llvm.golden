@@ -83,6 +83,7 @@ confirmed oob.avg undefined_behavior
 exhausted oob.max_of
 confirmed poison_site.scale undefined_behavior
 confirmed poison_site.quotient divide_by_zero
+confirmed print_abort.main
 exhausted ptrdiff.span
 confirmed ptrdiff.span_bad index_out_of_range
 confirmed race.main
@@ -95,5 +96,6 @@ exhausted static_offset.main
 confirmed strtod.classify_bad index_out_of_range
 exhausted strtod.classify_ok
 exhausted strtod.count_numbers
+exhausted thread_index.main
 confirmed uninit.poll_status undefined_behavior
 confirmed uninit_schedule.main

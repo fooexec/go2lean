@@ -127,7 +127,9 @@ inductive Op where
   /-- `inttoptr` (#269): 0 is null; another address points into the live
   object that holds it (or ends there), the provenance a C program's
   integer arithmetic on a pointer keeps (stb_image aligns its buffers so).
-  An address in no object gives no pointer, and the model is stuck. -/
+  An address in no object is a pointer in no object that carries it, as a
+  constant's (#438, #486): an index passed as a thread's argument, say;
+  only a dereference of it fails. -/
   | inttoptr
   /-- `alloca` of `bytes` bytes. -/
   | alloca (bytes : Nat)
@@ -743,7 +745,10 @@ def denote (_ : Unit) (heap : Heap Val) : Op → List Val → Res (Val × Heap V
       match memOf heap with
       | some m => match ptrOfAddr m x.toNat.toUInt64 with
         | some p => .ok (.ptr p, heap)
-        | none => .panic .modelStuck
+        -- In no object (#486): a pointer that carries the integer, as a
+        -- constant's (`.addr`, #438), so `(void *)(long)i` and back is
+        -- exact and only a dereference fails.
+        | none => .ok (.ptr (.val ⟨0, x.toNat.toUInt64⟩), heap)
       | none => .panic .modelStuck
   | .zext w', [.int w a] =>
     if h : w < w' then .ok (.int w' (Veir.Data.LLVM.Int.zext a w' false h), heap) else .panic .modelStuck

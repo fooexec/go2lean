@@ -5,6 +5,13 @@ notes of each release are in [docs/releases/](docs/releases/).
 
 ## Unreleased
 
+The LLVM model takes stdio output as a no-op (`printf`, `fprintf`,
+`puts`, ... and `stdin`/`stdout`/`stderr`), so a model that prints before
+it aborts reaches the abort, and a concurrent search with any schedule
+stuck on an unsupported op says `inconclusive`, no longer `no race`
+(#485). `inttoptr` of an address in no object is a pointer that carries
+it, so `(void *)(long)i` as a thread's argument round-trips (#486).
+
 `lht_kernel.h` models completions (a timeout the schedule chooses), wait
 queues, `list_head` with `CONFIG_DEBUG_LIST`'s checks and a poisoned
 `list_del`, and a small xarray, over a new blocking primitive,

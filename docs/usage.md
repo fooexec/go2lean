@@ -830,9 +830,18 @@ address, so a buffer aligned by arithmetic on its address keeps its bounds
 sentinel such as the kernel's `(void *)1` for "bound" or a scoped guard's
 loop flag, points into no object at that address: it compares, stores
 and is passed as a pointer, and only an access through it is an error, a
-null-page dereference (#438, `examples/llvm/race/sentinel.c`). A computed
-address in no object still gets the trial stuck. Where trials get stuck, the log names the site, so
+null-page dereference (#438, `examples/llvm/race/sentinel.c`). So is a
+computed address in no object (#486): an index passed as a thread's
+argument, `(void *)(long)i`, comes back exact
+(`examples/llvm/race/thread_index.c`). Where trials get stuck, the log names the site, so
 the next thing to model is visible.
+
+Output is a no-op (#485): `printf`, `fprintf`, `puts`, `fputs`, `fputc`,
+`putc`, `putchar`, `fwrite`, `fflush`, `perror` and friends consume their
+arguments and return success, and `stdin`, `stdout` and `stderr` are null
+`FILE` pointers. So a model that prints before it calls `abort()` reaches
+the abort (`examples/llvm/race/print_abort.c`); what it prints is not
+read, so a race on the printed data is not seen.
 
 A counterexample is replayed as a C program that builds the same objects,
 under AddressSanitizer and UndefinedBehaviorSanitizer. The program's own
@@ -1143,7 +1152,11 @@ $ leanhunter llvm -fuel 5000 examples/llvm/race/long_tail.c
 When no schedule ran to the end, because every one ran out of fuel or got
 stuck on an operation the model does not support, the headline says
 `inconclusive`, not `no race` (#456): nothing was checked past that
-point. The `stuck` lines after it name the operation.
+point. So does a search where only some schedules got stuck (#485),
+since those may be just the ones that fail: `inconclusive: 503 of 2000
+schedules stuck on an op the model does not support (below); no race in
+the 1497 that ran to the end`. The `stuck` lines after it name the
+operation.
 
 The per-function search keeps 5000 as `-fuel`'s default, and prints the
 same line when its trials run out.
