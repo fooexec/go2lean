@@ -22,6 +22,13 @@
  * an unlock, between an unlocked load and its use); a dummy lock and
  * unlock there would also order the two sides.
  *
+ * lht_await(p, v) waits while the int at p equals v (#487): the one
+ * blocking primitive besides a lock and a join, under lht_kernel.h's
+ * completions and wait queues. The model reads the word without making an
+ * access, so a waiter that sees it change still needs a lock (or an
+ * atomic) to be ordered after the writer; a wait that nothing can end is
+ * a deadlock.
+ *
  * lht_serial_result(x) names a value for the linearizability oracle
  * (#472): what a thread's entry point returns or observes, and in main,
  * after the joins, the state it reads. The search runs the threads one at
@@ -194,7 +201,8 @@ static inline void __lht_step_end(void) { __lht_step_end_as(0); }
 
 /* With the turn held and the schedule not used up, a wait that the
  * running thread cannot satisfy by itself never ends: stop the run.
- * blocked: 1 for a lock that is held, 2 for a join of thread arg. */
+ * blocked: 1 for a lock that is held, 2 for a join of thread arg, 3 for
+ * an await whose word has not changed. */
 static inline void __lht_check_wait(int blocked, int arg) {
   __LHT_SYNC_HIDDEN_BEGIN();
   pthread_mutex_lock(&__lht_s.mu);
@@ -203,6 +211,8 @@ static inline void __lht_check_wait(int blocked, int arg) {
       __lht_stuck_locked(__lht_me, "waits for a lock that is held", 0);
     if (blocked == 2 && !__lht_s.done[arg])
       __lht_stuck_locked(__lht_me, "joins thread %d, which has not finished", arg);
+    if (blocked == 3)
+      __lht_stuck_locked(__lht_me, "waits for a word no thread has changed", 0);
   }
   pthread_mutex_unlock(&__lht_s.mu);
   __LHT_SYNC_HIDDEN_END();
@@ -314,6 +324,21 @@ static inline void __lht_yield(void) {
   if (!__lht_sched_on())
     sched_yield();
 }
+/* lht_await(p, v) (#487): wait while the int at p equals v. The word is
+ * read atomically; the wait orders nothing by itself (the shim's
+ * completions and wait queues take their lock after it). On a schedule,
+ * a thread whose turn comes while the word still holds v cannot go on. */
+static inline void __lht_await(int *p, int v) {
+  __lht_op();
+  __LHT_TOUCH(p);
+  if (__lht_sched_on()) {
+    if (__atomic_load_n(p, __ATOMIC_SEQ_CST) != v)
+      return;
+    __lht_check_wait(3, 0);
+  }
+  while (__atomic_load_n(p, __ATOMIC_SEQ_CST) == v)
+    sched_yield();
+}
 
 /* The linearizability marker (#472): values by thread, checked at exit
  * against LHT_SERIAL on a schedule run. Its lock is hidden from TSan, so
@@ -396,6 +421,7 @@ void __lht_mutex_lock(lht_mutex_t *m);
 void __lht_mutex_unlock(lht_mutex_t *m);
 void __lht_fence(void);
 void __lht_yield(void);
+void __lht_await(int *p, int v);
 void __lht_serial(long long v);
 int32_t __lht_atomic_load4(const void *p);
 int64_t __lht_atomic_load8(const void *p);
@@ -411,6 +437,7 @@ void __lht_atomic_store8(void *p, int64_t v);
 #define lht_mutex_unlock(m) __lht_mutex_unlock((m))
 #define lht_fence() __lht_fence()
 #define lht_preempt() __lht_yield()
+#define lht_await(p, v) __lht_await((p), (v))
 #define lht_serial_result(x) __lht_serial((long long)(x))
 
 #ifdef LHT_REPLAY

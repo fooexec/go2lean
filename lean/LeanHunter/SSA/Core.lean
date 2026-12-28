@@ -226,6 +226,10 @@ inductive SyncOp where
   /-- `[handle]`: wait until the goroutine `threadCreate` registered under
   `handle` has ended. C's `pthread_join`. -/
   | threadJoin
+  /-- `[ptr, v]`: wait while the 32-bit word at `ptr` equals `v` (#487):
+  the C shim's `lht_await`, under its completions and wait queues. It
+  reads the word without making an access, and orders nothing by itself. -/
+  | await
   deriving Repr, DecidableEq
 
 inductive Term where

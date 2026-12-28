@@ -214,7 +214,8 @@ def syncAddrUB (heap : Heap Val) (a : Val) : Option PanicKind :=
 not live memory. -/
 def pendingUB (heap : Heap Val) (gs : Array Gor) (i : Nat) : Option PanicKind :=
   match gs[i]? >>= pendingSync with
-  | some (.lock, a :: _) | some (.unlock, a :: _) | some (.threadJoin, a :: _) => syncAddrUB heap a
+  | some (.lock, a :: _) | some (.unlock, a :: _) | some (.threadJoin, a :: _)
+  | some (.await, a :: _) => syncAddrUB heap a
   | _ => none
 
 /-- Fire thread `i`'s pending operation. The model's mutexes only appear in
@@ -225,7 +226,8 @@ def fire (heap : Heap Val) (gs : Array Gor) (i : Nat) : Fire :=
   | some k => .panic k heap
   | none =>
   match gs[i]? >>= pendingSync with
-  | some (.lock, _) | some (.unlock, _) | some (.threadJoin, _) | some (.yield, _) =>
+  | some (.lock, _) | some (.unlock, _) | some (.threadJoin, _) | some (.yield, _)
+  | some (.await, _) =>
     .done gs heap
   | _ => .panic .modelStuck heap
 
@@ -236,7 +238,8 @@ def locKeyOf : Val → Option (Nat × List Nat)
   | _ => none
 
 /-- Whether thread `i`'s pending operation is blocked: a lock whose mutex
-another thread holds, or a join whose thread has not ended yet. One on
+another thread holds, a join whose thread has not ended yet, or an await
+whose word still holds the value it waits to see change. One on
 memory that is not live never blocks: it fires, and `fire` reports it. -/
 def wouldBlock (s : HState Val) (th : Threads) (gs : Array Gor) (i : Nat) : Bool :=
   if (pendingUB s.heap gs i).isSome then false else
@@ -253,6 +256,11 @@ def wouldBlock (s : HState Val) (th : Threads) (gs : Array Gor) (i : Nat) : Bool
       | some j => j != i
       | none => false
     | none => false
+  | some (.await, .ptr p :: .int 32 v :: _) =>
+    -- Blocked while the word still holds `v` (#487).
+    match loadIntAt s.heap 32 p with
+    | .ok (.int 32 w, _) => w == v
+    | _ => false
   | _ => false
 
 /-- Can thread `i` move? -/
@@ -280,7 +288,7 @@ def movable (s : HState Val) (th : Threads) (gs : Array Gor) : List Nat :=
 /-- The location a fired operation synchronises on: its first argument. -/
 def syncObj (g : Gor) : Option (Nat × List Nat) :=
   match pendingSync g with
-  | some (.yield, _) => none
+  | some (.yield, _) | some (.await, _) => none
   | some (_, a :: _) => locKeyOf a
   | _ => none
 
