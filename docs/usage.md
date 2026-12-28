@@ -1262,6 +1262,21 @@ each keeps of the kernel.
   `kernel_sleep_window_fixed.c` holds the lock across the three steps and
   holds. `-cflags -DG2L_SLEEP_NO_PREEMPT` makes a sleep a delay again, as
   it was before; the same model then cannot see the window.
+- **Races with every access locked** (#474): two shapes that neither
+  ThreadSanitizer nor a lock rule reports, found by the search through
+  the property `main` checks. A *stale generation*:
+  `kernel_stale_timeout.c` arms a timeout work per request and returns
+  without cancelling it, so the instance armed for request 1 can still be
+  pending when request 2 starts (the second arm is a no-op) and fails
+  request 2. The property is that a step of request k never changes the
+  outcome of request k+1; the fix keeps the generation of the armed
+  timeout and checks it in the work (`kernel_stale_timeout_fixed.c`,
+  exhausted with `-engine exhaustive`). A *split critical section*:
+  `kernel_split_section.c` reads a mode under the lock, drops it for a
+  bus transfer that sleeps, retakes it and writes the mode from its
+  earlier read, losing a bit another caller set meanwhile. The property
+  is that the value written equals a fresh read under the lock; the fix
+  re-reads after retaking it (`kernel_split_section_fixed.c`).
 - **RCU's read side**: `rcu_read_lock`/`unlock` (and `_bh`, `_sched`)
   count open sections, `synchronize_rcu` waits until none is open,
   `rcu_dereference` is an acquiring load and then a scheduling point,

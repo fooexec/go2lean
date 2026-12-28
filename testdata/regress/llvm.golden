@@ -36,6 +36,10 @@ confirmed kernel_saa6588.main
 confirmed kernel_sleep_window.main
 exhausted kernel_sleep_window_fixed.main
 exhausted kernel_spin.main
+confirmed kernel_split_section.main
+exhausted kernel_split_section_fixed.main
+confirmed kernel_stale_timeout.main
+exhausted kernel_stale_timeout_fixed.main
 confirmed kernel_strncpy.main
 confirmed kernel_symbol_mutex.main
 confirmed kernel_symbol_spin.main
