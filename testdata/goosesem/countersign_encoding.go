@@ -17,7 +17,7 @@ func testBase32RoundTrip() bool {
 	base32.StdEncoding.Encode(enc, src)
 	dec := make([]byte, base32.StdEncoding.DecodedLen(len(enc)))
 	n, err := base32.StdEncoding.Decode(dec, enc)
-	return string(enc) == "M5XTE3DFMFXA====" && err == nil && string(dec[:n]) == "countersign"
+	return string(enc) == "MNXXK3TUMVZHG2LHNY======" && err == nil && string(dec[:n]) == "countersign"
 }
 
 // A package variable built with WithPadding, as nkeys builds its encoder.
