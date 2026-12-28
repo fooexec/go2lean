@@ -15,6 +15,10 @@ the target source, then both kinds of properties guide the spec & search stage.
 A model counterexample is only a candidate until the replay stage checks it
 with the real Go toolchain.
 
+The stages hand over through JSON records in the workspace (targets,
+properties, counterexamples, verdicts, proofs); [the workspace
+contract](contract.md) lists them and which command writes and reads each.
+
 ### Compile stage
 
 `golang.org/x/tools/go/ssa` lowers the package; the
