@@ -885,7 +885,12 @@ error neither stops a search nor counts as a finding. Each confirmed
 finding is tagged with its class, most severe first: a write out of
 bounds, a use after free or double free, a read out of bounds. The model
 names the kind itself (#460): an access to an object a `free` ended is
-`use_after_free`, a second `free` `double_free`, an access outside a live
+`use_after_free`, a second `free` `double_free`, an access to a local of
+a function that has returned `use_after_return` (#484: a return ends the
+frame's stack objects, except `main`'s, so a reply slot a waiter
+published and gave up on is caught when the late reply writes it; the
+replay runs ASan with `detect_stack_use_after_return=1`;
+`examples/llvm/race/kernel_dead_frame.c`), an access outside a live
 object `index_out_of_range`; its location carries the source line of the
 faulting op itself, not of its block's first instruction (#462), as in
 `model use_after_free at @uaf#4 (heap.c:13): ...`. Undefined behaviour on
@@ -1026,7 +1031,11 @@ is the race itself (#434):
 Failing that (a model built against an older `lht.h`, say), the program
 is built under ASan and UBSan and run on the schedule, and a memory error
 or a crash there confirms the race by its consequence. Only when none of
-these shows anything is the race spurious (`no_race_in_real_run`).
+these shows anything is the race spurious (`no_race_in_real_run`). A run
+on the schedule that hangs or that the program cannot follow leaves it
+inconclusive (`poc_timeout`, `schedule_not_followed`; #484): a real
+program can hang where the model goes on, such as a late `complete()` on
+a lock in a frame that has returned.
 `examples/llvm/race/narrow_window.c` is the shape (TSan sees its race in
 about 1 of 200 free runs): a teardown clears and frees a clock under a
 lock while a handler loads it after its own unlock and uses it later.

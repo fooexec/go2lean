@@ -813,6 +813,10 @@ func serialLine(res concResult) string {
 	return ""
 }
 
+// asanOptions: leaks are not findings; a stack object used after its
+// function returned is (#484), which ASan reports only when asked.
+const asanOptions = "ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=1"
+
 // tsanReport is the line ThreadSanitizer prints when it finds a race.
 const tsanReport = "WARNING: ThreadSanitizer: data race"
 
@@ -827,15 +831,23 @@ func scheduleStuck(stderr string) string {
 
 // notFollowed: the run on the schedule stopped (the shim's message) or
 // hung before the program got through it; another run would do the same.
+// The race is then not refuted, only untried on the schedule: the verdict
+// is inconclusive, not spurious (#484: a real program can hang where the
+// model goes on, such as a late complete() on a lock in a dead frame).
 func notFollowed(v *contract.Verdict, stderr string) bool {
-	why := scheduleStuck(stderr)
+	why, reason := scheduleStuck(stderr), "schedule_not_followed"
 	if why == "" && strings.Contains(stderr, "wall-clock limit") {
-		why = "the run on the schedule timed out"
+		why, reason = "the run on the schedule timed out", "poc_timeout"
 	}
 	if why == "" {
 		return false
 	}
+	if v.Observed == nil {
+		v.Observed = map[string]string{}
+	}
 	v.Observed["schedule_not_followed"] = why
+	v.Status = contract.VerdictInconclusive
+	v.Diagnosis = &contract.Diagnosis{Reason: reason}
 	return true
 }
 
@@ -1129,7 +1141,7 @@ func runOnSchedule(bin, schedule string, extra []string, opts Options) (contract
 	lim := sandbox.Default
 	lim.ReadOnly = opts.libDirs()
 	lim.MemBytes, lim.Wall = 0, 30*time.Second
-	env := append([]string{"LHT_SCHEDULE=" + schedule, "ASAN_OPTIONS=detect_leaks=0", "UBSAN_OPTIONS=print_stacktrace=1"}, extra...)
+	env := append([]string{"LHT_SCHEDULE=" + schedule, asanOptions, "UBSAN_OPTIONS=print_stacktrace=1"}, extra...)
 	stdout, stderr, exit, err := sandbox.Run(bin, "", nil, env, lim)
 	if err != nil {
 		return contract.Evidence{}, "", err
@@ -1376,7 +1388,7 @@ func replay(ws contract.Workspace, src string, fn llvmfe.Func, cx *contract.Coun
 	// reporting that it did not finish.
 	for attempt := 0; ; attempt++ {
 		var err error
-		stdout, stderr, exit, err = sandbox.Run(bin, "", nil, []string{"ASAN_OPTIONS=detect_leaks=0", "UBSAN_OPTIONS=print_stacktrace=1"}, lim)
+		stdout, stderr, exit, err = sandbox.Run(bin, "", nil, []string{asanOptions, "UBSAN_OPTIONS=print_stacktrace=1"}, lim)
 		if err != nil {
 			return nil, err
 		}

@@ -13,6 +13,7 @@ slot 1 (slot 0 is the core's nil slot).
 
 Undefined behaviour stops the run as a core panic: an access through null
 is `nilDereference`, one to an object a `free` ended `useAfterFree`, one
+to a local of a function that has returned `useAfterReturn` (#484), one
 outside its (live) object `indexOutOfRange`, a second `free` of an object
 `doubleFree`, a division by zero `divideByZero`, and every other kind
 `undefinedBehavior`. For C sources
@@ -162,6 +163,12 @@ inductive Op where
   every later access through it is out of bounds (a use after free), and a
   second `free` is undefined behaviour (a double free). -/
   | cfree
+  /-- The end of a call's frame (#484), before each `ret` of a function
+  with stack objects: args are its `alloca`s, and each live one ends as a
+  `free` would, so a later access through a pointer that escaped is a use
+  after return. An argument that is not the start of a live object (an
+  `alloca` this run did not reach) is skipped. -/
+  | endFrame
   /-- C's `realloc(p, size)`: a fresh object of `size` bytes holding the
   old one's first bytes (zero past them), and the old one freed. -/
   | realloc
@@ -220,12 +227,28 @@ middle of one). A freed object keeps its index with no bytes; the
 def freeObj (m : Veir.MemoryState) (p : Veir.Data.Pointer) : Option Veir.MemoryState := do
   let obj ← m.objects[p.object]?
   let key := s!"#freed{p.object}"
-  if m.globals.contains key || p.address != obj.base then none
+  if m.globals.contains key || m.globals.contains s!"#dead{p.object}" || p.address != obj.base then none
   return { m with objects := m.objects.set! p.object ⟨obj.base, 0⟩, globals := m.globals.insert key p.object }
 
 /-- Whether a `free` ended object `o` (`freeObj` records it). -/
 def isFreed (m : Veir.MemoryState) (o : Nat) : Bool :=
   m.globals.contains s!"#freed{o}"
+
+/-- Whether object `o` is a local whose frame ended (`endFrame`, #484). -/
+def isDead (m : Veir.MemoryState) (o : Nat) : Bool :=
+  m.globals.contains s!"#dead{o}"
+
+/-- End the stack object `v` points to the start of, when it is live
+(`endFrame`); otherwise leave the memory as it is. -/
+def endLocal (m : Veir.MemoryState) (v : Val) : Veir.MemoryState :=
+  match v with
+  | .ptr (.val p) =>
+    match m.objects[p.object]? with
+    | some obj =>
+      if p.object == 0 || p.address != obj.base || isFreed m p.object || isDead m p.object then m
+      else { m with objects := m.objects.set! p.object ⟨obj.base, 0⟩, globals := m.globals.insert s!"#dead{p.object}" p.object }
+    | none => m
+  | _ => m
 
 /-- The memory state, from heap slot 1. -/
 def memOf (heap : Heap Val) : Option Veir.MemoryState :=
@@ -299,7 +322,8 @@ def checkAccess (m : Veir.MemoryState) (p : LPtr) (size : Nat) : Res Veir.Data.P
     match m.getObject? p with
     | some obj =>
       if size == 0 || obj.holds p.address size then .ok p
-      else .panic (if isFreed m p.object then .useAfterFree else .indexOutOfRange)
+      else .panic (if isFreed m p.object then .useAfterFree
+        else if isDead m p.object then .useAfterReturn else .indexOutOfRange)
     | none => .panic .modelStuck
 
 /-- `Res` as a monad, for the C string functions: a panic or running out
@@ -813,6 +837,10 @@ def denote (_ : Unit) (heap : Heap Val) : Op → List Val → Res (Val × Heap V
         | some m' => .ok (.unit, setMem heap m')
         | none => .panic (if isFreed m q.object then .doubleFree else .undefinedBehavior)
       | none => .panic .modelStuck
+  | .endFrame, ps =>
+    match memOf heap with
+    | some m => .ok (.unit, setMem heap (ps.foldl endLocal m))
+    | none => .panic .modelStuck
   | .realloc, [.ptr p, .int _ (.val size)] =>
     if size.toNat > maxAlloc then .panic .modelStuck else
     match memOf heap with

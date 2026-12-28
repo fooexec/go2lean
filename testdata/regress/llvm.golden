@@ -25,6 +25,8 @@ confirmed heap.dfree double_free
 exhausted heap.grow
 confirmed helper_lock.main
 confirmed hooks.via_hooks use_after_free
+confirmed kernel_dead_frame.main
+exhausted kernel_dead_frame_fixed.main
 confirmed kernel_guard.main
 exhausted kernel_irq.main
 confirmed kernel_irq_nosync.main

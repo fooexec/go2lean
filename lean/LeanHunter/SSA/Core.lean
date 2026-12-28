@@ -41,6 +41,9 @@ inductive PanicKind where
   | useAfterFree
   /-- A second C `free` of an object, in an LLVM model (#460). -/
   | doubleFree
+  /-- An access to a local of a function that has returned, in an LLVM
+  model (#484): a pointer to a stack object outlived its frame. -/
+  | useAfterReturn
   /-- A send on a closed channel, a close of a closed or nil channel. -/
   | closedChannel
   /-- A fatal error of the `sync` package: unlock of an unlocked mutex,
@@ -81,6 +84,7 @@ def PanicKind.tag : PanicKind → String
   | .undefinedBehavior => "undefined_behavior"
   | .useAfterFree => "use_after_free"
   | .doubleFree => "double_free"
+  | .useAfterReturn => "use_after_return"
   | .closedChannel => "closed_channel"
   | .syncFatal => "sync_fatal"
   | .deadlock => "deadlock"

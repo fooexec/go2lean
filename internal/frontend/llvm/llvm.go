@@ -479,6 +479,11 @@ type fnState struct {
 	// a join, a mutex, an atomic): the model's Func.sync, so that callers
 	// give it a frame of its own in the concurrent machine.
 	conc bool
+	// allocas are the function's stack objects and rets the blocks that
+	// return: each return ends the frame (#484), so a pointer to a local
+	// that outlives the call is a use after return.
+	allocas []int
+	rets    []*block
 }
 
 func (t *fnState) fresh() int { t.next++; return t.next - 1 }
@@ -1351,6 +1356,16 @@ func (l *lowerer) function(f llvm.Value, index int) (string, Func) {
 			t.instr(in)
 		}
 	}
+	// A return ends the frame (#484): its stack objects hold no bytes
+	// after it, so a late access through a pointer that escaped (a reply
+	// slot a waiter published and gave up on) is a use after return.
+	// main's frame lives until the process exits, and Go's stack objects
+	// never escape (TinyGo moves those to the heap).
+	if len(t.allocas) > 0 && f.Name() != "main" && !l.opts.GoABI {
+		for _, b := range t.rets {
+			b.instrs = append(b.instrs, fmt.Sprintf(".op %d .endFrame %s", t.fresh(), list(t.allocas)))
+		}
+	}
 	fn.Issues = t.issues
 	fn.Consts = t.consts
 	fn.Concurrent = t.conc
@@ -1555,6 +1570,7 @@ func (t *fnState) instr(in llvm.Value) {
 		}
 		t.vars[in] = t.fresh()
 		t.emit(t.vars[in], fmt.Sprintf("(.alloca %d)", n))
+		t.allocas = append(t.allocas, t.vars[in])
 	case llvm.ExtractValue:
 		a := t.val(in.Operand(0))
 		t.vars[in] = t.fresh()
@@ -1610,6 +1626,7 @@ func (t *fnState) instr(in llvm.Value) {
 	case llvm.Call:
 		t.call(in)
 	case llvm.Ret:
+		t.rets = append(t.rets, t.cur)
 		if in.OperandsCount() == 0 {
 			u := t.fresh()
 			t.emit(u, "(.const 1 0)")

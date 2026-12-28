@@ -5,6 +5,14 @@ notes of each release are in [docs/releases/](docs/releases/).
 
 ## Unreleased
 
+A function's locals end when it returns in the LLVM model: an access
+through a pointer to one afterwards is `use_after_return`, confirmed by
+ASan with `detect_stack_use_after_return=1`. A waiter that publishes a
+reply slot on its stack and returns on a timeout is caught when the late
+reply writes it (`kernel_dead_frame.c`); before, the model let the write
+through. A race replay whose run on the model's schedule hangs or cannot
+follow it is inconclusive, no longer spurious (#484).
+
 Workspace records carry `"schema_version": "1"`, and the workspace a
 `workspace.json` with it; a command refuses another version. Records
 without one, from earlier builds, still read (#479,
