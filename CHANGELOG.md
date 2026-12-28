@@ -5,6 +5,11 @@ notes of each release are in [docs/releases/](docs/releases/).
 
 ## Unreleased
 
+Workspace records carry `"schema_version": "1"`, and the workspace a
+`workspace.json` with it; a command refuses another version. Records
+without one, from earlier builds, still read (#479,
+[contract](docs/contract.md#version)).
+
 Renamed from go2lean to leanhunter (#480, which named it countersign, and #481): the repository, the Go module
 (`github.com/fooexec/leanhunter`), the command, the Lean packages
 (`LeanHunter`, `LeanHunterLLVM`), the spec directives (`leanhunter:spec`,

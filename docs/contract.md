@@ -4,10 +4,19 @@ Each stage of leanhunter is a command that reads and writes records in a
 workspace, a directory of JSON files (`-workspace`, default `out`). The
 records are the interface between the stages, and between leanhunter and
 whatever drives it: a person, a script, or an orchestrator (#479). This
-page lists them as they are today (v0) and what is still missing before
-they can be called a contract.
+page lists them (schema version 1) and what is still missing.
 
 The Go types are in `internal/contract` (`contract.go`, `io.go`).
+
+## Version
+
+Every record starts with `"schema_version": "1"`, and `workspace.json` at
+the root holds the workspace's. A command refuses a workspace or a record of
+another version; a record without one was written before records had
+versions and reads as version 1, which has the same layout. A change a
+version-1 reader would misread (a field renamed, removed or given another
+meaning) takes a new version; a new optional field does not. The constant
+is `contract.SchemaVersion`.
 
 ## Layout
 
@@ -35,15 +44,13 @@ file named by `-o`:
 | `triage.json` | `triage` | a person |
 
 The race-chain records (`catalog.json`, `instances.json`, read by `chain`)
-are the only ones with a `schema_version` today (`internal/chain`).
+have a `schema_version` of their own (`internal/chain`). The files above
+have none yet.
 
 ## What is missing
 
 These are the steps of #479 on the leanhunter side.
 
-- **No version.** No workspace record carries a `schema_version`, so a
-  reader cannot tell a record from an older build. Every record gets one,
-  and a reader rejects a version it does not know.
 - **The LLVM line writes part of the workspace.** `leanhunter llvm` writes
   counterexamples, hunt records, verdicts and PoCs, but no targets,
   properties or model reports: its property ids (`p_llvm_<key>_<func>_noub`

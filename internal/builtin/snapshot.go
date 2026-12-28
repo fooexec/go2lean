@@ -157,7 +157,7 @@ func RequireFreshWorkspace(w contract.Workspace) error {
 		return err
 	}
 	for _, e := range entries {
-		if e.Name() != "go.mod" {
+		if e.Name() != "go.mod" && e.Name() != "workspace.json" { // what Init writes
 			return fmt.Errorf("builtin checks require a dedicated fresh workspace; %s already exists", e.Name())
 		}
 	}

@@ -411,11 +411,7 @@ func first(xs []string, n int) []string { return xs[:min(n, len(xs))] }
 
 func readProof(ws contract.Workspace, propID string) (*contract.ProofResult, error) {
 	var pr contract.ProofResult
-	b, err := os.ReadFile(filepath.Join(ws.Root, "proofs", propID+".json"))
-	if err != nil {
-		return nil, err
-	}
-	return &pr, unmarshal(b, &pr)
+	return &pr, contract.ReadRecord(filepath.Join(ws.Root, "proofs", propID+".json"), &pr)
 }
 
 // stripGo replaces the spec-file block (recognised by its leanhunter:spec or

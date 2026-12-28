@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
@@ -12,8 +13,17 @@ import (
 	"unicode"
 )
 
+// SchemaVersion is the version of the workspace records this build writes
+// and reads (docs/contract.md). Every record carries it as
+// "schema_version", and so does <root>/workspace.json. A record without one
+// was written before records had versions; its layout is that of version 1.
+// A change a reader of version 1 would misread (a field renamed, removed or
+// given another meaning) takes a new version; a new optional field does not.
+const SchemaVersion = "1"
+
 // Workspace is a directory tree holding one JSON file per record:
 //
+//	<root>/workspace.json            (the workspace's schema_version)
 //	<root>/targets/<id>.json
 //	<root>/properties/<id>.json
 //	<root>/counterexamples/<id>.json
@@ -34,12 +44,47 @@ func (w Workspace) Init() error {
 	if err := os.MkdirAll(w.Root, 0o755); err != nil {
 		return err
 	}
+	if err := w.checkSchema(); err != nil {
+		return err
+	}
 	gomod := filepath.Join(w.Root, "go.mod")
 	if _, err := os.Stat(gomod); err == nil {
 		return nil
 	}
 	return os.WriteFile(gomod, []byte("// leanhunter workspace: keeps PoC tests out of the enclosing module.\nmodule leanhunter.invalid/workspace\n"), 0o644)
 }
+
+// checkSchema refuses a workspace another version of the records wrote,
+// and marks one that has no workspace.json yet as this version's.
+func (w Workspace) checkSchema() error {
+	path := filepath.Join(w.Root, "workspace.json")
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return writeJSON(path, &struct{}{})
+	}
+	if err != nil {
+		return err
+	}
+	return checkVersion(path, b)
+}
+
+// checkVersion accepts a record of this schema version or of none.
+func checkVersion(path string, b []byte) error {
+	var v struct {
+		Version *string `json:"schema_version"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if v.Version != nil && *v.Version != SchemaVersion {
+		return fmt.Errorf("%s: schema_version %q; this leanhunter reads version %q (docs/contract.md)", path, *v.Version, SchemaVersion)
+	}
+	return nil
+}
+
+// ReadRecord reads the workspace record at path into v, refusing one of
+// another schema version.
+func ReadRecord(path string, v any) error { return readJSON(path, v) }
 
 func (w Workspace) path(kind, id string) string {
 	return filepath.Join(w.Root, kind, id+".json")
@@ -48,6 +93,9 @@ func (w Workspace) path(kind, id string) string {
 func readJSON(path string, v any) error {
 	b, err := os.ReadFile(path)
 	if err != nil {
+		return err
+	}
+	if err := checkVersion(path, b); err != nil {
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
@@ -64,7 +112,7 @@ func writeJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(b, '\n'), 0o644)
+	return os.WriteFile(path, append(withVersion(b), '\n'), 0o644)
 }
 
 func (w Workspace) Target(id string) (*Target, error) {
@@ -297,4 +345,16 @@ func (w Workspace) Properties() ([]*Property, error) {
 		out = append(out, &p)
 	}
 	return out, nil
+}
+
+// withVersion puts "schema_version" first in a record's JSON object.
+func withVersion(b []byte) []byte {
+	head := []byte("{\n  \"schema_version\": \"" + SchemaVersion + "\"")
+	switch {
+	case bytes.Equal(b, []byte("{}")):
+		return append(head, "\n}"...)
+	case bytes.HasPrefix(b, []byte("{\n")):
+		return append(append(head, ",\n"...), b[2:]...)
+	}
+	return b
 }
