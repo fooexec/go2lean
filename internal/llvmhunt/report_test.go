@@ -71,8 +71,8 @@ func TestCoverageLine(t *testing.T) {
 }
 
 // A concurrent search with no schedule that ran to the end is
-// inconclusive, not clean (#456); one where some schedules finished keeps
-// the "no race" headline with its counts.
+// inconclusive, not clean (#456), and so is one where some got stuck on an
+// unsupported op (#485); otherwise the "no race" headline keeps its counts.
 func TestConcNoRaceSummary(t *testing.T) {
 	for _, c := range []struct {
 		res  concResult
@@ -80,7 +80,9 @@ func TestConcNoRaceSummary(t *testing.T) {
 	}{
 		{concResult{Trials: 2000, Stuck: 2000}, "inconclusive: none of 2000 schedules ran to the end (2000 stuck, 0 out of fuel)"},
 		{concResult{Trials: 50, Stuck: 10, OutOfFuel: 40}, "inconclusive: none of 50 schedules ran to the end (10 stuck, 40 out of fuel)"},
-		{concResult{Trials: 2000, Stuck: 3, Deadlocks: 1}, "no race in 2000 schedules (1 deadlocks, 3 stuck, 0 out of fuel)"},
+		// Some schedules stuck (#485): not a pass either.
+		{concResult{Trials: 2000, Stuck: 503, Deadlocks: 1}, "inconclusive: 503 of 2000 schedules stuck on an op the model does not support (below); no race in the 1497 that ran to the end (1 deadlocks, 0 out of fuel)"},
+		{concResult{Trials: 2000, OutOfFuel: 3, Deadlocks: 1}, "no race in 2000 schedules (1 deadlocks, 0 stuck, 3 out of fuel)"},
 		{concResult{Trials: 2000}, "no race in 2000 schedules (0 deadlocks, 0 stuck, 0 out of fuel)"},
 		// Every schedule explored (#471): the exhaustive search's counts.
 		{concResult{Trials: 4, Exhaust: &concExhaust{Runs: 4, States: 3, Complete: true}}, "no race in 4 schedules (0 deadlocks); exhaustive: no race on all 3 states"},
