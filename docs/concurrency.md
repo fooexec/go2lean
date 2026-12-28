@@ -444,7 +444,10 @@ load and store. It differs from the Go machine above where C does:
   mutex, then ticks on its release clock, and `unlock` joins the thread's
   clock into it and frees the mutex (acquire and release, not Go's
   both-way rendezvous: an unlock in C does not wait for the next lock);
-  `yield` is a scheduling point that orders nothing. A thread that ends
+  `yield` is a scheduling point that orders nothing; `await p v` (the
+  shim's `lht_await`, #487) blocks while the 32-bit word at `p` holds `v`,
+  reading it without an access and ordering nothing, under `lht_kernel.h`'s
+  completions and wait queues. A thread that ends
   holding a mutex leaves it held, so the others block and the run ends as
   a deadlock. An atomic store releases, an atomic load acquires, and two
   atomic accesses never race.

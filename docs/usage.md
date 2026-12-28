@@ -962,7 +962,8 @@ which the LLVM frontend lowers to the core's thread start (`threadCreate`)
 and `threadJoin`, the lock and unlock of the concurrent machine, and the
 dialect's atomic load and store; only a declaration is a marker, so a
 helper the shim defines under the same prefix (`lht_kernel.h`'s
-workqueue and devres) is an ordinary call. A thread handle is the address of a
+workqueue, devres and timeouts) is an ordinary call; `__lht_await` lowers
+to the concurrent machine's `await`. A thread handle is the address of a
 `lht_thread_t` variable, so a join names the thread that a create
 registered under that address. The replay build (`-DLHT_REPLAY`) forwards
 the same calls to pthreads and `__atomic_*`, so it runs the program as
@@ -1338,6 +1339,51 @@ each keeps of the kernel.
   `kernel_work_devm_order.c` registers `devm_work_autocancel` after the
   interrupt, so devres cancels first, the same use after free;
   `kernel_work_self_free.c` frees the container from the work and holds.
+- **Completions** (#487): `init_completion`, `complete`, `complete_all`,
+  `reinit_completion`, `try_wait_for_completion`, `completion_done`,
+  `wait_for_completion` and its `_timeout`, `_interruptible`, `_killable`
+  and `_io` forms. `wait_for_completion` blocks on the count through
+  `lht_await` (below). The timeout of `wait_for_completion_timeout` is the
+  schedule's choice: when nothing is there at the first look, the wait is
+  a scheduling point, and if still nothing is there after it the wait
+  reports the timeout. So a waiter that gives up and the late
+  `complete()` that follows are on some schedule. `kernel_completion_stale.c`
+  shares one completion between requests: request 1 times out, its late
+  reply completes it, and request 2 takes that completion and reads
+  request 1's reply (confirmed on the schedule).
+  `kernel_completion_stale_fixed.c` re-arms the completion per request and
+  drops a reply for another request, and is exhausted.
+- **Wait queues** (#487): `wake_up` (and `_all`, `_interruptible`) change
+  the queue's generation; `wait_event(wq, cond)` waits for it to change
+  while `cond` is false, so no wake-up is lost between the check and the
+  wait, and `wait_event_timeout` gives up at a point the schedule chooses.
+  `cond` is read as written: the caller orders it with a lock, as in the
+  kernel. `kernel_waitqueue.c` writes the data after the wake-up, a
+  confirmed race; `kernel_waitqueue_fixed.c` writes it first and holds.
+- **Lists** (#487): `struct list_head` and the kernel's operations and
+  iterators. `list_del` poisons the entry, and the checks of
+  `CONFIG_DEBUG_LIST` run: a corrupt `list_add` or a double add, a
+  `list_del` of a deleted entry, and an iteration that advances from an
+  entry `list_del`ed meanwhile (where the kernel follows `LIST_POISON1`)
+  call `lht_list_corrupt()`, which aborts. `kernel_list_unlinked.c` pins
+  an entry, drops the lock to sleep and advances after retaking it, while
+  a remover unlinks the entry: confirmed on the schedule.
+  `kernel_list_unlinked_fixed.c` marks a pinned entry dead instead and
+  holds.
+- **xarray** (#487): up to `LHT_XA_SIZE` (8) entries per array, with
+  `xa_store`, `xa_erase`, `xa_insert`, `xa_cmpxchg`, the `__xa_` forms
+  under `xa_lock`, and `xa_load`, which reads without the lock as the
+  kernel's RCU lookup does and ends with a scheduling point.
+  `kernel_xarray_lookup.c` uses a looked-up entry while another thread
+  erases and frees it, a confirmed use after free;
+  `kernel_xarray_lookup_fixed.c` looks up and uses it under `xa_lock`.
+- **`lht_await(p, v)`** (in `lht.h`, #487): waits while the `int` at `p`
+  equals `v`, the one blocking primitive besides a lock and a join, under
+  the completions and wait queues. The model reads the word without
+  making an access, so a waiter that sees it change still needs a lock or
+  an atomic to be ordered after the writer; a wait nothing can end is a
+  deadlock. In the replay a free-running timeout polls for up to
+  `LHT_TIMEOUT_US` microseconds (1000) before giving up.
 
 A real kbuild build never calls `lht_kernel.h`'s names: `mutex_lock` and
 the `spin_lock`/`spin_unlock` family stay real, out-of-line, exported

@@ -5,6 +5,11 @@ notes of each release are in [docs/releases/](docs/releases/).
 
 ## Unreleased
 
+`lht_kernel.h` models completions (a timeout the schedule chooses), wait
+queues, `list_head` with `CONFIG_DEBUG_LIST`'s checks and a poisoned
+`list_del`, and a small xarray, over a new blocking primitive,
+`lht_await` (#487, [usage](docs/usage.md)).
+
 A function's locals end when it returns in the LLVM model: an access
 through a pointer to one afterwards is `use_after_return`, confirmed by
 ASan with `detect_stack_use_after_return=1`. A waiter that publishes a

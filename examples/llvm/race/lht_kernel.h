@@ -42,12 +42,12 @@
  *     of it: follow it with lht_preempt(), or the device can never run
  *     between the start and the next statement (lost_wakeup.c, #430).
  *   - RCU's read side, guard()/scoped_guard(), threaded interrupts,
- *     workqueues and devres are at the end of the file, each with what it
- *     keeps of the kernel.
+ *     workqueues, devres, completions, wait queues, lists and the xarray
+ *     are at the end of the file, each with what it keeps of the kernel.
  *
  * This is for cut-down models, not for building the kernel: it defines the
- * lock, atomic, RCU, guard, interrupt, workqueue and devres types and
- * operations, and nothing else.
+ * lock, atomic, RCU, guard, interrupt, workqueue, devres, completion,
+ * wait queue, list and xarray types and operations, and nothing else.
  */
 #ifndef LEANHUNTER_LHT_KERNEL_H
 #define LEANHUNTER_LHT_KERNEL_H
@@ -858,6 +858,347 @@ static inline void lht_devres_release(void) {
       break;
     }
   }
+}
+
+/* Completions, wait queues, lists and a small xarray (#487), so that a
+ * model of a waiter that gives up, a late reply or a list walk resumed
+ * after dropping its lock needs no primitives of its own.
+ *
+ * Completions keep the kernel's count: complete() adds one under the
+ * completion's lock, complete_all() makes every wait return, and a wait
+ * takes one. wait_for_completion() blocks until there is one to take
+ * (lht_await on the count, then the lock). The timeout of
+ * wait_for_completion_timeout() is the schedule's choice: when nothing is
+ * there at the first look, the wait is a scheduling point, and if still
+ * nothing is there at the second look it reports the timeout (0);
+ * otherwise it returns the jiffies it was given (at least 1). A waiter
+ * that gave up and the late complete() that follows are then on some
+ * schedule, the stale-generation chain (#474). In the replay a
+ * free-running wait polls for up to LHT_TIMEOUT_US microseconds (1000)
+ * before its second look.
+ *
+ * Wait queues: wake_up() changes the queue's generation; wait_event(wq,
+ * cond) reads the generation, then cond, and while cond is false waits for
+ * the generation to change, so a wake-up between the check and the wait
+ * is not lost. wait_event_timeout(wq, cond, t) looks again after a
+ * scheduling point and returns 0 if cond is still false. cond is read as
+ * written: the caller's locking orders it, as in the kernel.
+ *
+ * Lists: struct list_head with the kernel's operations. list_del()
+ * poisons the entry (LIST_POISON1/2), and the checks of CONFIG_DEBUG_LIST
+ * run: a list_add() whose neighbours do not point at each other, or of an
+ * entry already next to where it goes (a double add), and a list_del() of
+ * an entry already deleted or whose neighbours do not point at it, call
+ * lht_list_corrupt(), which prints in the replay and aborts. So does an
+ * iteration that advances from an entry list_del()ed meanwhile (a walk
+ * resumed after its lock was dropped), where the kernel would follow
+ * LIST_POISON1; an entry freed meanwhile is a use after free.
+ *
+ * xarray: up to LHT_XA_SIZE (8) entries per array, changed under xa_lock
+ * (a spinlock). xa_load() reads without it, atomically, as the kernel's
+ * RCU lookup does, and ends with a scheduling point, so a caller that uses
+ * an entry another thread erased and freed meanwhile is a use after free
+ * (the kernel needs RCU or a reference there; the model has no
+ * kfree_rcu()).
+ */
+#ifdef LHT_REPLAY
+#include <stdio.h>
+#endif
+#ifndef container_of
+#define container_of(ptr, type, member) ((type *)((char *)(ptr) - offsetof(type, member)))
+#endif
+
+#ifndef LHT_TIMEOUT_US
+#define LHT_TIMEOUT_US 1000
+#endif
+/* The timeout's scheduling point; the replay first waits for *word to
+ * change from v for up to LHT_TIMEOUT_US when no schedule drives it. */
+static inline void __lht_timeout_point(int *word, int v) {
+#ifdef LHT_REPLAY
+  if (!__lht_sched_on()) {
+    long us = LHT_TIMEOUT_US;
+    while (us > 0 && __atomic_load_n(word, __ATOMIC_SEQ_CST) == v) {
+      usleep(10);
+      us -= 10;
+    }
+  }
+#else
+  (void)word;
+  (void)v;
+#endif
+  lht_preempt();
+}
+
+#define __LHT_DONE_ALL 0x3fffffff
+struct completion {
+  int done;
+  struct mutex lock;
+};
+#define COMPLETION_INITIALIZER(c) { 0, LHT_MUTEX_INITIALIZER }
+#define DECLARE_COMPLETION(c) struct completion c = COMPLETION_INITIALIZER(c)
+#define DECLARE_COMPLETION_ONSTACK(c) DECLARE_COMPLETION(c)
+static inline void init_completion(struct completion *c) {
+  mutex_init(&c->lock);
+  lht_atomic_store(&c->done, 0);
+}
+static inline void reinit_completion(struct completion *c) { lht_atomic_store(&c->done, 0); }
+static inline void complete(struct completion *c) {
+  int d;
+  mutex_lock(&c->lock);
+  d = lht_atomic_load(&c->done);
+  if (d != __LHT_DONE_ALL)
+    lht_atomic_store(&c->done, d + 1);
+  mutex_unlock(&c->lock);
+}
+static inline void complete_all(struct completion *c) {
+  mutex_lock(&c->lock);
+  lht_atomic_store(&c->done, __LHT_DONE_ALL);
+  mutex_unlock(&c->lock);
+}
+static inline bool try_wait_for_completion(struct completion *c) {
+  int d;
+  bool ok;
+  mutex_lock(&c->lock);
+  d = lht_atomic_load(&c->done);
+  ok = d > 0;
+  if (ok && d != __LHT_DONE_ALL)
+    lht_atomic_store(&c->done, d - 1);
+  mutex_unlock(&c->lock);
+  return ok;
+}
+static inline bool completion_done(struct completion *c) { return lht_atomic_load(&c->done) > 0; }
+static inline void wait_for_completion(struct completion *c) {
+  while (!try_wait_for_completion(c))
+    lht_await(&c->done, 0);
+}
+static inline unsigned long wait_for_completion_timeout(struct completion *c, unsigned long t) {
+  if (try_wait_for_completion(c))
+    return t ? t : 1;
+  __lht_timeout_point(&c->done, 0);
+  return try_wait_for_completion(c) ? (t ? t : 1) : 0;
+}
+#define wait_for_completion_interruptible(c) (wait_for_completion((c)), 0)
+#define wait_for_completion_killable(c) (wait_for_completion((c)), 0)
+#define wait_for_completion_io(c) wait_for_completion((c))
+#define wait_for_completion_interruptible_timeout(c, t) ((long)wait_for_completion_timeout((c), (t)))
+#define wait_for_completion_killable_timeout(c, t) ((long)wait_for_completion_timeout((c), (t)))
+#define wait_for_completion_io_timeout(c, t) wait_for_completion_timeout((c), (t))
+
+typedef struct wait_queue_head {
+  int gen;
+} wait_queue_head_t;
+#define DECLARE_WAIT_QUEUE_HEAD(name) wait_queue_head_t name = { 0 }
+#define init_waitqueue_head(wq) lht_atomic_store(&(wq)->gen, 0)
+static inline void wake_up(wait_queue_head_t *wq) { lht_atomic_store(&wq->gen, lht_atomic_load(&wq->gen) + 1); }
+#define wake_up_all(wq) wake_up((wq))
+#define wake_up_interruptible(wq) wake_up((wq))
+#define wake_up_interruptible_all(wq) wake_up((wq))
+#define wait_event(wq, cond)                    \
+  do {                                          \
+    for (;;) {                                  \
+      int __lht_g = lht_atomic_load(&(wq).gen); \
+      if (cond)                                 \
+        break;                                  \
+      lht_await(&(wq).gen, __lht_g);            \
+    }                                           \
+  } while (0)
+#define wait_event_timeout(wq, cond, t)                                  \
+  ({                                                                     \
+    long __lht_r = (long)(t) ? (long)(t) : 1;                            \
+    if (!(cond)) {                                                       \
+      __lht_timeout_point(&(wq).gen, lht_atomic_load(&(wq).gen));        \
+      if (!(cond))                                                       \
+        __lht_r = 0;                                                     \
+    }                                                                    \
+    __lht_r;                                                             \
+  })
+#define wait_event_interruptible(wq, cond) ({ wait_event(wq, cond); 0; })
+#define wait_event_killable(wq, cond) ({ wait_event(wq, cond); 0; })
+#define wait_event_interruptible_timeout(wq, cond, t) wait_event_timeout(wq, cond, t)
+#define wait_event_killable_timeout(wq, cond, t) wait_event_timeout(wq, cond, t)
+
+struct list_head {
+  struct list_head *next, *prev;
+};
+#define LIST_POISON1 ((void *)0x100)
+#define LIST_POISON2 ((void *)0x122)
+#define LIST_HEAD_INIT(name) { &(name), &(name) }
+#define LIST_HEAD(name) struct list_head name = LIST_HEAD_INIT(name)
+static inline void lht_list_corrupt(const char *what) {
+#ifdef LHT_REPLAY
+  fprintf(stderr, "list corruption: %s\n", what);
+#endif
+  (void)what;
+  abort();
+}
+static inline void INIT_LIST_HEAD(struct list_head *l) {
+  l->next = l;
+  l->prev = l;
+}
+static inline void __list_add(struct list_head *n, struct list_head *prev, struct list_head *next) {
+  if (next->prev != prev || prev->next != next)
+    lht_list_corrupt("list_add: the neighbours do not point at each other");
+  if (n == prev || n == next)
+    lht_list_corrupt("list_add double add");
+  next->prev = n;
+  n->next = next;
+  n->prev = prev;
+  prev->next = n;
+}
+static inline void list_add(struct list_head *n, struct list_head *head) { __list_add(n, head, head->next); }
+static inline void list_add_tail(struct list_head *n, struct list_head *head) { __list_add(n, head->prev, head); }
+static inline void __list_del_entry(struct list_head *e) {
+  if (e->next == LIST_POISON1 || e->prev == LIST_POISON2)
+    lht_list_corrupt("list_del of an entry already deleted");
+  if (e->prev->next != e || e->next->prev != e)
+    lht_list_corrupt("list_del: the neighbours do not point at the entry");
+  e->next->prev = e->prev;
+  e->prev->next = e->next;
+}
+static inline void list_del(struct list_head *e) {
+  __list_del_entry(e);
+  e->next = (struct list_head *)LIST_POISON1;
+  e->prev = (struct list_head *)LIST_POISON2;
+}
+static inline void list_del_init(struct list_head *e) {
+  __list_del_entry(e);
+  INIT_LIST_HEAD(e);
+}
+static inline void list_move(struct list_head *e, struct list_head *head) {
+  __list_del_entry(e);
+  list_add(e, head);
+}
+static inline void list_move_tail(struct list_head *e, struct list_head *head) {
+  __list_del_entry(e);
+  list_add_tail(e, head);
+}
+static inline int list_empty(const struct list_head *head) { return head->next == head; }
+static inline int list_is_singular(const struct list_head *head) { return !list_empty(head) && head->next == head->prev; }
+/* The next entry, checked: an entry list_del()ed meanwhile has no next. */
+static inline struct list_head *__lht_list_next(struct list_head *pos) {
+  struct list_head *n = pos->next;
+  if (n == LIST_POISON1)
+    lht_list_corrupt("walk resumed from an entry that was list_del()ed");
+  return n;
+}
+#define list_entry(ptr, type, member) container_of(ptr, type, member)
+#define list_first_entry(head, type, member) list_entry((head)->next, type, member)
+#define list_last_entry(head, type, member) list_entry((head)->prev, type, member)
+#define list_first_entry_or_null(head, type, member) (list_empty(head) ? NULL : list_first_entry(head, type, member))
+#define list_next_entry(pos, member) list_entry(__lht_list_next(&(pos)->member), __typeof__(*(pos)), member)
+#define list_entry_is_head(pos, head, member) (&(pos)->member == (head))
+#define list_for_each(pos, head) for (pos = (head)->next; pos != (head); pos = __lht_list_next(pos))
+#define list_for_each_safe(pos, n, head) \
+  for (pos = (head)->next, n = __lht_list_next(pos); pos != (head); pos = n, n = __lht_list_next(pos))
+#define list_for_each_entry(pos, head, member)                                         \
+  for (pos = list_first_entry(head, __typeof__(*pos), member); !list_entry_is_head(pos, head, member); \
+       pos = list_next_entry(pos, member))
+#define list_for_each_entry_safe(pos, n, head, member)                                                     \
+  for (pos = list_first_entry(head, __typeof__(*pos), member), n = list_next_entry(pos, member);           \
+       !list_entry_is_head(pos, head, member); pos = n, n = list_next_entry(n, member))
+
+#ifndef LHT_XA_SIZE
+#define LHT_XA_SIZE 8
+#endif
+struct xarray {
+  spinlock_t xa_lock;
+  unsigned long idx[LHT_XA_SIZE];
+  void *ent[LHT_XA_SIZE];
+};
+#define DEFINE_XARRAY(name) struct xarray name
+#define xa_lock(xa) spin_lock(&(xa)->xa_lock)
+#define xa_unlock(xa) spin_unlock(&(xa)->xa_lock)
+#define xa_lock_irq(xa) spin_lock(&(xa)->xa_lock)
+#define xa_unlock_irq(xa) spin_unlock(&(xa)->xa_lock)
+#define xa_lock_bh(xa) spin_lock(&(xa)->xa_lock)
+#define xa_unlock_bh(xa) spin_unlock(&(xa)->xa_lock)
+#define xa_lock_irqsave(xa, flags) ((void)(flags), spin_lock(&(xa)->xa_lock))
+#define xa_unlock_irqrestore(xa, flags) ((void)(flags), spin_unlock(&(xa)->xa_lock))
+#define xa_err(entry) 0
+#define xa_is_err(entry) 0
+static inline void xa_init(struct xarray *xa) {
+  int i;
+  spin_lock_init(&xa->xa_lock);
+  for (i = 0; i < LHT_XA_SIZE; i++) {
+    lht_atomic_store(&xa->idx[i], 0);
+    lht_atomic_store(&xa->ent[i], 0);
+  }
+}
+#define xa_init_flags(xa, flags) ((void)(flags), xa_init((xa)))
+#define xa_destroy(xa) ((void)(xa))
+/* The lookup, then a scheduling point (as rcu_dereference()): another
+ * CPU can erase the entry between the lookup and the caller's use. */
+static inline void *__lht_xa_find(struct xarray *xa, unsigned long index) {
+  int i;
+  for (i = 0; i < LHT_XA_SIZE; i++) {
+    void *e = (void *)lht_atomic_load(&xa->ent[i]);
+    if (e && lht_atomic_load(&xa->idx[i]) == index)
+      return e;
+  }
+  return NULL;
+}
+static inline void *xa_load(struct xarray *xa, unsigned long index) {
+  void *e = __lht_xa_find(xa, index);
+  lht_preempt();
+  return e;
+}
+/* With xa_lock held: entry for index (NULL erases); the old entry. */
+static inline void *__xa_store(struct xarray *xa, unsigned long index, void *entry, int gfp) {
+  int i, free_slot = -1;
+  (void)gfp;
+  for (i = 0; i < LHT_XA_SIZE; i++) {
+    void *e = (void *)lht_atomic_load(&xa->ent[i]);
+    if (e && lht_atomic_load(&xa->idx[i]) == index) {
+      lht_atomic_store(&xa->ent[i], entry);
+      return e;
+    }
+    if (!e && free_slot < 0)
+      free_slot = i;
+  }
+  if (entry && free_slot >= 0) {
+    lht_atomic_store(&xa->idx[free_slot], index);
+    lht_atomic_store(&xa->ent[free_slot], entry);
+  }
+  return NULL;
+}
+static inline void *__xa_erase(struct xarray *xa, unsigned long index) { return __xa_store(xa, index, NULL, 0); }
+static inline void *__xa_cmpxchg(struct xarray *xa, unsigned long index, void *old, void *entry, int gfp) {
+  void *cur = __lht_xa_find(xa, index);
+  if (cur == old)
+    __xa_store(xa, index, entry, gfp);
+  return cur;
+}
+static inline void *xa_store(struct xarray *xa, unsigned long index, void *entry, int gfp) {
+  void *old;
+  xa_lock(xa);
+  old = __xa_store(xa, index, entry, gfp);
+  xa_unlock(xa);
+  return old;
+}
+static inline void *xa_erase(struct xarray *xa, unsigned long index) { return xa_store(xa, index, NULL, 0); }
+static inline void *xa_cmpxchg(struct xarray *xa, unsigned long index, void *old, void *entry, int gfp) {
+  void *cur;
+  xa_lock(xa);
+  cur = __xa_cmpxchg(xa, index, old, entry, gfp);
+  xa_unlock(xa);
+  return cur;
+}
+static inline int xa_insert(struct xarray *xa, unsigned long index, void *entry, int gfp) {
+  int r = 0;
+  xa_lock(xa);
+  if (__lht_xa_find(xa, index))
+    r = -16; /* -EBUSY */
+  else
+    __xa_store(xa, index, entry, gfp);
+  xa_unlock(xa);
+  return r;
+}
+static inline bool xa_empty(struct xarray *xa) {
+  int i;
+  for (i = 0; i < LHT_XA_SIZE; i++)
+    if (lht_atomic_load(&xa->ent[i]))
+      return false;
+  return true;
 }
 
 #endif /* LEANHUNTER_LHT_KERNEL_H */

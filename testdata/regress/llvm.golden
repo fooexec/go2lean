@@ -25,12 +25,16 @@ confirmed heap.dfree double_free
 exhausted heap.grow
 confirmed helper_lock.main
 confirmed hooks.via_hooks use_after_free
+confirmed kernel_completion_stale.main
+exhausted kernel_completion_stale_fixed.main
 confirmed kernel_dead_frame.main
 exhausted kernel_dead_frame_fixed.main
 confirmed kernel_guard.main
 exhausted kernel_irq.main
 confirmed kernel_irq_nosync.main
 confirmed kernel_late_store.main
+confirmed kernel_list_unlinked.main
+exhausted kernel_list_unlinked_fixed.main
 confirmed kernel_preempt.main
 held kernel_rcu.main
 confirmed kernel_rcu_early_free.main
@@ -45,10 +49,14 @@ exhausted kernel_stale_timeout_fixed.main
 confirmed kernel_strncpy.main
 confirmed kernel_symbol_mutex.main
 confirmed kernel_symbol_spin.main
+confirmed kernel_waitqueue.main
+exhausted kernel_waitqueue_fixed.main
 held kernel_work.main
 confirmed kernel_work_devm_order.main
 confirmed kernel_work_requeue.main
 held kernel_work_self_free.main
+confirmed kernel_xarray_lookup.main
+exhausted kernel_xarray_lookup_fixed.main
 confirmed late_short.main
 confirmed late_store.main
 confirmed llvm.format_u8 index_out_of_range

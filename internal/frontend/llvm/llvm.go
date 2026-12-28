@@ -1800,6 +1800,10 @@ func (t *fnState) lhtCall(in llvm.Value, name string) {
 	case "__lht_yield":
 		// lht_preempt(): a scheduling point that orders nothing (#436).
 		sync(".yield")
+	case "__lht_await":
+		// lht_await(p, v): wait while *p == v (#487), the shim's
+		// completions and wait queues.
+		sync(".await", t.val(in.Operand(0)), t.val(in.Operand(1)))
 	case "__lht_serial":
 		// lht_serial_result(x): a value the linearizability oracle
 		// compares with the serial orders' (#472); the concurrent machine
