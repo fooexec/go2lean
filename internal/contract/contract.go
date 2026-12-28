@@ -115,6 +115,9 @@ const (
 	// (#460).
 	PanicUseAfterFree PanicKind = "use_after_free"
 	PanicDoubleFree   PanicKind = "double_free"
+	// PanicUseAfterReturn: an access to a local of a function that has
+	// returned, as an LLVM model names it (#484).
+	PanicUseAfterReturn PanicKind = "use_after_return"
 	// The concurrent machine's outcomes (docs/concurrency.md): a send on a
 	// closed channel or a close of a closed or nil one; a fatal error of
 	// package sync (unlock of an unlocked mutex); the function under test

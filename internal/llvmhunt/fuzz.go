@@ -177,7 +177,7 @@ func fuzz(ws contract.Workspace, src, key string, fn llvmfe.Func, opts Options) 
 	if out, err := build.CombinedOutput(); err != nil {
 		return &fuzzResult{Skipped: "build failed: " + firstLine(string(out))}, nil
 	}
-	env := []string{"ASAN_OPTIONS=detect_leaks=0", "UBSAN_OPTIONS=print_stacktrace=1"}
+	env := []string{asanOptions, "UBSAN_OPTIONS=print_stacktrace=1"}
 	secs := max(int(d.Seconds()), 1)
 	lim := sandbox.Default
 	lim.ReadOnly = opts.libDirs()

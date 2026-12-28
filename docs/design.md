@@ -260,13 +260,16 @@ core. VeIR builds once in `lean-llvm/.lake` and every workspace requires
 `ptr (LLVM.Ptr)`, and the memory state, which lives in heap slot 1. Ops:
 `const poison null`, `add sub mul` (with `nsw nuw` and `cUB`), `udiv sdiv
 urem srem` (with `exact`), `shl lshr ashr and or xor`, `icmp`, `icmpPtr`,
-`select`, `trunc zext sext`, `alloca load loadPtr store`, `gep` (constant
+`select`, `trunc zext sext`, `alloca endFrame load loadPtr store`, `gep` (constant
 offset plus signed index × stride), `cond`, `unreachable`, `unsupported`. For TinyGo's IR also
 `agg` and `fn` values and the ops `zero extract insert goAlloc global
 resolveFn memcpy memset minmax abs bitCount fshl opaque`.
 UB stops the run as a core panic: through null `nilDereference`, into an
 object a `free` ended `useAfterFree`, outside a live object
-`indexOutOfRange`, a second `free` `doubleFree` (#460), division by zero
+`indexOutOfRange`, a second `free` `doubleFree` (#460), into a local of
+a function that has returned `useAfterReturn` (#484: the frontend ends a
+function's `alloca`s with an `endFrame` op before each `ret`, `main`
+excepted), division by zero
 `divideByZero`, any other
 kind the new `undefinedBehavior` (a poison branch condition, `unreachable`,
 `INT_MIN / -1`). **C's signed overflow**: LLVM only makes `add nsw` poison;
