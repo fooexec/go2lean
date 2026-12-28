@@ -1007,6 +1007,13 @@ debug intrinsics aside) and an access its own line when it differs
 takes a lock) is reported at its own line rather than the call's, and so
 is an access made in a callee that does not synchronise, which runs
 inside its caller's step (`examples/llvm/race/access_line.c`).
+An access in a callee also names the call sites it was reached through,
+innermost first, up to three (#490): a race in a scaffold's helper reads
+`helper.c:11, called from drivers/demo/demo.c:402`, so a model whose
+driver code sits under a `#line` names the driver's line as well as the
+helper's (`examples/llvm/race/helper_site.c`). A panic site carries the
+same chain. A callee that runs to its end in one step adds its own call
+site; one it calls in turn does not.
 A function synchronises when it calls the shim or calls, directly or
 through a function value, a function that does (#425): an interrupt
 handler that reads a register through a locked accessor, checks the

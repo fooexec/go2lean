@@ -346,6 +346,11 @@ it ran. The replay stage replays it. -/
   then that of the last `Instr.loc` run in it. What it gives the accesses
   it records. -/
   curSrc : Option String := none
+  /-- The call sites the running op is reached through, innermost first
+  (`, called from f.c:N`, #490), appended to `curSrc` in what it records:
+  a race in a scaffold's helper also names the line of the code under test
+  that called it. The C machine sets it; the Go machine leaves it empty. -/
+  via : String := ""
   /-- The race detector's state: the vector clock of each synchronisation
   object (by heap location) and, per location, its last write and the reads
   since (goroutine, clock, whether the access was atomic, and its source
@@ -525,7 +530,7 @@ def execInstrs (or : Oracle) (h : Havoc Val) (track : Bool) :
     let s := if track then
         let acc := s.conc.acc
         let s := { s with conc.acc := #[] }
-        { s with conc.acc := (Dialect.accesses o vals).foldl (fun a (p, k) => a.push (p, k, s.conc.curSrc)) acc }
+        { s with conc.acc := (Dialect.accesses o vals).foldl (fun a (p, k) => a.push (p, k, s.conc.curSrc.map (· ++ s.conc.via))) acc }
       else s
     -- The heap is taken out of `s`, so that the op owns it and the ones
     -- that write it do so in place (#71).
@@ -718,7 +723,7 @@ def execInstrsF (or : Oracle) (h : Havoc Val) (track : Bool) :
     let s := if track then
         let acc := s.conc.acc
         let s := { s with conc.acc := #[] }
-        { s with conc.acc := (Dialect.accesses o vals).foldl (fun a (p, k) => a.push (p, k, s.conc.curSrc)) acc }
+        { s with conc.acc := (Dialect.accesses o vals).foldl (fun a (p, k) => a.push (p, k, s.conc.curSrc.map (· ++ s.conc.via))) acc }
       else s
     -- The heap is taken out of `s`, so that the op owns it and the ones
     -- that write it do so in place (#71).

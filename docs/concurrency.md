@@ -463,7 +463,11 @@ load and store. It differs from the Go machine above where C does:
   own location (`Block.src`), and the frontend puts an `Instr.loc` before
   each load, store or call whose line is not the block's last `loc` (#451),
   so an access is not reported at its block's first line (a call before
-  it, say). A model built without debug information reports as before.
+  it, say). A thread's frames and the callees it runs in one step also
+  carry the call sites they were reached through (`ConcState.via`, #490),
+  appended to the access's location, so a race in a helper names the
+  calling line too. A model built without debug information reports as
+  before.
 - **End of a run**: `main`'s result; a thread blocked with none enabled is
   a deadlock, a thread still running after `main` returns a leak.
   A run that exhausts a thread's step (`-fuel`, 100000 blocks by default)

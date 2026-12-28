@@ -5,6 +5,11 @@ notes of each release are in [docs/releases/](docs/releases/).
 
 ## Unreleased
 
+A data race or panic in a callee of the C concurrent machine names the
+call sites it was reached through (`helper.c:11, called from
+drivers/demo/demo.c:402`), so a race in a scaffold's helper also points
+at the code under test (#490).
+
 The LLVM model takes stdio output as a no-op (`printf`, `fprintf`,
 `puts`, ... and `stdin`/`stdout`/`stderr`), so a model that prints before
 it aborts reaches the abort, and a concurrent search with any schedule

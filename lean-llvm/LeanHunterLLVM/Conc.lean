@@ -47,6 +47,9 @@ structure Frame where
   dst : Var := 0
   next : BlockId := 0
   nargs : List Var := []
+  /-- The call sites this frame was reached through (`ConcState.via`,
+  #490). -/
+  via : String := ""
 
 instance : Inhabited Frame :=
   ⟨{ fn := { name := "", params := [], nvals := 0, entry := 0, blocks := #[] }, bid := 0, env := #[] }⟩
@@ -72,6 +75,24 @@ instance : Inhabited Gor := ⟨{ frames := [] }⟩
 
 /-- The thread each `threadCreate` handle names. -/
 abbrev Threads := Std.HashMap (Nat × List Nat) Nat
+
+/-- The call sites a callee is reached through, from the call's line
+`site` and the caller's own (#490). Three are enough to reach the code
+under test from a scaffold's helpers; a callee that a function run to its
+end in one step calls in turn adds none (its accesses name their own
+line, then this chain). -/
+def viaCall (site : Option String) (via : String) : String :=
+  match site with
+  | some c => if (via.splitOn ", called from ").length > 3 then via else s!", called from {c}{via}"
+  | none => via
+
+/-- `site` (`@fn#b (f.c:N): what`) with the call sites `via` after its
+location (#490). -/
+def insertVia (site via : String) : String :=
+  if via.isEmpty then site else
+  match site.splitOn "): " with
+  | a :: b :: rest => a ++ ")" ++ via ++ ": " ++ "): ".intercalate (b :: rest)
+  | _ => site ++ via
 
 /-- The frame a call of `fn` on `args` starts in. -/
 def entryFrame (fn : Func) (args : List Val) : Frame :=
@@ -103,14 +124,14 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
     match fr.fn.blocks[fr.bid]? with
     | none => (.panicked .modelStuck, s)
     | some blk =>
-      match execInstrs (Op := Op) () h true blk.instrs.toList fr.env { s with conc.curSrc := blk.src } with
+      match execInstrs (Op := Op) () h true blk.instrs.toList fr.env { s with conc.curSrc := blk.src, conc.via := fr.via } with
       | (.panic k, s) =>
         -- Name the function and block (once: the innermost site).
         -- At the op's own line, with where a poison operand came from (#462).
         let s := match s.panicAt with
           | some site => if site.startsWith "@" then s
-            else { s with panicAt := some s!"{opSite fr.fn fr.bid k s.panicVar s.panicEnv}: {site}", panicVar := none, panicEnv := #[] }
-          | none => { s with panicAt := some (frameName fr) }
+            else { s with panicAt := some (insertVia s!"{opSite fr.fn fr.bid k s.panicVar s.panicEnv}: {site}" fr.via), panicVar := none, panicEnv := #[] }
+          | none => { s with panicAt := some (frameName fr ++ fr.via) }
         (.panicked k, s)
       | (.outOfFuel, s) => (.outOfFuel, s)
       | (.ok env, s) =>
@@ -118,14 +139,17 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
           { fr with bid := b, env := enter fr.fn b env args, atTerm := false } :: rest
         -- A call: a frame of its own for a function that can synchronise,
         -- else run to its end in this step.
+        -- The callee's accesses also name this call's line (#490): the
+        -- line in effect after the block's instructions is the call's.
+        let via := viaCall s.conc.curSrc fr.via
         let call := fun (f : FuncId) (vals : List Val) (dst next : BlockId) (nargs : List Var) (fb : BlockId) =>
           match p.funcs[f]? with
           | none => (.panicked .modelStuck, s)
           | some callee =>
             if callee.sync then
-              advance p h ({ entryFrame callee vals with dst, next, nargs } :: { fr with env } :: rest) s fuel
+              advance p h ({ entryFrame callee vals with dst, next, nargs, via } :: { fr with env } :: rest) s fuel
             else
-              match runFunc (Op := Op) p () h true f vals s fuel with
+              match runFunc (Op := Op) p () h true f vals { s with conc.via := via } fuel with
               | (.ok v, s') => advance p h (goto next (env.set! dst v) nargs) s' fuel
               | (.panic k, s') =>
                 if k.isStuck then
@@ -133,7 +157,7 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
                   -- site would be reported at the callee's place.
                   let s'' := { s' with heap := s.heap, stuck := s.stuck, panicAt := s.panicAt }
                   advance p h (goto fb env []) (s''.assume (stuckCallNote p f)) fuel
-                else (.panicked k, s')
+                else (.panicked k, { s' with panicAt := s'.panicAt.map (insertVia · via) })
               | (.outOfFuel, s') => (.outOfFuel, s')
         match blk.term with
         | .ret v =>
@@ -146,7 +170,7 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
           | some true => advance p h (goto t env ta) s fuel
           | some false => advance p h (goto f env fa) s fuel
           | none => (.panicked .modelStuck, s)
-        | .panic k => (.panicked k, { s with panicAt := s.panicAt <|> some (frameName fr) })
+        | .panic k => (.panicked k, { s with panicAt := s.panicAt <|> some (frameName fr ++ fr.via) })
         | .call f args dst next nargs fb => call f (args.map (env[·]!)) dst next nargs fb
         | .callv fv args dst next nargs fb =>
           match Dialect.callee (Op := Op) env[fv]! with

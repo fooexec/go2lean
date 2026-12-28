@@ -24,6 +24,7 @@ confirmed heap.uaf use_after_free
 confirmed heap.dfree double_free
 exhausted heap.grow
 confirmed helper_lock.main
+confirmed helper_site.main
 confirmed hooks.via_hooks use_after_free
 confirmed kernel_completion_stale.main
 exhausted kernel_completion_stale_fixed.main
