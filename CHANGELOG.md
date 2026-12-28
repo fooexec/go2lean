@@ -12,7 +12,9 @@ on any schedule (#488).
 
 The exhaustive search of the C concurrent machine hashes clocks by rank,
 so a polling wait (lock, check, unlock, sleep) repeats its state and the
-search ends; it ran on without end before (#489).
+search ends; it ran on without end before (#489). `kernel_rcu.c`,
+whose reader spins on the published pointer, is now exhausted (30
+states) where it was only held.
 
 A data race or panic in a callee of the C concurrent machine names the
 call sites it was reached through (`helper.c:11, called from
