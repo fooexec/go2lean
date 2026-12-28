@@ -5,6 +5,11 @@ notes of each release are in [docs/releases/](docs/releases/).
 
 ## Unreleased
 
+`-conc-accept-race` waives known races in main's concurrent search, so a
+property past a pre-existing race can be certified, and a complete
+exhaustive search after `-conc-after-race` says that nothing else fails
+on any schedule (#488).
+
 The exhaustive search of the C concurrent machine hashes clocks by rank,
 so a polling wait (lock, check, unlock, sleep) repeats its state and the
 search ends; it ran on without end before (#489).

@@ -27,6 +27,7 @@ func cmdLLVM(args []string) error {
 	internal := fs.Bool("internal", false, "also search static functions (by default only the externally visible ones)")
 	specsOnly := fs.Bool("specs-only", false, "search only the functions marked annotate(\"leanhunter:spec\")")
 	afterRace := fs.Bool("conc-after-race", false, "main's concurrent search goes on after a data race, for a schedule that breaks an assertion (a lost wakeup's timeout), and reports both")
+	acceptRace := fs.String("conc-accept-race", "", "races main's concurrent search accepts as known and goes on past, separated by ';': \"a.c:10,b.c:20\" a race between those lines, \"a.c:10\" any race with an access there")
 	eachFunc := fs.Bool("each-func", false, "when main runs threads, also search each function on its own (by default main's concurrent search stands for them)")
 	memory := fs.Bool("memory", false, "memory errors only (out of bounds, use after free, double free): signed arithmetic wraps and the rest of UBSan is off")
 	lib := fs.String("lib", "", "more C files of the library, comma-separated globs, linked with the source (a spec file that includes the library's headers)")
@@ -48,7 +49,7 @@ func cmdLLVM(args []string) error {
 		return err
 	}
 	ws := contract.Workspace{Root: *workspace}
-	opts := llvmhunt.Options{FuzzConfirmed: *fuzzConfirmed, Trials: *trials, Seed: *seed, Fuel: *fuel, Engine: *engine, ExhaustLen: *exhaustLen, Init: -1, Internal: *internal, SpecsOnly: *specsOnly, EachFunc: *eachFunc, AfterRace: *afterRace, Fuzz: *fuzzFor, Memory: *memory, CFlags: splitFlags(*cflags), LDFlags: strings.Fields(*ldflags), MaxLen: *maxLen}
+	opts := llvmhunt.Options{FuzzConfirmed: *fuzzConfirmed, Trials: *trials, Seed: *seed, Fuel: *fuel, Engine: *engine, ExhaustLen: *exhaustLen, Init: -1, Internal: *internal, SpecsOnly: *specsOnly, EachFunc: *eachFunc, AfterRace: *afterRace, AcceptRace: acceptRaces(*acceptRace), Fuzz: *fuzzFor, Memory: *memory, CFlags: splitFlags(*cflags), LDFlags: strings.Fields(*ldflags), MaxLen: *maxLen}
 	for _, pat := range splitList(*lib) {
 		ms, err := filepath.Glob(pat)
 		if err != nil || len(ms) == 0 {
@@ -75,6 +76,18 @@ func cmdLLVM(args []string) error {
 // another build (#458). A flag cannot contain a comma or a space.
 func splitFlags(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+}
+
+// acceptRaces splits -conc-accept-race at ';', each entry one location or
+// a pair "a.c:10,b.c:20" with the spaces around its parts dropped.
+func acceptRaces(s string) []string {
+	var out []string
+	for _, e := range strings.Split(s, ";") {
+		if parts := splitList(e); len(parts) > 0 {
+			out = append(out, strings.Join(parts, ","))
+		}
+	}
+	return out
 }
 
 func splitList(s string) []string {

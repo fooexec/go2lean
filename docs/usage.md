@@ -1233,6 +1233,26 @@ wait times out on a finished transfer:
     -> confirmed aborted on the model's schedule (exit 134)
 ```
 
+With `-engine exhaustive`, a search that went on after a race and found
+nothing else says so for every schedule (#488): `no other failure after
+the race; exhaustive: on all 12 states`.
+
+A race the code has always had and that is not under test (an unlocked
+statistics counter) still stops the search before the property is
+checked. `-conc-accept-race` names such races, separated by `;`:
+`a.c:10,b.c:20` waives a race between those two lines (either way
+round), `a.c:10` any race with an access at that line (a location
+matches the access's own line or a call site it was reached through,
+#490). The search goes on past them, so the property can be certified,
+and the summary names what was accepted
+(`examples/llvm/race/accept_race.c`):
+
+```
+$ leanhunter llvm -engine exhaustive -conc-accept-race accept_race.c:21 examples/llvm/race/accept_race.c
+    no race in 13 schedules (0 deadlocks); exhaustive: no race on all 12 states
+      with races accepted as known (-conc-accept-race): accept_race.c:21
+```
+
 With no such schedule, the race is reported alone, followed by `no other
 failure in N schedules after the race`. `examples/llvm/race/lost_wakeup.c`
 and `lost_wakeup_fixed.c` (re-armed before the start) are the pair. The

@@ -132,3 +132,14 @@ func TestSerialLine(t *testing.T) {
 		t.Errorf("serialEnv = %q", got)
 	}
 }
+
+// After a race, a complete exhaustive search certifies that nothing else
+// fails (#488); the sampling trials only count.
+func TestAfterRaceLine(t *testing.T) {
+	if got, want := afterRaceLine(concResult{Trials: 12, Exhaust: &concExhaust{Runs: 13, States: 12, Complete: true}}), "no other failure after the race; exhaustive: on all 12 states"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got, want := afterRaceLine(concResult{Trials: 2000}), "no other failure in 2000 schedules after the race"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

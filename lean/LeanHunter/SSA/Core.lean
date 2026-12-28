@@ -370,6 +370,11 @@ it ran. The replay stage replays it. -/
   first race in `race` and the schedule goes on, so a later failure the
   race leads to (a lost wakeup's timeout) is found too. -/
   afterRace : Bool := false
+  /-- Races accepted as known (#488): `a,b` waives a race between an access
+  at location `a` and one at `b` (either way round), `a` alone any race
+  with an access at `a`. A location is `file.c:LINE`, matched as a suffix
+  of the access's location or of a call site it was reached through. -/
+  acceptRace : List String := []
   /-- The first data race of an `afterRace` run, and the length of the
   schedule at the step that made it. -/
   race : Option (String × Nat) := none

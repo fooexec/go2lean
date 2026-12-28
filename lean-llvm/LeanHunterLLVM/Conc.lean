@@ -358,6 +358,20 @@ def syncGet (s : HState Val) (k : Nat × List Nat) : Array Nat :=
 def syncSet (s : HState Val) (k : Nat × List Nat) (v : Array Nat) : HState Val :=
   { s with conc.syncVC := s.conc.syncVC.insert k v }
 
+/-- Whether `src` is at location `pat` (`file.c:LINE`): the access's own
+location or a call site it was reached through ends with it. -/
+def locIs (pat : String) : Option String → Bool
+  | some x => (x.splitOn ", called from ").any fun l => l == pat || l.endsWith ("/" ++ pat)
+  | none => false
+
+/-- Whether a race between accesses at `a` and `b` is accepted as known
+(`ConcState.acceptRace`, #488). -/
+def raceAccepted (acc : List String) (a b : Option String) : Bool :=
+  acc.any fun e => match e.splitOn "," with
+    | [x, y] => (locIs x a && locIs y b) || (locIs x b && locIs y a)
+    | [x] => locIs x a || locIs x b
+    | _ => false
+
 /-- Thread `g` with clock `vc` reads or writes `k` (atomically or not): the
 race it makes, or the shadow state with the access added. Two atomic
 accesses never race. `src` is where the access happened (none without
@@ -365,12 +379,13 @@ debug information). -/
 def checkAccess (s : HState Val) (vc : Array Nat) (g : Nat) (k : Nat × List Nat) (write atomic : Bool)
     (src : Option String) :
     Option String × HState Val :=
-  let unordered := fun (h c : Nat) (a : Bool) => h != g && c > vcGet vc h && !(atomic && a)
+  let unordered := fun (h c : Nat) (a : Bool) (hsrc : Option String) =>
+    h != g && c > vcGet vc h && !(atomic && a) && !raceAccepted s.conc.acceptRace src hsrc
   let check := fun (e : Option (Nat × Nat × Bool × Option String) × List (Nat × Nat × Bool × Option String)) =>
     let byWrite := match e.1 with
-      | some (h, c, a, wsrc) => if unordered h c a then some (h, "wrote", wsrc) else none
+      | some (h, c, a, wsrc) => if unordered h c a wsrc then some (h, "wrote", wsrc) else none
       | none => none
-    let byRead := if write then e.2.findSome? fun (h, c, a, rsrc) => if unordered h c a then some (h, "read", rsrc) else none else none
+    let byRead := if write then e.2.findSome? fun (h, c, a, rsrc) => if unordered h c a rsrc then some (h, "read", rsrc) else none else none
     byWrite <|> byRead
   let shadow := s.conc.shadow
   let s := { s with conc.shadow := {} }
@@ -784,9 +799,10 @@ and every thread it starts. `stepFuel` bounds one thread's run between two
 scheduling points; `fuel` bounds the scheduling steps of the run. -/
 def runConc (p : Prog) (h : Havoc Val) (pol : Policy) (fid : FuncId) (args : List Val)
     (stepFuel fuel : Nat) (heap : Heap Val := #[]) (afterRace : Bool := false)
-    (seen : Std.HashSet UInt64 := {}) : Res Val × HState Val :=
+    (seen : Std.HashSet UInt64 := {}) (acceptRace : List String := []) : Res Val × HState Val :=
   match p.funcs[fid]? with
   | none => (.panic .modelStuck, { heap })
-  | some fn => scheduleS p h pol stepFuel #[{ frames := [entryFrame fn args], vc := #[1] }] {} { heap, conc.afterRace := afterRace, conc.seen := seen } fuel
+  | some fn => scheduleS p h pol stepFuel #[{ frames := [entryFrame fn args], vc := #[1] }] {}
+      { heap, conc.afterRace := afterRace, conc.seen := seen, conc.acceptRace := acceptRace } fuel
 
 end LeanHunter.LLVMConc
