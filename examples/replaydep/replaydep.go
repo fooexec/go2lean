@@ -9,7 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/fooexec/go2lean/examples/replaydep/queue"
+	"github.com/fooexec/countersign/examples/replaydep/queue"
 )
 
 var errClosed = errors.New("dispatcher closed")

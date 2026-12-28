@@ -1,4 +1,4 @@
-// Package strs is a ground-truth example for go2lean's string model.
+// Package strs is a ground-truth example for countersign's string model.
 package strs
 
 import (
@@ -31,7 +31,7 @@ func ParsePort(s string) (int, error) {
 
 // SpecParsePortRange: a successfully parsed port fits in 16 bits.
 //
-// go2lean:spec ParsePort
+// countersign:spec ParsePort
 func SpecParsePortRange(s string, ret0 int, ret1 error) bool {
 	if ret1 != nil {
 		return true
@@ -66,7 +66,7 @@ func TokenPrefix() string {
 // bytes has fewer than four digits, and the slice panics.
 func HexTag(key string) string { return fmt.Sprintf("%x", []byte(key))[:4] }
 
-// go2lean:spec Label
+// countersign:spec Label
 // SpecLabelFormat: the kind, a dash, the number in decimal.
 func SpecLabelFormat(kind string, n int, ret string) bool {
 	return ret == kind+"-"+strconv.Itoa(n)

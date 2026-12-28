@@ -1,10 +1,10 @@
-# Where `go2lean prove`'s automatic proof stops (found by the RFC pilot, #289)
+# Where `countersign prove`'s automatic proof stops (found by the RFC pilot, #289)
 
 `goals.json` asks, for each small function of `mini.go`, only that it returns
 an integer. Run from this directory:
 
 ```bash
-go2lean prove -workspace out -goals goals.json .
+countersign prove -workspace out -goals goals.json .
 ```
 
 Expected today (2026-11-20): all 17 are proved: a shift by a symbolic count

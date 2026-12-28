@@ -2,1109 +2,1109 @@
 
 package semantics
 
-// Each test of the suite as a go2lean sequence spec: the model must find
+// Each test of the suite as a countersign sequence spec: the model must find
 // it true, as Go does (zz_goose_test.go).
 
-// go2lean:sequence testAcceptAddressInterface
+// countersign:sequence testAcceptAddressInterface
 func SeqTestAcceptAddressInterface() bool { return testAcceptAddressInterface() }
 
-// go2lean:sequence testAdd64Equals
+// countersign:sequence testAdd64Equals
 func SeqTestAdd64Equals() bool { return testAdd64Equals() }
 
-// go2lean:sequence testAddressOfLocal
+// countersign:sequence testAddressOfLocal
 func SeqTestAddressOfLocal() bool { return testAddressOfLocal() }
 
-// go2lean:sequence testAllocateDistinct
+// countersign:sequence testAllocateDistinct
 func SeqTestAllocateDistinct() bool { return testAllocateDistinct() }
 
-// go2lean:sequence testAllocateFull
+// countersign:sequence testAllocateFull
 func SeqTestAllocateFull() bool { return testAllocateFull() }
 
-// go2lean:sequence testAndCompare
+// countersign:sequence testAndCompare
 func SeqTestAndCompare() bool { return testAndCompare() }
 
-// go2lean:sequence testAnonymousAssign
+// countersign:sequence testAnonymousAssign
 func SeqTestAnonymousAssign() bool { return testAnonymousAssign() }
 
-// go2lean:sequence testAnonymousBinding
+// countersign:sequence testAnonymousBinding
 func SeqTestAnonymousBinding() bool { return testAnonymousBinding() }
 
-// go2lean:sequence testAppendFloat
+// countersign:sequence testAppendFloat
 func SeqTestAppendFloat() bool { return testAppendFloat() }
 
-// go2lean:sequence testArithmeticShifts
+// countersign:sequence testArithmeticShifts
 func SeqTestArithmeticShifts() bool { return testArithmeticShifts() }
 
-// go2lean:sequence testAssignInterface
+// countersign:sequence testAssignInterface
 func SeqTestAssignInterface() bool { return testAssignInterface() }
 
-// go2lean:sequence testAssignThree
+// countersign:sequence testAssignThree
 func SeqTestAssignThree() bool { return testAssignThree() }
 
-// go2lean:sequence testAssignTwo
+// countersign:sequence testAssignTwo
 func SeqTestAssignTwo() bool { return testAssignTwo() }
 
-// go2lean:sequence testAtomicBoolSwap
+// countersign:sequence testAtomicBoolSwap
 func SeqTestAtomicBoolSwap() bool { return testAtomicBoolSwap() }
 
-// go2lean:sequence testAtomicInt32Swap
+// countersign:sequence testAtomicInt32Swap
 func SeqTestAtomicInt32Swap() bool { return testAtomicInt32Swap() }
 
-// go2lean:sequence testAtomicInt64AndOr
+// countersign:sequence testAtomicInt64AndOr
 func SeqTestAtomicInt64AndOr() bool { return testAtomicInt64AndOr() }
 
-// go2lean:sequence testAtomicPointerStoreLoad
+// countersign:sequence testAtomicPointerStoreLoad
 func SeqTestAtomicPointerStoreLoad() bool { return testAtomicPointerStoreLoad() }
 
-// go2lean:sequence testAtomicPointerSwapCAS
+// countersign:sequence testAtomicPointerSwapCAS
 func SeqTestAtomicPointerSwapCAS() bool { return testAtomicPointerSwapCAS() }
 
-// go2lean:sequence testAtomicPointerZero
+// countersign:sequence testAtomicPointerZero
 func SeqTestAtomicPointerZero() bool { return testAtomicPointerZero() }
 
-// go2lean:sequence testAtomicUint32CompareAndSwap
+// countersign:sequence testAtomicUint32CompareAndSwap
 func SeqTestAtomicUint32CompareAndSwap() bool { return testAtomicUint32CompareAndSwap() }
 
-// go2lean:sequence testBase32NoPadding
+// countersign:sequence testBase32NoPadding
 func SeqTestBase32NoPadding() bool { return testBase32NoPadding() }
 
-// go2lean:sequence testBase32RoundTrip
+// countersign:sequence testBase32RoundTrip
 func SeqTestBase32RoundTrip() bool { return testBase32RoundTrip() }
 
-// go2lean:sequence testBase64RoundTrip
+// countersign:sequence testBase64RoundTrip
 func SeqTestBase64RoundTrip() bool { return testBase64RoundTrip() }
 
-// go2lean:sequence testBasicInterface
+// countersign:sequence testBasicInterface
 func SeqTestBasicInterface() bool { return testBasicInterface() }
 
-// go2lean:sequence testBigAddSubCmp
+// countersign:sequence testBigAddSubCmp
 func SeqTestBigAddSubCmp() bool { return testBigAddSubCmp() }
 
-// go2lean:sequence testBigArrayConstLen
+// countersign:sequence testBigArrayConstLen
 func SeqTestBigArrayConstLen() bool { return testBigArrayConstLen() }
 
-// go2lean:sequence testBigArrayEqual
+// countersign:sequence testBigArrayEqual
 func SeqTestBigArrayEqual() bool { return testBigArrayEqual() }
 
-// go2lean:sequence testBigBytesString
+// countersign:sequence testBigBytesString
 func SeqTestBigBytesString() bool { return testBigBytesString() }
 
-// go2lean:sequence testBigExpAbsNeg
+// countersign:sequence testBigExpAbsNeg
 func SeqTestBigExpAbsNeg() bool { return testBigExpAbsNeg() }
 
-// go2lean:sequence testBigMulString
+// countersign:sequence testBigMulString
 func SeqTestBigMulString() bool { return testBigMulString() }
 
-// go2lean:sequence testBigQuoRemDivMod
+// countersign:sequence testBigQuoRemDivMod
 func SeqTestBigQuoRemDivMod() bool { return testBigQuoRemDivMod() }
 
-// go2lean:sequence testBigSetString
+// countersign:sequence testBigSetString
 func SeqTestBigSetString() bool { return testBigSetString() }
 
-// go2lean:sequence testBigSliceAppendCopy
+// countersign:sequence testBigSliceAppendCopy
 func SeqTestBigSliceAppendCopy() bool { return testBigSliceAppendCopy() }
 
-// go2lean:sequence testBigSliceFillRead
+// countersign:sequence testBigSliceFillRead
 func SeqTestBigSliceFillRead() bool { return testBigSliceFillRead() }
 
-// go2lean:sequence testBigSliceJSON
+// countersign:sequence testBigSliceJSON
 func SeqTestBigSliceJSON() bool { return testBigSliceJSON() }
 
-// go2lean:sequence testBigSliceOfStructs
+// countersign:sequence testBigSliceOfStructs
 func SeqTestBigSliceOfStructs() bool { return testBigSliceOfStructs() }
 
-// go2lean:sequence testBigSliceReverse
+// countersign:sequence testBigSliceReverse
 func SeqTestBigSliceReverse() bool { return testBigSliceReverse() }
 
-// go2lean:sequence testBinaryExprInterface
+// countersign:sequence testBinaryExprInterface
 func SeqTestBinaryExprInterface() bool { return testBinaryExprInterface() }
 
-// go2lean:sequence testBitAddAnd
+// countersign:sequence testBitAddAnd
 func SeqTestBitAddAnd() bool { return testBitAddAnd() }
 
-// go2lean:sequence testBitwiseOpsPrecedence
+// countersign:sequence testBitwiseOpsPrecedence
 func SeqTestBitwiseOpsPrecedence() bool { return testBitwiseOpsPrecedence() }
 
-// go2lean:sequence testBreakFromLoopAssignAndContinue
+// countersign:sequence testBreakFromLoopAssignAndContinue
 func SeqTestBreakFromLoopAssignAndContinue() bool { return testBreakFromLoopAssignAndContinue() }
 
-// go2lean:sequence testBreakFromLoopForOnly
+// countersign:sequence testBreakFromLoopForOnly
 func SeqTestBreakFromLoopForOnly() bool { return testBreakFromLoopForOnly() }
 
-// go2lean:sequence testBreakFromLoopNoContinue
+// countersign:sequence testBreakFromLoopNoContinue
 func SeqTestBreakFromLoopNoContinue() bool { return testBreakFromLoopNoContinue() }
 
-// go2lean:sequence testBreakFromLoopNoContinueDouble
+// countersign:sequence testBreakFromLoopNoContinueDouble
 func SeqTestBreakFromLoopNoContinueDouble() bool { return testBreakFromLoopNoContinueDouble() }
 
-// go2lean:sequence testBreakFromLoopWithContinue
+// countersign:sequence testBreakFromLoopWithContinue
 func SeqTestBreakFromLoopWithContinue() bool { return testBreakFromLoopWithContinue() }
 
-// go2lean:sequence testBufferGrowRecover
+// countersign:sequence testBufferGrowRecover
 func SeqTestBufferGrowRecover() bool { return testBufferGrowRecover() }
 
-// go2lean:sequence testBufioReaderReadString
+// countersign:sequence testBufioReaderReadString
 func SeqTestBufioReaderReadString() bool { return testBufioReaderReadString() }
 
-// go2lean:sequence testBufioWriterFlush
+// countersign:sequence testBufioWriterFlush
 func SeqTestBufioWriterFlush() bool { return testBufioWriterFlush() }
 
-// go2lean:sequence testByteSliceToString
+// countersign:sequence testByteSliceToString
 func SeqTestByteSliceToString() bool { return testByteSliceToString() }
 
-// go2lean:sequence testChanBufferedFIFO
+// countersign:sequence testChanBufferedFIFO
 func SeqTestChanBufferedFIFO() bool { return testChanBufferedFIFO() }
 
-// go2lean:sequence testChanCloseWakesAll
+// countersign:sequence testChanCloseWakesAll
 func SeqTestChanCloseWakesAll() bool { return testChanCloseWakesAll() }
 
-// go2lean:sequence testChanClosedRecv
+// countersign:sequence testChanClosedRecv
 func SeqTestChanClosedRecv() bool { return testChanClosedRecv() }
 
-// go2lean:sequence testChanLenCapZero
+// countersign:sequence testChanLenCapZero
 func SeqTestChanLenCapZero() bool { return testChanLenCapZero() }
 
-// go2lean:sequence testChanPingPong
+// countersign:sequence testChanPingPong
 func SeqTestChanPingPong() bool { return testChanPingPong() }
 
-// go2lean:sequence testChanRangeClosed
+// countersign:sequence testChanRangeClosed
 func SeqTestChanRangeClosed() bool { return testChanRangeClosed() }
 
-// go2lean:sequence testChanUnbufferedHandoff
+// countersign:sequence testChanUnbufferedHandoff
 func SeqTestChanUnbufferedHandoff() bool { return testChanUnbufferedHandoff() }
 
-// go2lean:sequence testClearMap
+// countersign:sequence testClearMap
 func SeqTestClearMap() bool { return testClearMap() }
 
-// go2lean:sequence testClearNilMap
+// countersign:sequence testClearNilMap
 func SeqTestClearNilMap() bool { return testClearNilMap() }
 
-// go2lean:sequence testClearSlice
+// countersign:sequence testClearSlice
 func SeqTestClearSlice() bool { return testClearSlice() }
 
-// go2lean:sequence testClosureBasic
+// countersign:sequence testClosureBasic
 func SeqTestClosureBasic() bool { return testClosureBasic() }
 
-// go2lean:sequence testCompareAll
+// countersign:sequence testCompareAll
 func SeqTestCompareAll() bool { return testCompareAll() }
 
-// go2lean:sequence testCompareGE
+// countersign:sequence testCompareGE
 func SeqTestCompareGE() bool { return testCompareGE() }
 
-// go2lean:sequence testCompareGT
+// countersign:sequence testCompareGT
 func SeqTestCompareGT() bool { return testCompareGT() }
 
-// go2lean:sequence testCompareLE
+// countersign:sequence testCompareLE
 func SeqTestCompareLE() bool { return testCompareLE() }
 
-// go2lean:sequence testCompareLT
+// countersign:sequence testCompareLT
 func SeqTestCompareLT() bool { return testCompareLT() }
 
-// go2lean:sequence testCompareNilToNil
+// countersign:sequence testCompareNilToNil
 func SeqTestCompareNilToNil() bool { return testCompareNilToNil() }
 
-// go2lean:sequence testComparePointerToNil
+// countersign:sequence testComparePointerToNil
 func SeqTestComparePointerToNil() bool { return testComparePointerToNil() }
 
-// go2lean:sequence testComparePointerWrappedDefaultToNil
+// countersign:sequence testComparePointerWrappedDefaultToNil
 func SeqTestComparePointerWrappedDefaultToNil() bool { return testComparePointerWrappedDefaultToNil() }
 
-// go2lean:sequence testComparePointerWrappedToNil
+// countersign:sequence testComparePointerWrappedToNil
 func SeqTestComparePointerWrappedToNil() bool { return testComparePointerWrappedToNil() }
 
-// go2lean:sequence testCompareSliceToNil
+// countersign:sequence testCompareSliceToNil
 func SeqTestCompareSliceToNil() bool { return testCompareSliceToNil() }
 
-// go2lean:sequence testComplex64
+// countersign:sequence testComplex64
 func SeqTestComplex64() bool { return testComplex64() }
 
-// go2lean:sequence testComplexArith
+// countersign:sequence testComplexArith
 func SeqTestComplexArith() bool { return testComplexArith() }
 
-// go2lean:sequence testComplexDivEdges
+// countersign:sequence testComplexDivEdges
 func SeqTestComplexDivEdges() bool { return testComplexDivEdges() }
 
-// go2lean:sequence testContextCancelUnderValue
+// countersign:sequence testContextCancelUnderValue
 func SeqTestContextCancelUnderValue() bool { return testContextCancelUnderValue() }
 
-// go2lean:sequence testContextCause
+// countersign:sequence testContextCause
 func SeqTestContextCause() bool { return testContextCause() }
 
-// go2lean:sequence testContextErrSentinels
+// countersign:sequence testContextErrSentinels
 func SeqTestContextErrSentinels() bool { return testContextErrSentinels() }
 
-// go2lean:sequence testContextValueFound
+// countersign:sequence testContextValueFound
 func SeqTestContextValueFound() bool { return testContextValueFound() }
 
-// go2lean:sequence testContextValueMissing
+// countersign:sequence testContextValueMissing
 func SeqTestContextValueMissing() bool { return testContextValueMissing() }
 
-// go2lean:sequence testContextValueNearest
+// countersign:sequence testContextValueNearest
 func SeqTestContextValueNearest() bool { return testContextValueNearest() }
 
-// go2lean:sequence testContextValueThroughCancel
+// countersign:sequence testContextValueThroughCancel
 func SeqTestContextValueThroughCancel() bool { return testContextValueThroughCancel() }
 
-// go2lean:sequence testCopyShorterDst
+// countersign:sequence testCopyShorterDst
 func SeqTestCopyShorterDst() bool { return testCopyShorterDst() }
 
-// go2lean:sequence testCopyShorterSrc
+// countersign:sequence testCopyShorterSrc
 func SeqTestCopyShorterSrc() bool { return testCopyShorterSrc() }
 
-// go2lean:sequence testCopySimple
+// countersign:sequence testCopySimple
 func SeqTestCopySimple() bool { return testCopySimple() }
 
-// go2lean:sequence testDeepEqualJSONLargeNumbers
+// countersign:sequence testDeepEqualJSONLargeNumbers
 func SeqTestDeepEqualJSONLargeNumbers() bool { return testDeepEqualJSONLargeNumbers() }
 
-// go2lean:sequence testDeepEqualJSONMap
+// countersign:sequence testDeepEqualJSONMap
 func SeqTestDeepEqualJSONMap() bool { return testDeepEqualJSONMap() }
 
-// go2lean:sequence testDeepEqualJSONNumbers
+// countersign:sequence testDeepEqualJSONNumbers
 func SeqTestDeepEqualJSONNumbers() bool { return testDeepEqualJSONNumbers() }
 
-// go2lean:sequence testDeepEqualMaps
+// countersign:sequence testDeepEqualMaps
 func SeqTestDeepEqualMaps() bool { return testDeepEqualMaps() }
 
-// go2lean:sequence testDeepEqualNilEmpty
+// countersign:sequence testDeepEqualNilEmpty
 func SeqTestDeepEqualNilEmpty() bool { return testDeepEqualNilEmpty() }
 
-// go2lean:sequence testDeepEqualPointers
+// countersign:sequence testDeepEqualPointers
 func SeqTestDeepEqualPointers() bool { return testDeepEqualPointers() }
 
-// go2lean:sequence testDeepEqualSlices
+// countersign:sequence testDeepEqualSlices
 func SeqTestDeepEqualSlices() bool { return testDeepEqualSlices() }
 
-// go2lean:sequence testDeepEqualTypes
+// countersign:sequence testDeepEqualTypes
 func SeqTestDeepEqualTypes() bool { return testDeepEqualTypes() }
 
-// go2lean:sequence testDefer
+// countersign:sequence testDefer
 func SeqTestDefer() bool { return testDefer() }
 
-// go2lean:sequence testDeferFuncLit
+// countersign:sequence testDeferFuncLit
 func SeqTestDeferFuncLit() bool { return testDeferFuncLit() }
 
-// go2lean:sequence testDeferInvoke
+// countersign:sequence testDeferInvoke
 func SeqTestDeferInvoke() bool { return testDeferInvoke() }
 
-// go2lean:sequence testDeferLoopEarlyReturn
+// countersign:sequence testDeferLoopEarlyReturn
 func SeqTestDeferLoopEarlyReturn() bool { return testDeferLoopEarlyReturn() }
 
-// go2lean:sequence testDeferLoopNone
+// countersign:sequence testDeferLoopNone
 func SeqTestDeferLoopNone() bool { return testDeferLoopNone() }
 
-// go2lean:sequence testDeferLoopOrder
+// countersign:sequence testDeferLoopOrder
 func SeqTestDeferLoopOrder() bool { return testDeferLoopOrder() }
 
-// go2lean:sequence testDeferLoopUnlock
+// countersign:sequence testDeferLoopUnlock
 func SeqTestDeferLoopUnlock() bool { return testDeferLoopUnlock() }
 
-// go2lean:sequence testDeferRecoverNil
+// countersign:sequence testDeferRecoverNil
 func SeqTestDeferRecoverNil() bool { return testDeferRecoverNil() }
 
-// go2lean:sequence testDefinedStrTypesEqual
+// countersign:sequence testDefinedStrTypesEqual
 func SeqTestDefinedStrTypesEqual() bool { return testDefinedStrTypesEqual() }
 
-// go2lean:sequence testDivisionPrecedence
+// countersign:sequence testDivisionPrecedence
 func SeqTestDivisionPrecedence() bool { return testDivisionPrecedence() }
 
-// go2lean:sequence testDoublePointerInterface
+// countersign:sequence testDoublePointerInterface
 func SeqTestDoublePointerInterface() bool { return testDoublePointerInterface() }
 
-// go2lean:sequence testDowncastInterface
+// countersign:sequence testDowncastInterface
 func SeqTestDowncastInterface() bool { return testDowncastInterface() }
 
-// go2lean:sequence testEmbeddingInterface
+// countersign:sequence testEmbeddingInterface
 func SeqTestEmbeddingInterface() bool { return testEmbeddingInterface() }
 
-// go2lean:sequence testEmptyInterface
+// countersign:sequence testEmptyInterface
 func SeqTestEmptyInterface() bool { return testEmptyInterface() }
 
-// go2lean:sequence testErrorsAsInterface
+// countersign:sequence testErrorsAsInterface
 func SeqTestErrorsAsInterface() bool { return testErrorsAsInterface() }
 
-// go2lean:sequence testErrorsAsPointer
+// countersign:sequence testErrorsAsPointer
 func SeqTestErrorsAsPointer() bool { return testErrorsAsPointer() }
 
-// go2lean:sequence testErrorsAsValue
+// countersign:sequence testErrorsAsValue
 func SeqTestErrorsAsValue() bool { return testErrorsAsValue() }
 
-// go2lean:sequence testErrorsIsConst
+// countersign:sequence testErrorsIsConst
 func SeqTestErrorsIsConst() bool { return testErrorsIsConst() }
 
-// go2lean:sequence testErrorsIsMethod
+// countersign:sequence testErrorsIsMethod
 func SeqTestErrorsIsMethod() bool { return testErrorsIsMethod() }
 
-// go2lean:sequence testErrorsIsNil
+// countersign:sequence testErrorsIsNil
 func SeqTestErrorsIsNil() bool { return testErrorsIsNil() }
 
-// go2lean:sequence testErrorsIsWrapped
+// countersign:sequence testErrorsIsWrapped
 func SeqTestErrorsIsWrapped() bool { return testErrorsIsWrapped() }
 
-// go2lean:sequence testExplicitBlockStmt
+// countersign:sequence testExplicitBlockStmt
 func SeqTestExplicitBlockStmt() bool { return testExplicitBlockStmt() }
 
-// go2lean:sequence testFSMissing
+// countersign:sequence testFSMissing
 func SeqTestFSMissing() bool { return testFSMissing() }
 
-// go2lean:sequence testFSMkdirAllStat
+// countersign:sequence testFSMkdirAllStat
 func SeqTestFSMkdirAllStat() bool { return testFSMkdirAllStat() }
 
-// go2lean:sequence testFSMkdirExists
+// countersign:sequence testFSMkdirExists
 func SeqTestFSMkdirExists() bool { return testFSMkdirExists() }
 
-// go2lean:sequence testFSOverwrite
+// countersign:sequence testFSOverwrite
 func SeqTestFSOverwrite() bool { return testFSOverwrite() }
 
-// go2lean:sequence testFSRemove
+// countersign:sequence testFSRemove
 func SeqTestFSRemove() bool { return testFSRemove() }
 
-// go2lean:sequence testFSRemoveAll
+// countersign:sequence testFSRemoveAll
 func SeqTestFSRemoveAll() bool { return testFSRemoveAll() }
 
-// go2lean:sequence testFSRemoveNonEmpty
+// countersign:sequence testFSRemoveNonEmpty
 func SeqTestFSRemoveNonEmpty() bool { return testFSRemoveNonEmpty() }
 
-// go2lean:sequence testFSWriteRead
+// countersign:sequence testFSWriteRead
 func SeqTestFSWriteRead() bool { return testFSWriteRead() }
 
-// go2lean:sequence testFieldSliceAlias
+// countersign:sequence testFieldSliceAlias
 func SeqTestFieldSliceAlias() bool { return testFieldSliceAlias() }
 
-// go2lean:sequence testFieldSliceAppend
+// countersign:sequence testFieldSliceAppend
 func SeqTestFieldSliceAppend() bool { return testFieldSliceAppend() }
 
-// go2lean:sequence testFieldSliceSeesField
+// countersign:sequence testFieldSliceSeesField
 func SeqTestFieldSliceSeesField() bool { return testFieldSliceSeesField() }
 
-// go2lean:sequence testFieldSliceStructCopy
+// countersign:sequence testFieldSliceStructCopy
 func SeqTestFieldSliceStructCopy() bool { return testFieldSliceStructCopy() }
 
-// go2lean:sequence testFieldSliceThreeIndex
+// countersign:sequence testFieldSliceThreeIndex
 func SeqTestFieldSliceThreeIndex() bool { return testFieldSliceThreeIndex() }
 
-// go2lean:sequence testFirstClassFunction
+// countersign:sequence testFirstClassFunction
 func SeqTestFirstClassFunction() bool { return testFirstClassFunction() }
 
-// go2lean:sequence testFloat32Arith
+// countersign:sequence testFloat32Arith
 func SeqTestFloat32Arith() bool { return testFloat32Arith() }
 
-// go2lean:sequence testFloat32Rounds
+// countersign:sequence testFloat32Rounds
 func SeqTestFloat32Rounds() bool { return testFloat32Rounds() }
 
-// go2lean:sequence testFloatAddRounds
+// countersign:sequence testFloatAddRounds
 func SeqTestFloatAddRounds() bool { return testFloatAddRounds() }
 
-// go2lean:sequence testFloatArith
+// countersign:sequence testFloatArith
 func SeqTestFloatArith() bool { return testFloatArith() }
 
-// go2lean:sequence testFloatCompareMixed
+// countersign:sequence testFloatCompareMixed
 func SeqTestFloatCompareMixed() bool { return testFloatCompareMixed() }
 
-// go2lean:sequence testFloatInf
+// countersign:sequence testFloatInf
 func SeqTestFloatInf() bool { return testFloatInf() }
 
-// go2lean:sequence testFloatNaN
+// countersign:sequence testFloatNaN
 func SeqTestFloatNaN() bool { return testFloatNaN() }
 
-// go2lean:sequence testFloatSignedZero
+// countersign:sequence testFloatSignedZero
 func SeqTestFloatSignedZero() bool { return testFloatSignedZero() }
 
-// go2lean:sequence testFloatToInt
+// countersign:sequence testFloatToInt
 func SeqTestFloatToInt() bool { return testFloatToInt() }
 
-// go2lean:sequence testFmtDurationRawVerb
+// countersign:sequence testFmtDurationRawVerb
 func SeqTestFmtDurationRawVerb() bool { return testFmtDurationRawVerb() }
 
-// go2lean:sequence testFmtDurationSeconds
+// countersign:sequence testFmtDurationSeconds
 func SeqTestFmtDurationSeconds() bool { return testFmtDurationSeconds() }
 
-// go2lean:sequence testFmtDurationSub
+// countersign:sequence testFmtDurationSub
 func SeqTestFmtDurationSub() bool { return testFmtDurationSub() }
 
-// go2lean:sequence testFmtHexByte
+// countersign:sequence testFmtHexByte
 func SeqTestFmtHexByte() bool { return testFmtHexByte() }
 
-// go2lean:sequence testFmtSprint
+// countersign:sequence testFmtSprint
 func SeqTestFmtSprint() bool { return testFmtSprint() }
 
-// go2lean:sequence testFmtSprintSpread
+// countersign:sequence testFmtSprintSpread
 func SeqTestFmtSprintSpread() bool { return testFmtSprintSpread() }
 
-// go2lean:sequence testFmtSprintln
+// countersign:sequence testFmtSprintln
 func SeqTestFmtSprintln() bool { return testFmtSprintln() }
 
-// go2lean:sequence testFmtSprintlnSpread
+// countersign:sequence testFmtSprintlnSpread
 func SeqTestFmtSprintlnSpread() bool { return testFmtSprintlnSpread() }
 
-// go2lean:sequence testFmtWidthNarrow
+// countersign:sequence testFmtWidthNarrow
 func SeqTestFmtWidthNarrow() bool { return testFmtWidthNarrow() }
 
-// go2lean:sequence testFmtWidthSpaces
+// countersign:sequence testFmtWidthSpaces
 func SeqTestFmtWidthSpaces() bool { return testFmtWidthSpaces() }
 
-// go2lean:sequence testFmtWidthZeroHex
+// countersign:sequence testFmtWidthZeroHex
 func SeqTestFmtWidthZeroHex() bool { return testFmtWidthZeroHex() }
 
-// go2lean:sequence testFmtZeroNegative
+// countersign:sequence testFmtZeroNegative
 func SeqTestFmtZeroNegative() bool { return testFmtZeroNegative() }
 
-// go2lean:sequence testFooBarMutation
+// countersign:sequence testFooBarMutation
 func SeqTestFooBarMutation() bool { return testFooBarMutation() }
 
-// go2lean:sequence testForLoopWait
+// countersign:sequence testForLoopWait
 func SeqTestForLoopWait() bool { return testForLoopWait() }
 
-// go2lean:sequence testFormatFloatPrecision
+// countersign:sequence testFormatFloatPrecision
 func SeqTestFormatFloatPrecision() bool { return testFormatFloatPrecision() }
 
-// go2lean:sequence testFormatFloatShortest
+// countersign:sequence testFormatFloatShortest
 func SeqTestFormatFloatShortest() bool { return testFormatFloatShortest() }
 
-// go2lean:sequence testFormatFloatSpecial
+// countersign:sequence testFormatFloatSpecial
 func SeqTestFormatFloatSpecial() bool { return testFormatFloatSpecial() }
 
-// go2lean:sequence testFtoiInRange
+// countersign:sequence testFtoiInRange
 func SeqTestFtoiInRange() bool { return testFtoiInRange() }
 
-// go2lean:sequence testFtoiOutOfRange
+// countersign:sequence testFtoiOutOfRange
 func SeqTestFtoiOutOfRange() bool { return testFtoiOutOfRange() }
 
-// go2lean:sequence testHTTPNewRequestBadURL
+// countersign:sequence testHTTPNewRequestBadURL
 func SeqTestHTTPNewRequestBadURL() bool { return testHTTPNewRequestBadURL() }
 
-// go2lean:sequence testHTTPNewRequestBody
+// countersign:sequence testHTTPNewRequestBody
 func SeqTestHTTPNewRequestBody() bool { return testHTTPNewRequestBody() }
 
-// go2lean:sequence testHTTPNewRequestDefaultsToGET
+// countersign:sequence testHTTPNewRequestDefaultsToGET
 func SeqTestHTTPNewRequestDefaultsToGET() bool { return testHTTPNewRequestDefaultsToGET() }
 
-// go2lean:sequence testHTTPNewRequestRejectsBadMethod
+// countersign:sequence testHTTPNewRequestRejectsBadMethod
 func SeqTestHTTPNewRequestRejectsBadMethod() bool { return testHTTPNewRequestRejectsBadMethod() }
 
-// go2lean:sequence testHexRoundTrip
+// countersign:sequence testHexRoundTrip
 func SeqTestHexRoundTrip() bool { return testHexRoundTrip() }
 
-// go2lean:sequence testIOReadAllChunks
+// countersign:sequence testIOReadAllChunks
 func SeqTestIOReadAllChunks() bool { return testIOReadAllChunks() }
 
-// go2lean:sequence testIOReadAllStrings
+// countersign:sequence testIOReadAllStrings
 func SeqTestIOReadAllStrings() bool { return testIOReadAllStrings() }
 
-// go2lean:sequence testIOReadFullChunks
+// countersign:sequence testIOReadFullChunks
 func SeqTestIOReadFullChunks() bool { return testIOReadFullChunks() }
 
-// go2lean:sequence testIOReadFullEmpty
+// countersign:sequence testIOReadFullEmpty
 func SeqTestIOReadFullEmpty() bool { return testIOReadFullEmpty() }
 
-// go2lean:sequence testIOReadFullShort
+// countersign:sequence testIOReadFullShort
 func SeqTestIOReadFullShort() bool { return testIOReadFullShort() }
 
-// go2lean:sequence testIOReadFullStrings
+// countersign:sequence testIOReadFullStrings
 func SeqTestIOReadFullStrings() bool { return testIOReadFullStrings() }
 
-// go2lean:sequence testIfStmtInterface
+// countersign:sequence testIfStmtInterface
 func SeqTestIfStmtInterface() bool { return testIfStmtInterface() }
 
-// go2lean:sequence testIncompleteStruct
+// countersign:sequence testIncompleteStruct
 func SeqTestIncompleteStruct() bool { return testIncompleteStruct() }
 
-// go2lean:sequence testInitCallVersions
+// countersign:sequence testInitCallVersions
 func SeqTestInitCallVersions() bool { return testInitCallVersions() }
 
-// go2lean:sequence testInitCellShared
+// countersign:sequence testInitCellShared
 func SeqTestInitCellShared() bool { return testInitCellShared() }
 
-// go2lean:sequence testInitFuncCellShared
+// countersign:sequence testInitFuncCellShared
 func SeqTestInitFuncCellShared() bool { return testInitFuncCellShared() }
 
-// go2lean:sequence testInitSentinelArray
+// countersign:sequence testInitSentinelArray
 func SeqTestInitSentinelArray() bool { return testInitSentinelArray() }
 
-// go2lean:sequence testInitStructCellShared
+// countersign:sequence testInitStructCellShared
 func SeqTestInitStructCellShared() bool { return testInitStructCellShared() }
 
-// go2lean:sequence testInitTickerDaemon
+// countersign:sequence testInitTickerDaemon
 func SeqTestInitTickerDaemon() bool { return testInitTickerDaemon() }
 
-// go2lean:sequence testIntToFloat
+// countersign:sequence testIntToFloat
 func SeqTestIntToFloat() bool { return testIntToFloat() }
 
-// go2lean:sequence testInterfaceNilWithType
+// countersign:sequence testInterfaceNilWithType
 func SeqTestInterfaceNilWithType() bool { return testInterfaceNilWithType() }
 
-// go2lean:sequence testIterateMap
+// countersign:sequence testIterateMap
 func SeqTestIterateMap() bool { return testIterateMap() }
 
-// go2lean:sequence testListMoveToFront
+// countersign:sequence testListMoveToFront
 func SeqTestListMoveToFront() bool { return testListMoveToFront() }
 
-// go2lean:sequence testListPushRemove
+// countersign:sequence testListPushRemove
 func SeqTestListPushRemove() bool { return testListPushRemove() }
 
-// go2lean:sequence testListTypesEqual
+// countersign:sequence testListTypesEqual
 func SeqTestListTypesEqual() bool { return testListTypesEqual() }
 
-// go2lean:sequence testManyParentheses
+// countersign:sequence testManyParentheses
 func SeqTestManyParentheses() bool { return testManyParentheses() }
 
-// go2lean:sequence testMapArrayKeyTable
+// countersign:sequence testMapArrayKeyTable
 func SeqTestMapArrayKeyTable() bool { return testMapArrayKeyTable() }
 
-// go2lean:sequence testMapSize
+// countersign:sequence testMapSize
 func SeqTestMapSize() bool { return testMapSize() }
 
-// go2lean:sequence testMapStructKeyTable
+// countersign:sequence testMapStructKeyTable
 func SeqTestMapStructKeyTable() bool { return testMapStructKeyTable() }
 
-// go2lean:sequence testMathFrexpLdexp
+// countersign:sequence testMathFrexpLdexp
 func SeqTestMathFrexpLdexp() bool { return testMathFrexpLdexp() }
 
-// go2lean:sequence testMathMaxMin
+// countersign:sequence testMathMaxMin
 func SeqTestMathMaxMin() bool { return testMathMaxMin() }
 
-// go2lean:sequence testMathModFloor
+// countersign:sequence testMathModFloor
 func SeqTestMathModFloor() bool { return testMathModFloor() }
 
-// go2lean:sequence testMathModf
+// countersign:sequence testMathModf
 func SeqTestMathModf() bool { return testMathModf() }
 
-// go2lean:sequence testMathRandJitter
+// countersign:sequence testMathRandJitter
 func SeqTestMathRandJitter() bool { return testMathRandJitter() }
 
-// go2lean:sequence testMathRandRanges
+// countersign:sequence testMathRandRanges
 func SeqTestMathRandRanges() bool { return testMathRandRanges() }
 
-// go2lean:sequence testMathRandV2Ranges
+// countersign:sequence testMathRandV2Ranges
 func SeqTestMathRandV2Ranges() bool { return testMathRandV2Ranges() }
 
-// go2lean:sequence testMathSqrtPow
+// countersign:sequence testMathSqrtPow
 func SeqTestMathSqrtPow() bool { return testMathSqrtPow() }
 
-// go2lean:sequence testMathTrig
+// countersign:sequence testMathTrig
 func SeqTestMathTrig() bool { return testMathTrig() }
 
-// go2lean:sequence testMaxUint64
+// countersign:sequence testMaxUint64
 func SeqTestMaxUint64() bool { return testMaxUint64() }
 
-// go2lean:sequence testMethodExprPointer
+// countersign:sequence testMethodExprPointer
 func SeqTestMethodExprPointer() bool { return testMethodExprPointer() }
 
-// go2lean:sequence testMethodExprValue
+// countersign:sequence testMethodExprValue
 func SeqTestMethodExprValue() bool { return testMethodExprValue() }
 
-// go2lean:sequence testMethodExprValueViaPointer
+// countersign:sequence testMethodExprValueViaPointer
 func SeqTestMethodExprValueViaPointer() bool { return testMethodExprValueViaPointer() }
 
-// go2lean:sequence testMinUint64
+// countersign:sequence testMinUint64
 func SeqTestMinUint64() bool { return testMinUint64() }
 
-// go2lean:sequence testMkdirTempBadPattern
+// countersign:sequence testMkdirTempBadPattern
 func SeqTestMkdirTempBadPattern() bool { return testMkdirTempBadPattern() }
 
-// go2lean:sequence testMkdirTempFresh
+// countersign:sequence testMkdirTempFresh
 func SeqTestMkdirTempFresh() bool { return testMkdirTempFresh() }
 
-// go2lean:sequence testModPrecedence
+// countersign:sequence testModPrecedence
 func SeqTestModPrecedence() bool { return testModPrecedence() }
 
-// go2lean:sequence testMultipleAssignToMap
+// countersign:sequence testMultipleAssignToMap
 func SeqTestMultipleAssignToMap() bool { return testMultipleAssignToMap() }
 
-// go2lean:sequence testMultipleFieldsInterface
+// countersign:sequence testMultipleFieldsInterface
 func SeqTestMultipleFieldsInterface() bool { return testMultipleFieldsInterface() }
 
-// go2lean:sequence testMultipleInterface
+// countersign:sequence testMultipleInterface
 func SeqTestMultipleInterface() bool { return testMultipleInterface() }
 
-// go2lean:sequence testMutexExclusion
+// countersign:sequence testMutexExclusion
 func SeqTestMutexExclusion() bool { return testMutexExclusion() }
 
-// go2lean:sequence testNestedGoStyleLoops
+// countersign:sequence testNestedGoStyleLoops
 func SeqTestNestedGoStyleLoops() bool { return testNestedGoStyleLoops() }
 
-// go2lean:sequence testNestedGoStyleLoopsNoComparison
+// countersign:sequence testNestedGoStyleLoopsNoComparison
 func SeqTestNestedGoStyleLoopsNoComparison() bool { return testNestedGoStyleLoopsNoComparison() }
 
-// go2lean:sequence testNestedLoops
+// countersign:sequence testNestedLoops
 func SeqTestNestedLoops() bool { return testNestedLoops() }
 
-// go2lean:sequence testNestedStructUpdates
+// countersign:sequence testNestedStructUpdates
 func SeqTestNestedStructUpdates() bool { return testNestedStructUpdates() }
 
-// go2lean:sequence testNetAcceptAfterClose
+// countersign:sequence testNetAcceptAfterClose
 func SeqTestNetAcceptAfterClose() bool { return testNetAcceptAfterClose() }
 
-// go2lean:sequence testNetDialRefused
+// countersign:sequence testNetDialRefused
 func SeqTestNetDialRefused() bool { return testNetDialRefused() }
 
-// go2lean:sequence testNetJoinHostPort
+// countersign:sequence testNetJoinHostPort
 func SeqTestNetJoinHostPort() bool { return testNetJoinHostPort() }
 
-// go2lean:sequence testNetListenDialEcho
+// countersign:sequence testNetListenDialEcho
 func SeqTestNetListenDialEcho() bool { return testNetListenDialEcho() }
 
-// go2lean:sequence testNetListenFreshPorts
+// countersign:sequence testNetListenFreshPorts
 func SeqTestNetListenFreshPorts() bool { return testNetListenFreshPorts() }
 
-// go2lean:sequence testNetPipeAddr
+// countersign:sequence testNetPipeAddr
 func SeqTestNetPipeAddr() bool { return testNetPipeAddr() }
 
-// go2lean:sequence testNetPipeClose
+// countersign:sequence testNetPipeClose
 func SeqTestNetPipeClose() bool { return testNetPipeClose() }
 
-// go2lean:sequence testNetPipeDeadline
+// countersign:sequence testNetPipeDeadline
 func SeqTestNetPipeDeadline() bool { return testNetPipeDeadline() }
 
-// go2lean:sequence testNetPipeDeferClose
+// countersign:sequence testNetPipeDeferClose
 func SeqTestNetPipeDeferClose() bool { return testNetPipeDeferClose() }
 
-// go2lean:sequence testNetPipeWriteRead
+// countersign:sequence testNetPipeWriteRead
 func SeqTestNetPipeWriteRead() bool { return testNetPipeWriteRead() }
 
-// go2lean:sequence testNetSplitHostPort
+// countersign:sequence testNetSplitHostPort
 func SeqTestNetSplitHostPort() bool { return testNetSplitHostPort() }
 
-// go2lean:sequence testNetUDPAddrType
+// countersign:sequence testNetUDPAddrType
 func SeqTestNetUDPAddrType() bool { return testNetUDPAddrType() }
 
-// go2lean:sequence testNetUDPBoundaries
+// countersign:sequence testNetUDPBoundaries
 func SeqTestNetUDPBoundaries() bool { return testNetUDPBoundaries() }
 
-// go2lean:sequence testNetUDPCloseWakes
+// countersign:sequence testNetUDPCloseWakes
 func SeqTestNetUDPCloseWakes() bool { return testNetUDPCloseWakes() }
 
-// go2lean:sequence testNetUDPClosed
+// countersign:sequence testNetUDPClosed
 func SeqTestNetUDPClosed() bool { return testNetUDPClosed() }
 
-// go2lean:sequence testNetUDPDeadline
+// countersign:sequence testNetUDPDeadline
 func SeqTestNetUDPDeadline() bool { return testNetUDPDeadline() }
 
-// go2lean:sequence testNetUDPDeadlineWakes
+// countersign:sequence testNetUDPDeadlineWakes
 func SeqTestNetUDPDeadlineWakes() bool { return testNetUDPDeadlineWakes() }
 
-// go2lean:sequence testNetUDPEcho
+// countersign:sequence testNetUDPEcho
 func SeqTestNetUDPEcho() bool { return testNetUDPEcho() }
 
-// go2lean:sequence testNetUDPPorts
+// countersign:sequence testNetUDPPorts
 func SeqTestNetUDPPorts() bool { return testNetUDPPorts() }
 
-// go2lean:sequence testNetUDPTruncate
+// countersign:sequence testNetUDPTruncate
 func SeqTestNetUDPTruncate() bool { return testNetUDPTruncate() }
 
-// go2lean:sequence testNetUDPWriteToNowhere
+// countersign:sequence testNetUDPWriteToNowhere
 func SeqTestNetUDPWriteToNowhere() bool { return testNetUDPWriteToNowhere() }
 
-// go2lean:sequence testNetipAddrPort
+// countersign:sequence testNetipAddrPort
 func SeqTestNetipAddrPort() bool { return testNetipAddrPort() }
 
-// go2lean:sequence testNetipCompare
+// countersign:sequence testNetipCompare
 func SeqTestNetipCompare() bool { return testNetipCompare() }
 
-// go2lean:sequence testNetipInvalid
+// countersign:sequence testNetipInvalid
 func SeqTestNetipInvalid() bool { return testNetipInvalid() }
 
-// go2lean:sequence testNetipMapped
+// countersign:sequence testNetipMapped
 func SeqTestNetipMapped() bool { return testNetipMapped() }
 
-// go2lean:sequence testNetipParseV4
+// countersign:sequence testNetipParseV4
 func SeqTestNetipParseV4() bool { return testNetipParseV4() }
 
-// go2lean:sequence testNetipParseV6
+// countersign:sequence testNetipParseV6
 func SeqTestNetipParseV6() bool { return testNetipParseV6() }
 
-// go2lean:sequence testNetipPrefix
+// countersign:sequence testNetipPrefix
 func SeqTestNetipPrefix() bool { return testNetipPrefix() }
 
-// go2lean:sequence testNetipZone
+// countersign:sequence testNetipZone
 func SeqTestNetipZone() bool { return testNetipZone() }
 
-// go2lean:sequence testNilDefault
+// countersign:sequence testNilDefault
 func SeqTestNilDefault() bool { return testNilDefault() }
 
-// go2lean:sequence testNilVal
+// countersign:sequence testNilVal
 func SeqTestNilVal() bool { return testNilVal() }
 
-// go2lean:sequence testOnceLazyTable
+// countersign:sequence testOnceLazyTable
 func SeqTestOnceLazyTable() bool { return testOnceLazyTable() }
 
-// go2lean:sequence testOnceRunsOnce
+// countersign:sequence testOnceRunsOnce
 func SeqTestOnceRunsOnce() bool { return testOnceRunsOnce() }
 
-// go2lean:sequence testOrCompare
+// countersign:sequence testOrCompare
 func SeqTestOrCompare() bool { return testOrCompare() }
 
-// go2lean:sequence testOrCompareSimple
+// countersign:sequence testOrCompareSimple
 func SeqTestOrCompareSimple() bool { return testOrCompareSimple() }
 
-// go2lean:sequence testOverwriteArray
+// countersign:sequence testOverwriteArray
 func SeqTestOverwriteArray() bool { return testOverwriteArray() }
 
-// go2lean:sequence testParamsInterface
+// countersign:sequence testParamsInterface
 func SeqTestParamsInterface() bool { return testParamsInterface() }
 
-// go2lean:sequence testPlusTimes
+// countersign:sequence testPlusTimes
 func SeqTestPlusTimes() bool { return testPlusTimes() }
 
-// go2lean:sequence testPointerAssignment
+// countersign:sequence testPointerAssignment
 func SeqTestPointerAssignment() bool { return testPointerAssignment() }
 
-// go2lean:sequence testPolymorphismInterface
+// countersign:sequence testPolymorphismInterface
 func SeqTestPolymorphismInterface() bool { return testPolymorphismInterface() }
 
-// go2lean:sequence testPoolFieldNew
+// countersign:sequence testPoolFieldNew
 func SeqTestPoolFieldNew() bool { return testPoolFieldNew() }
 
-// go2lean:sequence testPoolFieldNoNew
+// countersign:sequence testPoolFieldNoNew
 func SeqTestPoolFieldNoNew() bool { return testPoolFieldNoNew() }
 
-// go2lean:sequence testPoolGetFromNew
+// countersign:sequence testPoolGetFromNew
 func SeqTestPoolGetFromNew() bool { return testPoolGetFromNew() }
 
-// go2lean:sequence testPrimitiveTypesEqual
+// countersign:sequence testPrimitiveTypesEqual
 func SeqTestPrimitiveTypesEqual() bool { return testPrimitiveTypesEqual() }
 
-// go2lean:sequence testPrintIgnored
+// countersign:sequence testPrintIgnored
 func SeqTestPrintIgnored() bool { return testPrintIgnored() }
 
-// go2lean:sequence testPromotedEmbeddedPointer
+// countersign:sequence testPromotedEmbeddedPointer
 func SeqTestPromotedEmbeddedPointer() bool { return testPromotedEmbeddedPointer() }
 
-// go2lean:sequence testPromotedNilEmbeddedPanics
+// countersign:sequence testPromotedNilEmbeddedPanics
 func SeqTestPromotedNilEmbeddedPanics() bool { return testPromotedNilEmbeddedPanics() }
 
-// go2lean:sequence testPromotedPointerMethod
+// countersign:sequence testPromotedPointerMethod
 func SeqTestPromotedPointerMethod() bool { return testPromotedPointerMethod() }
 
-// go2lean:sequence testPromotedTwoLevels
+// countersign:sequence testPromotedTwoLevels
 func SeqTestPromotedTwoLevels() bool { return testPromotedTwoLevels() }
 
-// go2lean:sequence testPromotedValueMethod
+// countersign:sequence testPromotedValueMethod
 func SeqTestPromotedValueMethod() bool { return testPromotedValueMethod() }
 
-// go2lean:sequence testRandReadDiffers
+// countersign:sequence testRandReadDiffers
 func SeqTestRandReadDiffers() bool { return testRandReadDiffers() }
 
-// go2lean:sequence testRandReaderReadFull
+// countersign:sequence testRandReaderReadFull
 func SeqTestRandReaderReadFull() bool { return testRandReaderReadFull() }
 
-// go2lean:sequence testRecoverErrorsNew
+// countersign:sequence testRecoverErrorsNew
 func SeqTestRecoverErrorsNew() bool { return testRecoverErrorsNew() }
 
-// go2lean:sequence testRecoverExplicitPanic
+// countersign:sequence testRecoverExplicitPanic
 func SeqTestRecoverExplicitPanic() bool { return testRecoverExplicitPanic() }
 
-// go2lean:sequence testRecoverFmtErrorf
+// countersign:sequence testRecoverFmtErrorf
 func SeqTestRecoverFmtErrorf() bool { return testRecoverFmtErrorf() }
 
-// go2lean:sequence testRecoverNilAndCallee
+// countersign:sequence testRecoverNilAndCallee
 func SeqTestRecoverNilAndCallee() bool { return testRecoverNilAndCallee() }
 
-// go2lean:sequence testRecoverNilWithoutPanic
+// countersign:sequence testRecoverNilWithoutPanic
 func SeqTestRecoverNilWithoutPanic() bool { return testRecoverNilWithoutPanic() }
 
-// go2lean:sequence testRecoverValueNoPanic
+// countersign:sequence testRecoverValueNoPanic
 func SeqTestRecoverValueNoPanic() bool { return testRecoverValueNoPanic() }
 
-// go2lean:sequence testRecoverValueOwnPanic
+// countersign:sequence testRecoverValueOwnPanic
 func SeqTestRecoverValueOwnPanic() bool { return testRecoverValueOwnPanic() }
 
-// go2lean:sequence testRecoverValueRuntimeError
+// countersign:sequence testRecoverValueRuntimeError
 func SeqTestRecoverValueRuntimeError() bool { return testRecoverValueRuntimeError() }
 
-// go2lean:sequence testRecoverValueString
+// countersign:sequence testRecoverValueString
 func SeqTestRecoverValueString() bool { return testRecoverValueString() }
 
-// go2lean:sequence testReflectCallIfaceResult
+// countersign:sequence testReflectCallIfaceResult
 func SeqTestReflectCallIfaceResult() bool { return testReflectCallIfaceResult() }
 
-// go2lean:sequence testReflectCallNoArgs
+// countersign:sequence testReflectCallNoArgs
 func SeqTestReflectCallNoArgs() bool { return testReflectCallNoArgs() }
 
-// go2lean:sequence testReflectTypeEqual
+// countersign:sequence testReflectTypeEqual
 func SeqTestReflectTypeEqual() bool { return testReflectTypeEqual() }
 
-// go2lean:sequence testReflectTypeImplements
+// countersign:sequence testReflectTypeImplements
 func SeqTestReflectTypeImplements() bool { return testReflectTypeImplements() }
 
-// go2lean:sequence testReflectTypeKey
+// countersign:sequence testReflectTypeKey
 func SeqTestReflectTypeKey() bool { return testReflectTypeKey() }
 
-// go2lean:sequence testReflectTypeKind
+// countersign:sequence testReflectTypeKind
 func SeqTestReflectTypeKind() bool { return testReflectTypeKind() }
 
-// go2lean:sequence testReflectValueElem
+// countersign:sequence testReflectValueElem
 func SeqTestReflectValueElem() bool { return testReflectValueElem() }
 
-// go2lean:sequence testReflectValueLenInterface
+// countersign:sequence testReflectValueLenInterface
 func SeqTestReflectValueLenInterface() bool { return testReflectValueLenInterface() }
 
-// go2lean:sequence testReflectValueScalars
+// countersign:sequence testReflectValueScalars
 func SeqTestReflectValueScalars() bool { return testReflectValueScalars() }
 
-// go2lean:sequence testReflectValueValid
+// countersign:sequence testReflectValueValid
 func SeqTestReflectValueValid() bool { return testReflectValueValid() }
 
-// go2lean:sequence testRegexpBuiltWithQuoteMeta
+// countersign:sequence testRegexpBuiltWithQuoteMeta
 func SeqTestRegexpBuiltWithQuoteMeta() bool { return testRegexpBuiltWithQuoteMeta() }
 
-// go2lean:sequence testRegexpBytesIndex
+// countersign:sequence testRegexpBytesIndex
 func SeqTestRegexpBytesIndex() bool { return testRegexpBytesIndex() }
 
-// go2lean:sequence testRegexpCompileError
+// countersign:sequence testRegexpCompileError
 func SeqTestRegexpCompileError() bool { return testRegexpCompileError() }
 
-// go2lean:sequence testRegexpCompileNamed
+// countersign:sequence testRegexpCompileNamed
 func SeqTestRegexpCompileNamed() bool { return testRegexpCompileNamed() }
 
-// go2lean:sequence testRegexpPackageVarPattern
+// countersign:sequence testRegexpPackageVarPattern
 func SeqTestRegexpPackageVarPattern() bool { return testRegexpPackageVarPattern() }
 
-// go2lean:sequence testRegexpQuoteMeta
+// countersign:sequence testRegexpQuoteMeta
 func SeqTestRegexpQuoteMeta() bool { return testRegexpQuoteMeta() }
 
-// go2lean:sequence testRegexpRuntimeAltLazy
+// countersign:sequence testRegexpRuntimeAltLazy
 func SeqTestRegexpRuntimeAltLazy() bool { return testRegexpRuntimeAltLazy() }
 
-// go2lean:sequence testRegexpRuntimeClass
+// countersign:sequence testRegexpRuntimeClass
 func SeqTestRegexpRuntimeClass() bool { return testRegexpRuntimeClass() }
 
-// go2lean:sequence testRegexpRuntimeEscapes
+// countersign:sequence testRegexpRuntimeEscapes
 func SeqTestRegexpRuntimeEscapes() bool { return testRegexpRuntimeEscapes() }
 
-// go2lean:sequence testRegexpRuntimeGroups
+// countersign:sequence testRegexpRuntimeGroups
 func SeqTestRegexpRuntimeGroups() bool { return testRegexpRuntimeGroups() }
 
-// go2lean:sequence testRegexpRuntimeRepeat
+// countersign:sequence testRegexpRuntimeRepeat
 func SeqTestRegexpRuntimeRepeat() bool { return testRegexpRuntimeRepeat() }
 
-// go2lean:sequence testReturnFour
+// countersign:sequence testReturnFour
 func SeqTestReturnFour() bool { return testReturnFour() }
 
-// go2lean:sequence testReturnThree
+// countersign:sequence testReturnThree
 func SeqTestReturnThree() bool { return testReturnThree() }
 
-// go2lean:sequence testReturnTwo
+// countersign:sequence testReturnTwo
 func SeqTestReturnTwo() bool { return testReturnTwo() }
 
-// go2lean:sequence testReverseAssignOps64
+// countersign:sequence testReverseAssignOps64
 func SeqTestReverseAssignOps64() bool { return testReverseAssignOps64() }
 
-// go2lean:sequence testSelectDefault
+// countersign:sequence testSelectDefault
 func SeqTestSelectDefault() bool { return testSelectDefault() }
 
-// go2lean:sequence testSelectNilChan
+// countersign:sequence testSelectNilChan
 func SeqTestSelectNilChan() bool { return testSelectNilChan() }
 
-// go2lean:sequence testSelectOneOfReady
+// countersign:sequence testSelectOneOfReady
 func SeqTestSelectOneOfReady() bool { return testSelectOneOfReady() }
 
-// go2lean:sequence testSelectReady
+// countersign:sequence testSelectReady
 func SeqTestSelectReady() bool { return testSelectReady() }
 
-// go2lean:sequence testSelectSelf
+// countersign:sequence testSelectSelf
 func SeqTestSelectSelf() bool { return testSelectSelf() }
 
-// go2lean:sequence testSetenvGetenv
+// countersign:sequence testSetenvGetenv
 func SeqTestSetenvGetenv() bool { return testSetenvGetenv() }
 
-// go2lean:sequence testSetenvInvalid
+// countersign:sequence testSetenvInvalid
 func SeqTestSetenvInvalid() bool { return testSetenvInvalid() }
 
-// go2lean:sequence testSetenvOverwrite
+// countersign:sequence testSetenvOverwrite
 func SeqTestSetenvOverwrite() bool { return testSetenvOverwrite() }
 
-// go2lean:sequence testSharedFunctionsInterface
+// countersign:sequence testSharedFunctionsInterface
 func SeqTestSharedFunctionsInterface() bool { return testSharedFunctionsInterface() }
 
-// go2lean:sequence testShiftMod
+// countersign:sequence testShiftMod
 func SeqTestShiftMod() bool { return testShiftMod() }
 
-// go2lean:sequence testShortcircuitAndFT
+// countersign:sequence testShortcircuitAndFT
 func SeqTestShortcircuitAndFT() bool { return testShortcircuitAndFT() }
 
-// go2lean:sequence testShortcircuitAndTF
+// countersign:sequence testShortcircuitAndTF
 func SeqTestShortcircuitAndTF() bool { return testShortcircuitAndTF() }
 
-// go2lean:sequence testShortcircuitOrFT
+// countersign:sequence testShortcircuitOrFT
 func SeqTestShortcircuitOrFT() bool { return testShortcircuitOrFT() }
 
-// go2lean:sequence testShortcircuitOrTF
+// countersign:sequence testShortcircuitOrTF
 func SeqTestShortcircuitOrTF() bool { return testShortcircuitOrTF() }
 
-// go2lean:sequence testSliceAppend
+// countersign:sequence testSliceAppend
 func SeqTestSliceAppend() bool { return testSliceAppend() }
 
-// go2lean:sequence testSliceCapacityOps
+// countersign:sequence testSliceCapacityOps
 func SeqTestSliceCapacityOps() bool { return testSliceCapacityOps() }
 
-// go2lean:sequence testSliceLiteral
+// countersign:sequence testSliceLiteral
 func SeqTestSliceLiteral() bool { return testSliceLiteral() }
 
-// go2lean:sequence testSliceOps
+// countersign:sequence testSliceOps
 func SeqTestSliceOps() bool { return testSliceOps() }
 
-// go2lean:sequence testSliceRef
+// countersign:sequence testSliceRef
 func SeqTestSliceRef() bool { return testSliceRef() }
 
-// go2lean:sequence testSliceToArrayCopies
+// countersign:sequence testSliceToArrayCopies
 func SeqTestSliceToArrayCopies() bool { return testSliceToArrayCopies() }
 
-// go2lean:sequence testSliceToArrayEmpty
+// countersign:sequence testSliceToArrayEmpty
 func SeqTestSliceToArrayEmpty() bool { return testSliceToArrayEmpty() }
 
-// go2lean:sequence testSliceToArrayShortPanics
+// countersign:sequence testSliceToArrayShortPanics
 func SeqTestSliceToArrayShortPanics() bool { return testSliceToArrayShortPanics() }
 
-// go2lean:sequence testSlicesInsertAliased
+// countersign:sequence testSlicesInsertAliased
 func SeqTestSlicesInsertAliased() bool { return testSlicesInsertAliased() }
 
-// go2lean:sequence testSlicesInsertAliasedTail
+// countersign:sequence testSlicesInsertAliasedTail
 func SeqTestSlicesInsertAliasedTail() bool { return testSlicesInsertAliasedTail() }
 
-// go2lean:sequence testSlicesInsertEmptyStruct
+// countersign:sequence testSlicesInsertEmptyStruct
 func SeqTestSlicesInsertEmptyStruct() bool { return testSlicesInsertEmptyStruct() }
 
-// go2lean:sequence testSlicesInsertFresh
+// countersign:sequence testSlicesInsertFresh
 func SeqTestSlicesInsertFresh() bool { return testSlicesInsertFresh() }
 
-// go2lean:sequence testSlicesReplaceAliased
+// countersign:sequence testSlicesReplaceAliased
 func SeqTestSlicesReplaceAliased() bool { return testSlicesReplaceAliased() }
 
-// go2lean:sequence testSlicesReplaceFresh
+// countersign:sequence testSlicesReplaceFresh
 func SeqTestSlicesReplaceFresh() bool { return testSlicesReplaceFresh() }
 
-// go2lean:sequence testSlicesSortFunc
+// countersign:sequence testSlicesSortFunc
 func SeqTestSlicesSortFunc() bool { return testSlicesSortFunc() }
 
-// go2lean:sequence testSlicesSortInts
+// countersign:sequence testSlicesSortInts
 func SeqTestSlicesSortInts() bool { return testSlicesSortInts() }
 
-// go2lean:sequence testSlicesSortStableFunc
+// countersign:sequence testSlicesSortStableFunc
 func SeqTestSlicesSortStableFunc() bool { return testSlicesSortStableFunc() }
 
-// go2lean:sequence testSortInts
+// countersign:sequence testSortInts
 func SeqTestSortInts() bool { return testSortInts() }
 
-// go2lean:sequence testSortSearch
+// countersign:sequence testSortSearch
 func SeqTestSortSearch() bool { return testSortSearch() }
 
-// go2lean:sequence testStandardForLoop
+// countersign:sequence testStandardForLoop
 func SeqTestStandardForLoop() bool { return testStandardForLoop() }
 
-// go2lean:sequence testStoreComposite
+// countersign:sequence testStoreComposite
 func SeqTestStoreComposite() bool { return testStoreComposite() }
 
-// go2lean:sequence testStoreInStructPointerVar
+// countersign:sequence testStoreInStructPointerVar
 func SeqTestStoreInStructPointerVar() bool { return testStoreInStructPointerVar() }
 
-// go2lean:sequence testStoreInStructVar
+// countersign:sequence testStoreInStructVar
 func SeqTestStoreInStructVar() bool { return testStoreInStructVar() }
 
-// go2lean:sequence testStoreSlice
+// countersign:sequence testStoreSlice
 func SeqTestStoreSlice() bool { return testStoreSlice() }
 
-// go2lean:sequence testStringInterface
+// countersign:sequence testStringInterface
 func SeqTestStringInterface() bool { return testStringInterface() }
 
-// go2lean:sequence testStructConstructions
+// countersign:sequence testStructConstructions
 func SeqTestStructConstructions() bool { return testStructConstructions() }
 
-// go2lean:sequence testStructFieldFunc
+// countersign:sequence testStructFieldFunc
 func SeqTestStructFieldFunc() bool { return testStructFieldFunc() }
 
-// go2lean:sequence testStructUpdates
+// countersign:sequence testStructUpdates
 func SeqTestStructUpdates() bool { return testStructUpdates() }
 
-// go2lean:sequence testSub64Equals
+// countersign:sequence testSub64Equals
 func SeqTestSub64Equals() bool { return testSub64Equals() }
 
-// go2lean:sequence testSwitchConversion
+// countersign:sequence testSwitchConversion
 func SeqTestSwitchConversion() bool { return testSwitchConversion() }
 
-// go2lean:sequence testSwitchDefaultTrue
+// countersign:sequence testSwitchDefaultTrue
 func SeqTestSwitchDefaultTrue() bool { return testSwitchDefaultTrue() }
 
-// go2lean:sequence testSwitchMultiple
+// countersign:sequence testSwitchMultiple
 func SeqTestSwitchMultiple() bool { return testSwitchMultiple() }
 
-// go2lean:sequence testSwitchVal
+// countersign:sequence testSwitchVal
 func SeqTestSwitchVal() bool { return testSwitchVal() }
 
-// go2lean:sequence testSyncMapDeleteSwap
+// countersign:sequence testSyncMapDeleteSwap
 func SeqTestSyncMapDeleteSwap() bool { return testSyncMapDeleteSwap() }
 
-// go2lean:sequence testSyncMapEmpty
+// countersign:sequence testSyncMapEmpty
 func SeqTestSyncMapEmpty() bool { return testSyncMapEmpty() }
 
-// go2lean:sequence testSyncMapGlobal
+// countersign:sequence testSyncMapGlobal
 func SeqTestSyncMapGlobal() bool { return testSyncMapGlobal() }
 
-// go2lean:sequence testSyncMapLoadOrStore
+// countersign:sequence testSyncMapLoadOrStore
 func SeqTestSyncMapLoadOrStore() bool { return testSyncMapLoadOrStore() }
 
-// go2lean:sequence testSyncMapStoreLoad
+// countersign:sequence testSyncMapStoreLoad
 func SeqTestSyncMapStoreLoad() bool { return testSyncMapStoreLoad() }
 
-// go2lean:sequence testTimeAddSub
+// countersign:sequence testTimeAddSub
 func SeqTestTimeAddSub() bool { return testTimeAddSub() }
 
-// go2lean:sequence testTimeFormatLayouts
+// countersign:sequence testTimeFormatLayouts
 func SeqTestTimeFormatLayouts() bool { return testTimeFormatLayouts() }
 
-// go2lean:sequence testTimeFormatNowLength
+// countersign:sequence testTimeFormatNowLength
 func SeqTestTimeFormatNowLength() bool { return testTimeFormatNowLength() }
 
-// go2lean:sequence testTimeFormatRFC1123
+// countersign:sequence testTimeFormatRFC1123
 func SeqTestTimeFormatRFC1123() bool { return testTimeFormatRFC1123() }
 
-// go2lean:sequence testTimeNowMonotone
+// countersign:sequence testTimeNowMonotone
 func SeqTestTimeNowMonotone() bool { return testTimeNowMonotone() }
 
-// go2lean:sequence testTimeUntil
+// countersign:sequence testTimeUntil
 func SeqTestTimeUntil() bool { return testTimeUntil() }
 
-// go2lean:sequence testTypeAssertionInterface
+// countersign:sequence testTypeAssertionInterface
 func SeqTestTypeAssertionInterface() bool { return testTypeAssertionInterface() }
 
-// go2lean:sequence testU32Len
+// countersign:sequence testU32Len
 func SeqTestU32Len() bool { return testU32Len() }
 
-// go2lean:sequence testU32NewtypeLen
+// countersign:sequence testU32NewtypeLen
 func SeqTestU32NewtypeLen() bool { return testU32NewtypeLen() }
 
-// go2lean:sequence testU32ToU64
+// countersign:sequence testU32ToU64
 func SeqTestU32ToU64() bool { return testU32ToU64() }
 
-// go2lean:sequence testU64ToU32
+// countersign:sequence testU64ToU32
 func SeqTestU64ToU32() bool { return testU64ToU32() }
 
-// go2lean:sequence testUint32Untyped
+// countersign:sequence testUint32Untyped
 func SeqTestUint32Untyped() bool { return testUint32Untyped() }
 
-// go2lean:sequence testUnicodeLetterTables
+// countersign:sequence testUnicodeLetterTables
 func SeqTestUnicodeLetterTables() bool { return testUnicodeLetterTables() }
 
-// go2lean:sequence testUnicodeUpperLower
+// countersign:sequence testUnicodeUpperLower
 func SeqTestUnicodeUpperLower() bool { return testUnicodeUpperLower() }
 
-// go2lean:sequence testUnsafeBytesToString
+// countersign:sequence testUnsafeBytesToString
 func SeqTestUnsafeBytesToString() bool { return testUnsafeBytesToString() }
 
-// go2lean:sequence testUnsafeHeaderFields
+// countersign:sequence testUnsafeHeaderFields
 func SeqTestUnsafeHeaderFields() bool { return testUnsafeHeaderFields() }
 
-// go2lean:sequence testUnsafeReflectHeader
+// countersign:sequence testUnsafeReflectHeader
 func SeqTestUnsafeReflectHeader() bool { return testUnsafeReflectHeader() }
 
-// go2lean:sequence testUnsafeStringHeaderToBytes
+// countersign:sequence testUnsafeStringHeaderToBytes
 func SeqTestUnsafeStringHeaderToBytes() bool { return testUnsafeStringHeaderToBytes() }
 
-// go2lean:sequence testUnsetenv
+// countersign:sequence testUnsetenv
 func SeqTestUnsetenv() bool { return testUnsetenv() }
 
-// go2lean:sequence testWaitGroupWaits
+// countersign:sequence testWaitGroupWaits
 func SeqTestWaitGroupWaits() bool { return testWaitGroupWaits() }
 
-// go2lean:sequence testsUseLocks
+// countersign:sequence testsUseLocks
 func SeqTestsUseLocks() bool { return testsUseLocks() }

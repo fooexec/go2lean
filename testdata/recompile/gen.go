@@ -1,4 +1,4 @@
-// Command gen writes the differential check of go2lean's regexp compiler
+// Command gen writes the differential check of countersign's regexp compiler
 // (reCompile, for patterns built at run time, #46) against Go: Check.lean
 // runs the model's compiler and search on every pattern and string, and
 // expected.txt holds Go's verdicts. scripts/recompile-diff.sh runs it.
@@ -41,7 +41,7 @@ func main() {
 	dir := os.Args[1]
 	lf, _ := os.Create(dir + "/Check.lean")
 	ef, _ := os.Create(dir + "/expected.txt")
-	fmt.Fprintln(lf, "import Go2Lean.Dialect.GoSSA\nopen Go2Lean.GoSSA\n")
+	fmt.Fprintln(lf, "import Countersign.Dialect.GoSSA\nopen Countersign.GoSSA\n")
 	fmt.Fprint(lf, "def pats : List (List Nat) := [")
 	for i, p := range pats {
 		if i > 0 {

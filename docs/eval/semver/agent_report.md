@@ -1,4 +1,4 @@
-# go2lean report: github.com/Masterminds/semver/v3
+# countersign report: github.com/Masterminds/semver/v3
 
 ## 1. Confirmed bugs
 
@@ -88,7 +88,7 @@ A spec-in-Go property that holds only vacuously:
 
 ## Revised specs
 
-I am not including a revised `go2lean_specs_test.go` in this round:
+I am not including a revised `countersign_specs_test.go` in this round:
 
 - The confirmed wildcard counterexample is a real package bug. The spec should keep exercising the full-wildcard `^` and `<=` forms so the fix can be verified.
 - Every other spurious result is a model limitation (unmodeled `regexp`/`fmt`/`strings` calls), not a wrong spec. The fix there is to run with `-deps`, not to weaken the specs.

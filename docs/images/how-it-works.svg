@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="490" viewBox="0 0 1200 490" role="img" aria-labelledby="title desc">
-  <title id="title">go2lean: specs, models, and real replay for Go and C</title>
+  <title id="title">countersign: specs, models, and real replay for Go and C</title>
   <desc id="desc">Humans or an optional agent write specs in Go or C, which compile alongside Go source (through go/ssa) or C source (through LLVM IR) into one Lean model. Built-in specs, such as no-panic checks, enter search directly. Search produces candidate inputs, which are replayed as real code (go test for Go, a C program under AddressSanitizer for C) and classified as confirmed, spurious, or inconclusive. No counterexample found is not a proof of correctness.</desc>
   <!-- Shared with banner.svg: warm paper, sage, terracotta, slate blue. -->
   <defs>

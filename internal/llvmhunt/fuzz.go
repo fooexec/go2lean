@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fooexec/go2lean/internal/contract"
-	llvmfe "github.com/fooexec/go2lean/internal/frontend/llvm"
-	"github.com/fooexec/go2lean/internal/sandbox"
+	"github.com/fooexec/countersign/internal/contract"
+	llvmfe "github.com/fooexec/countersign/internal/frontend/llvm"
+	"github.com/fooexec/countersign/internal/sandbox"
 )
 
 // libFuzzer on the LLVM line (#270): a function whose model search found
@@ -30,17 +30,17 @@ import (
 // parameters cannot be decoded.
 func fuzzHarness(src string, fn llvmfe.Func) (string, error) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "// go2lean libFuzzer target for %s\n#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n", fn.Name)
-	fmt.Fprintf(&b, "#define main go2lean_source_main\n#include %q\n#undef main\n\n", src)
-	b.WriteString(`static const uint8_t *g2l_d;
-static size_t g2l_n;
+	fmt.Fprintf(&b, "// countersign libFuzzer target for %s\n#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n", fn.Name)
+	fmt.Fprintf(&b, "#define main countersign_source_main\n#include %q\n#undef main\n\n", src)
+	b.WriteString(`static const uint8_t *csn_d;
+static size_t csn_n;
 
 /* The next k bytes, little-endian; zero once the input runs out. */
-static uint64_t g2l_take(int k) {
+static uint64_t csn_take(int k) {
   uint64_t v = 0;
   for (int i = 0; i < k; i++) {
     uint64_t c = 0;
-    if (g2l_n > 0) { c = *g2l_d++; g2l_n--; }
+    if (csn_n > 0) { c = *csn_d++; csn_n--; }
     v |= c << (8 * i);
   }
   return v;
@@ -48,26 +48,26 @@ static uint64_t g2l_take(int k) {
 
 /* A length for what follows: up to max, and no more than the bytes left
    (the model's small bound on inputs does not hold the fuzzer back). */
-static size_t g2l_len(size_t elem, size_t max) {
-  size_t n = (size_t)g2l_take(2);
+static size_t csn_len(size_t elem, size_t max) {
+  size_t n = (size_t)csn_take(2);
   if (elem == 0) elem = 1;
-  if (n > g2l_n / elem) n = g2l_n / elem;
+  if (n > csn_n / elem) n = csn_n / elem;
   if (n > max) n = max;
   return n;
 }
 
 /* A C string of up to 4096 bytes. */
-static char *g2l_str(void) {
-  size_t n = g2l_len(1, 4096);
+static char *csn_str(void) {
+  size_t n = csn_len(1, 4096);
   char *s = malloc(n + 1);
-  for (size_t i = 0; i < n; i++) s[i] = (char)g2l_take(1);
+  for (size_t i = 0; i < n; i++) s[i] = (char)csn_take(1);
   s[n] = 0;
   return s;
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-  g2l_d = data;
-  g2l_n = size;
+  csn_d = data;
+  csn_n = size;
 `)
 	var args, frees []string
 	for i, g := range fn.Gens {
@@ -76,25 +76,25 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 		case "int":
 			switch {
 			case g.W == 1:
-				fmt.Fprintf(&b, "  int %s = (int)(g2l_take(1) & 1);\n", v)
+				fmt.Fprintf(&b, "  int %s = (int)(csn_take(1) & 1);\n", v)
 			case g.W == 8 || g.W == 16 || g.W == 32 || g.W == 64:
-				fmt.Fprintf(&b, "  int%d_t %s = (int%d_t)g2l_take(%d);\n", g.W, v, g.W, g.W/8)
+				fmt.Fprintf(&b, "  int%d_t %s = (int%d_t)csn_take(%d);\n", g.W, v, g.W, g.W/8)
 			default:
 				return "", fmt.Errorf("parameter %s: a %d-bit integer", g.Name, g.W)
 			}
 		case "fp":
 			// A small integer, as the model draws it.
-			fmt.Fprintf(&b, "  double %s = (double)(int16_t)g2l_take(2);\n", v)
+			fmt.Fprintf(&b, "  double %s = (double)(int16_t)csn_take(2);\n", v)
 		case "buf":
 			eb := max(g.EB, 1)
 			// malloc of the exact size, so ASan sees a read past the end
 			// (one byte for an empty buffer, which is still not NULL).
-			fmt.Fprintf(&b, "  size_t %s_n = g2l_len(%d, 4096);\n  uint8_t *%s = malloc(%s_n ? %s_n * %d : 1);\n", v, eb, v, v, v, eb)
-			fmt.Fprintf(&b, "  for (size_t i = 0; i < %s_n * %d; i++) %s[i] = (uint8_t)g2l_take(1);\n", v, eb, v)
+			fmt.Fprintf(&b, "  size_t %s_n = csn_len(%d, 4096);\n  uint8_t *%s = malloc(%s_n ? %s_n * %d : 1);\n", v, eb, v, v, v, eb)
+			fmt.Fprintf(&b, "  for (size_t i = 0; i < %s_n * %d; i++) %s[i] = (uint8_t)csn_take(1);\n", v, eb, v)
 			frees = append(frees, v)
 		case "zbuf":
 			eb := max(g.EB, 1)
-			fmt.Fprintf(&b, "  size_t %s_n = g2l_take(1) %% 257;\n  void *%s = calloc(%s_n ? %s_n : 1, %d);\n", v, v, v, v, eb)
+			fmt.Fprintf(&b, "  size_t %s_n = csn_take(1) %% 257;\n  void *%s = calloc(%s_n ? %s_n : 1, %d);\n", v, v, v, v, eb)
 			frees = append(frees, v)
 		case "len":
 			fmt.Fprintf(&b, "  long long %s = (long long)a%d_n;\n", v, g.Of)
@@ -103,7 +103,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 		case "typed":
 			t, _ := g.Ty.(map[string]any)
 			if t["k"] == "str" {
-				fmt.Fprintf(&b, "  char *%s = g2l_str();\n", v)
+				fmt.Fprintf(&b, "  char *%s = csn_str();\n", v)
 				frees = append(frees, v)
 				break
 			}
@@ -115,7 +115,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 				}
 				fmt.Fprintf(&b, "  void *%s = calloc(1, %d);\n", v, n)
 				if inner["k"] == "int" && (n == 1 || n == 2 || n == 4 || n == 8) {
-					fmt.Fprintf(&b, "  *(int%d_t *)%s = (int%d_t)g2l_take(%d);\n", n*8, v, n*8, n)
+					fmt.Fprintf(&b, "  *(int%d_t *)%s = (int%d_t)csn_take(%d);\n", n*8, v, n*8, n)
 				}
 				frees = append(frees, v)
 				break
@@ -172,7 +172,7 @@ func fuzz(ws contract.Workspace, src, key string, fn llvmfe.Func, opts Options) 
 	if err != nil {
 		return &fuzzResult{Skipped: err.Error()}, nil
 	}
-	args := append(append(append([]string{"-g", "-O1", "-DG2L_REPLAY"}, opts.sanitizers(true)...), opts.CFlags...), "-w", harness)
+	args := append(append(append([]string{"-g", "-O1", "-DCSN_REPLAY"}, opts.sanitizers(true)...), opts.CFlags...), "-w", harness)
 	build := exec.Command("clang", append(append(append(args, objs...), "-o", bin, "-lm", "-lpthread"), opts.LDFlags...)...)
 	if out, err := build.CombinedOutput(); err != nil {
 		return &fuzzResult{Skipped: "build failed: " + firstLine(string(out))}, nil

@@ -5,7 +5,7 @@
 // pair, so both ends are the program's own code over channels, which the
 // model covers; only the socket boundary is replaced. A UDP socket is a
 // queue of datagrams in a table of ports (ListenPacket, and Dial of a
-// "udp" network). It is not used by go2lean itself.
+// "udp" network). It is not used by countersign itself.
 package netloop
 
 import (

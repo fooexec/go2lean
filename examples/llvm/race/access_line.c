@@ -12,14 +12,14 @@
  * frontend puts an Instr.loc before an access whose line is not its
  * block's last one.
  */
-#include "g2l.h"
+#include "csn.h"
 
-static g2l_mutex_t mu;
+static csn_mutex_t mu;
 static int x;
 
 static void op(void) {
-  g2l_mutex_lock(&mu);
-  g2l_mutex_unlock(&mu);
+  csn_mutex_lock(&mu);
+  csn_mutex_unlock(&mu);
 }
 
 static void set_x(int v) {
@@ -39,12 +39,12 @@ static void *reader(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t a, b;
+  csn_thread_t a, b;
 
-  g2l_mutex_init(&mu);
-  g2l_thread_create(&a, writer, 0);
-  g2l_thread_create(&b, reader, 0);
-  g2l_thread_join(&a);
-  g2l_thread_join(&b);
+  csn_mutex_init(&mu);
+  csn_thread_create(&a, writer, 0);
+  csn_thread_create(&b, reader, 0);
+  csn_thread_join(&a);
+  csn_thread_join(&b);
   return 0;
 }

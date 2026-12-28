@@ -38,7 +38,7 @@ No bug: nothing at tier 1 in any of the five. Below it:
 ## Specs from the documentation
 
 With templates finding nothing, specs were written from the docs alone
-(the [go2lean-spec skill](../../.claude/skills/go2lean-spec/SKILL.md)),
+(the [countersign-spec skill](../../.claude/skills/countersign-spec/SKILL.md)),
 for the routers many services stand on.
 
 - **httprouter's `CleanPath`.** Its doc calls it "the URL version of
@@ -49,7 +49,7 @@ for the routers many services stand on.
 - **gin's routing tree** ([gin-gonic/gin](https://github.com/gin-gonic/gin)
   `0f09c3a`). A sequence spec encodes the four rules of docs/doc.md,
   "Parameters in path", over the order the routes are added and the
-  request. go2lean found a violation at trial 1, confirmed in Go: with
+  request. countersign found a violation at trial 1, confirmed in Go: with
   `/user/:name`, `/user/:name/*action` and `/user/groups`, a request for
   `/user/groups/x` is served by `/user/:name/*action` (`name=groups`),
   where the doc says "Routes starting with /user/groups are never
@@ -67,7 +67,7 @@ for the routers many services stand on.
 - **gin's `AsciiJSON`.** The doc: "Generates ASCII-only JSON with escaped
   non-ASCII characters". The spec renders a string drawn from a table of
   characters and checks the output is ASCII and decodes back to the same
-  string. go2lean found a violation at trial 2, confirmed in Go: a
+  string. countersign found a violation at trial 2, confirmed in Go: a
   character above U+FFFF is written as `\u` and five hex digits, so `😀`
   becomes `"\u1f600"`, which every JSON parser reads as `"ὠ0"`; `𝄞`
   becomes `"ᴑe"`. The escape must be a UTF-16 surrogate pair

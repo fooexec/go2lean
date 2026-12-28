@@ -1,25 +1,25 @@
 # Languages compiled to LLVM
 
-*Partly built: specs in C work (`go2lean llvm`, `examples/llvm/spec.c`),
+*Partly built: specs in C work (`countersign llvm`, `examples/llvm/spec.c`),
 with the heap, the string functions, floats and typed inputs modelled
-(#269, #270), and `go2lean agent` writes them. Advisory specs ran on cJSON
+(#269, #270), and `countersign agent` writes them. Advisory specs ran on cJSON
 (L3, [c-api-memory.md](c-api-memory.md)). libFuzzer runs on what the model
-search does not settle (`go2lean llvm -fuzz`, L2). Rust (L4) is next.*
+search does not settle (`countersign llvm -fuzz`, L2). Rust (L4) is next.*
 
 ## Binding
 
 A spec is written in the target's own language, next to the code it
-checks, and compiled with it into the same IR. go2lean sees one more
+checks, and compiled with it into the same IR. countersign sees one more
 function that returns a bool, whatever language it came from.
 
 | language | spec function | marker |
 |---|---|---|
-| C, C++ | `int spec_f(args...)`: calls the code and returns non-zero when the property holds (built) | `__attribute__((annotate("go2lean:spec")))` |
-| Rust | `fn spec_f(args..., ret) -> bool` | `#[go2lean::spec(f)]`: a procedural macro that emits `#[no_mangle]` and the same annotation |
+| C, C++ | `int spec_f(args...)`: calls the code and returns non-zero when the property holds (built) | `__attribute__((annotate("countersign:spec")))` |
+| Rust | `fn spec_f(args..., ret) -> bool` | `#[countersign::spec(f)]`: a procedural macro that emits `#[no_mangle]` and the same annotation |
 | any LLVM language | a function returning `i1` | an entry in `llvm.global.annotations` naming the target |
 
 The marker always ends as an entry in `llvm.global.annotations`, which is
-the one thing go2lean reads.
+the one thing countersign reads.
 
 The two checking tools mirror the Go binding:
 - **Fuzzer:** libFuzzer (built for C: `-fuzz`), which every LLVM language can link. It is to this

@@ -11,8 +11,8 @@ cd "$(dirname "$0")/.."
 WS=${1:?workspace}
 rm -rf "$WS"; mkdir -p "$WS"
 go test -count=1 ./testdata/goosesem > "$WS/go.log"
-go build -o "$WS/g2l" ./cmd/go2lean
-"$WS/g2l" run -deps -specs-only -budget 0 -prove=false -workspace "$WS" ./testdata/goosesem > "$WS/run.log" 2>&1
+go build -o "$WS/csn" ./cmd/countersign
+"$WS/csn" run -deps -specs-only -budget 0 -prove=false -workspace "$WS" ./testdata/goosesem > "$WS/run.log" 2>&1
 python3 scripts/sem-diff.py "$WS" > "$WS/outcomes.txt"
 expected=testdata/goosesem/expected.txt
 if [ "${2:-}" = -update ]; then

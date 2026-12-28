@@ -8,7 +8,7 @@
 // set; one it never set reads the real environment, which the model does
 // not know (havoc). A file the program wrote reads back; a path it never
 // wrote or made is assumed not to exist, as in the replay's sandbox, and
-// the run records the assumption. It is not used by go2lean itself.
+// the run records the assumption. It is not used by countersign itself.
 package osmodel
 
 import (
@@ -45,9 +45,9 @@ func absent(p string) bool {
 	return false
 }
 
-// go2leanAssume records an assumption on the run that reaches it (the
+// countersignAssume records an assumption on the run that reaches it (the
 // frontend lowers the call; it does nothing in Go).
-func go2leanAssume(note string) {}
+func countersignAssume(note string) {}
 
 // LookupEnv is os.LookupEnv: the program's own value, else the real
 // environment's.
@@ -172,7 +172,7 @@ func ReadFile(name string) ([]byte, error) {
 		return nil, &os.PathError{Op: "read", Path: name, Err: errIsDir{}}
 	}
 	if !absent(name) {
-		go2leanAssume("os.ReadFile: assumed the file does not exist (the model's file system holds what the program wrote)")
+		countersignAssume("os.ReadFile: assumed the file does not exist (the model's file system holds what the program wrote)")
 	}
 	return nil, &os.PathError{Op: "open", Path: name, Err: errNotExist{}}
 }
@@ -217,7 +217,7 @@ func Remove(name string) error {
 		return nil
 	}
 	if !absent(name) {
-		go2leanAssume("os.Remove: assumed the file does not exist (the model's file system holds what the program wrote)")
+		countersignAssume("os.Remove: assumed the file does not exist (the model's file system holds what the program wrote)")
 	}
 	return &os.PathError{Op: "remove", Path: name, Err: errNotExist{}}
 }
@@ -287,7 +287,7 @@ func Stat(name string) (os.FileInfo, error) {
 		return fileInfo{name: base(name), dir: true}, nil
 	}
 	if !absent(name) {
-		go2leanAssume("os.Stat: assumed the file does not exist (the model's file system holds what the program wrote)")
+		countersignAssume("os.Stat: assumed the file does not exist (the model's file system holds what the program wrote)")
 	}
 	return nil, &os.PathError{Op: "stat", Path: name, Err: errNotExist{}}
 }

@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fooexec/go2lean/internal/contract"
-	"github.com/fooexec/go2lean/internal/lockspec"
+	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/countersign/internal/lockspec"
 )
 
 // Calibration (#315 P3): a spec written for a candidate drafted from a fix
@@ -238,12 +238,12 @@ func runAt(module, pkg, name string, src []byte, rev string, specs []string, run
 	return run(wt, pkg, name, specs)
 }
 
-// GoRunner runs go2lean (the binary at bin) on the package, specs only,
+// GoRunner runs countersign (the binary at bin) on the package, specs only,
 // with the extra run flags (a larger search budget, say), and reads each
 // spec's result from the workspace.
 func GoRunner(bin string, extra ...string) Runner {
 	return func(dir, pkg, _ string, specs []string) (map[string]Result, error) {
-		ws, err := os.MkdirTemp("", "go2lean-calibrate-")
+		ws, err := os.MkdirTemp("", "countersign-calibrate-")
 		if err != nil {
 			return nil, err
 		}
@@ -340,17 +340,17 @@ func Outcomes(ws contract.Workspace, specs []string) map[string]Result {
 	return res
 }
 
-// LLVMRunner runs go2lean's C line (the binary at bin, from the go2lean
+// LLVMRunner runs countersign's C line (the binary at bin, from the countersign
 // checkout root) on the spec file, memory errors only, with the extra
 // flags (-cflags, -ldflags, -maxlen, -fuzz), and reads each spec's result.
 func LLVMRunner(bin, root string, extra ...string) Runner {
 	return func(dir, pkg, file string, specs []string) (map[string]Result, error) {
-		ws, err := os.MkdirTemp("", "go2lean-calibrate-")
+		ws, err := os.MkdirTemp("", "countersign-calibrate-")
 		if err != nil {
 			return nil, err
 		}
 		defer os.RemoveAll(ws)
-		args := append([]string{"llvm", "-memory", "-specs-only", "-workspace", ws, "-go2lean-root", root}, extra...)
+		args := append([]string{"llvm", "-memory", "-specs-only", "-workspace", ws, "-countersign-root", root}, extra...)
 		args = append(args, filepath.Join(dir, pkg, file))
 		cmd := exec.Command(bin, args...)
 		out, runErr := cmd.CombinedOutput()
@@ -620,7 +620,7 @@ func runReverted(module, pkg, name, before, after string, specs []string, run Ru
 	if err != nil {
 		return nil, err
 	}
-	pf, err := os.CreateTemp("", "go2lean-revert-*.patch")
+	pf, err := os.CreateTemp("", "countersign-revert-*.patch")
 	if err != nil {
 		return nil, err
 	}

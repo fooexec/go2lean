@@ -192,13 +192,13 @@ func cDefs(src []byte) []cDef {
 }
 
 // cSpecsByCandidate reads a C spec file: the spec functions (marked
-// annotate("go2lean:spec"), directly or through a SPEC macro) each
+// annotate("countersign:spec"), directly or through a SPEC macro) each
 // candidate's comment above them names.
 func cSpecsByCandidate(src []byte) map[string][]string {
 	lines := strings.Split(string(src), "\n")
 	out := map[string][]string{}
 	for _, d := range cDefs(src) {
-		if !strings.Contains(d.header, "SPEC") && !strings.Contains(d.header, "go2lean:spec") {
+		if !strings.Contains(d.header, "SPEC") && !strings.Contains(d.header, "countersign:spec") {
 			continue
 		}
 		// The comment just above the header.

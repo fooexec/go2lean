@@ -76,7 +76,7 @@ func TestRunHidesHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret, err := os.CreateTemp(home, "go2lean-private-test-")
+	secret, err := os.CreateTemp(home, "countersign-private-test-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,8 +93,8 @@ func TestRunHidesHostCredentials(t *testing.T) {
 	if Mode() != ModeBwrap {
 		t.Skip("requires bwrap")
 	}
-	t.Setenv("GO2LEAN_TEST_SECRET", "must-not-reach-replay")
-	out, stderr, exit, err := Run("/bin/sh", "", []string{"-c", `test -z "$GO2LEAN_TEST_SECRET" && echo scrubbed`}, nil, Default)
+	t.Setenv("COUNTERSIGN_TEST_SECRET", "must-not-reach-replay")
+	out, stderr, exit, err := Run("/bin/sh", "", []string{"-c", `test -z "$COUNTERSIGN_TEST_SECRET" && echo scrubbed`}, nil, Default)
 	if err != nil || exit != 0 || !strings.Contains(out, "scrubbed") {
 		t.Fatalf("host environment exposed: %v exit=%d stdout=%s stderr=%s", err, exit, out, stderr)
 	}

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/go2lean/internal/contract"
-	"github.com/fooexec/go2lean/internal/ir"
+	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/countersign/internal/ir"
 )
 
 // The results of unmodelled calls stay within their callee's documented
@@ -205,16 +205,16 @@ func G(q *bx.U) int { return q.N }
 
 // TestTestHelpersLeftOut: a test file's helper is not translated, nor the
 // package only it imports (#222); a spec, the helper it calls, and
-// go2lean's own files are.
+// countersign's own files are.
 func TestTestHelpersLeftOut(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
-		"go.mod":                      "module example.com/m\n\ngo 1.22\n",
-		"util/u.go":                   "package util\n\nfunc Help(n int) int { return n + 1 }\n",
-		"m.go":                        "package m\n\nfunc F(n int) int { return n * 2 }\n",
-		"m_test.go":                   "package m\n\nimport \"example.com/m/util\"\n\nfunc helper(n int) int { return util.Help(n) }\n",
-		"spec_test.go":                "package m\n\nfunc twice(n int) int { return n + n }\n\n// go2lean:spec F\nfunc SpecF(n, ret int) bool { return ret == twice(n) }\n",
-		"zz_go2lean_generics_test.go": "package m\n\nfunc Go2LeanGen_X() int { return F(1) }\n",
+		"go.mod":                          "module example.com/m\n\ngo 1.22\n",
+		"util/u.go":                       "package util\n\nfunc Help(n int) int { return n + 1 }\n",
+		"m.go":                            "package m\n\nfunc F(n int) int { return n * 2 }\n",
+		"m_test.go":                       "package m\n\nimport \"example.com/m/util\"\n\nfunc helper(n int) int { return util.Help(n) }\n",
+		"spec_test.go":                    "package m\n\nfunc twice(n int) int { return n + n }\n\n// countersign:spec F\nfunc SpecF(n, ret int) bool { return ret == twice(n) }\n",
+		"zz_countersign_generics_test.go": "package m\n\nfunc CountersignGen_X() int { return F(1) }\n",
 	}
 	for name, src := range files {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
@@ -234,7 +234,7 @@ func TestTestHelpersLeftOut(t *testing.T) {
 			have[p.Package+"."+f.Name] = true
 		}
 	}
-	for _, want := range []string{"example.com/m.F", "example.com/m.SpecF", "example.com/m.twice", "example.com/m.Go2LeanGen_X"} {
+	for _, want := range []string{"example.com/m.F", "example.com/m.SpecF", "example.com/m.twice", "example.com/m.CountersignGen_X"} {
 		if !have[want] {
 			t.Errorf("%s not translated; have %v", want, have)
 		}

@@ -7,7 +7,7 @@
  */
 #include <stdlib.h>
 
-#include "g2l_kernel.h"
+#include "csn_kernel.h"
 
 struct req {
   int n;
@@ -29,12 +29,12 @@ static void *submit(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t t;
+  csn_thread_t t;
   struct req *r = calloc(1, sizeof *r);
 
   INIT_WORK(&r->w, req_work);
-  g2l_thread_create(&t, submit, r);
-  g2l_thread_join(&t);
-  g2l_work_drain();
+  csn_thread_create(&t, submit, r);
+  csn_thread_join(&t);
+  csn_work_drain();
   return 0;
 }

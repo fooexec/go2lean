@@ -1,8 +1,8 @@
-# Evaluation 5: go2lean's search against go test -fuzz, same specs
+# Evaluation 5: countersign's search against go test -fuzz, same specs
 
-Issue #37 asks what go2lean adds over simpler ways of finding defects. A
+Issue #37 asks what countersign adds over simpler ways of finding defects. A
 spec helps every method that can run it, so this run holds the spec fixed
-and compares only what searches it: go2lean's model search (code
+and compares only what searches it: countersign's model search (code
 constants, small exhaustive domains, then replay in real Go) against
 Go's native fuzzer. This page is the protocol, committed before any spec
 is written; results are added afterwards and the protocol is not edited
@@ -39,10 +39,10 @@ Real wrong-result defects, from fix commits of open-source Go libraries:
 For each case, one spec of the target, written by one writer (Claude, in
 the session that runs the evaluation):
 - from the parent commit's documentation, signatures and types, or the
-  reference, with the skill `.claude/skills/go2lean-spec`;
+  reference, with the skill `.claude/skills/countersign-spec`;
 - without reading the target's body, the fix, its test, the commit log
   after the parent, or the issue tracker;
-- as a `go2lean:spec` function in a `_test.go` file of the target's
+- as a `countersign:spec` function in a `_test.go` file of the target's
   package, the documentation line it encodes quoted in its comment.
 
 The writer knows the target has a defect; that is the same for both
@@ -54,13 +54,13 @@ recorded as such and the case counts as not found by both arms.
 Both arms get the same spec file, on the parent commit, on the same
 machine, one after the other.
 
-- **A, go2lean.** `go2lean run -deps -budget 300 -prove=false`, the
+- **A, countersign.** `countersign run -deps -budget 300 -prove=false`, the
   target's package only. Found: a confirmed counterexample of the spec.
-- **B, fuzz.** `go2lean fuzz -fuzztime 5m` on the same spec. Found: a
+- **B, fuzz.** `countersign fuzz -fuzztime 5m` on the same spec. Found: a
   failing input of the spec.
 
 Seeds: B starts from the package's existing fuzz corpus
-(`testdata/fuzz`), if any; `go2lean fuzz` adds none. A draws from the
+(`testdata/fuzz`), if any; `countersign fuzz` adds none. A draws from the
 code's constants and the spec's literals. That difference is part of what
 is measured: it is how each tool ships.
 
@@ -89,7 +89,7 @@ If A finds nothing B misses, that is the result.
 
 ## Tool
 
-go2lean frozen at the commit that adds this page, built once into a
+countersign frozen at the commit that adds this page, built once into a
 separate binary. Go and Lean as in the earlier evaluations.
 
 ## Cost
@@ -110,7 +110,7 @@ holds at the fix commit (`score.sh` replays it there).
 
 | | cases |
 |---|---|
-| found by A (go2lean) | 7 |
+| found by A (countersign) | 7 |
 | found by B (fuzz) | 11 (3 of them floats) |
 | both | 4: c029, c032, c056, c094 |
 | A only | 3: c053, c108, c121 |
@@ -152,13 +152,13 @@ Floats: A found none of the three float defects; B found all three.
   field ("omit the scheme's default port", "testParseExtensions"), so those
   specs were not fully blind. Both arms got the same spec. One gjson body
   was glimpsed (two lines of `GetMany`) while reading its docs.
-- `go2lean fuzz` skips specs of variadic targets: for c015 and c094, B is a
+- `countersign fuzz` skips specs of variadic targets: for c015 and c094, B is a
   hand-written fuzz target over the same spec (`search-vs-fuzz/manual/`, as `.go.txt`),
   fuzzed 5 minutes.
 - Old test files fail Go 1.24's `vet`, which `go test` runs: in 7 cases the
   replay (A) and the fuzzing build (B) failed. They were rerun with
   `GOFLAGS=-vet=off`; c104 also with the right import path.
-- c118's A run hit the 30-minute limit: `go2lean run` searches every
+- c118's A run hit the 30-minute limit: `countersign run` searches every
   template property of the package with the same budget before the spec.
 
 ### Tool issues (stage 1 and harness, from this run)
@@ -167,8 +167,8 @@ Floats: A found none of the three float defects; B found all three.
    havoc-dependent fallback after a clean search found nothing).
 2. `go test`'s vet is not turned off in the replay and the fuzz export; the
    failure is reported as "the target exited" (7 cases).
-3. `go2lean fuzz` skips variadic targets (2 cases).
-4. `go2lean run` cannot be limited to the specs; template properties take
+3. `countersign fuzz` skips variadic targets (2 cases).
+4. `countersign run` cannot be limited to the specs; template properties take
    the budget first (c118 timed out, c024 took 12 minutes).
 5. The model runs out of fuel on byte-wise parsers (`ansi.Truncate`: 1940 of
    2000 trials).
@@ -181,24 +181,24 @@ Floats: A found none of the three float defects; B found all three.
 ### What this says about the question
 
 On the same specs, Go's fuzzer found more defects (11 against 7), all of
-the float ones, and none of its finds were model artifacts. go2lean found 3
+the float ones, and none of its finds were model artifacts. countersign found 3
 that the fuzzer did not reach within 5 minutes; each needed a specific
 combination of literals. The larger lesson is that both searches mostly
-stopped at the wrong thing: model artifacts for go2lean, wrong specs for the
+stopped at the wrong thing: model artifacts for countersign, wrong specs for the
 fuzzer. Closing the model gaps on the targets' paths, and checking specs
 against trivial inputs before searching, would have changed more outcomes
 than either search.
 
 ## Rerun after the fixes (2026-10-28)
 
-The same 29 cases and specs, with go2lean at `c2d5416` (#41: vet off in
-the harness, `package_build_error`, variadic targets in `go2lean fuzz`,
+The same 29 cases and specs, with countersign at `c2d5416` (#41: vet off in
+the harness, `package_build_error`, variadic targets in `countersign fuzz`,
 `-specs-only`, `encoding/binary` from source), A with `-specs-only`.
 Scores per case: `search-vs-fuzz/rerun-scores.txt`.
 
 | | first run | rerun |
 |---|---|---|
-| found by A (go2lean) | 7 | 9 |
+| found by A (countersign) | 7 | 9 |
 | found by B (fuzz) | 11 | 14 |
 | both | 4 | 8 |
 | A only | 3 | 1 (c108) |
@@ -212,7 +212,7 @@ Scores per case: `search-vs-fuzz/rerun-scores.txt`.
   `strings.Builder`.
 
 The conclusion stands: on functional defects, with the same specs, Go's
-fuzzer finds as much or more, and go2lean's own contribution is the rare
+fuzzer finds as much or more, and countersign's own contribution is the rare
 defect that needs a combination of literals. The next question is
 concurrency, where a fuzzer does not vary schedules
 (docs/eval/conc-recent.md).
@@ -267,7 +267,7 @@ with `-specs-only` (`run46.sh`, a tool at #152's head):
 | c088 (`BlendHcl`) | – (every trial stuck at `math.Mod`) | **FOUND** at trial 1 (t = 1.0) |
 
 c039 and c088 were two of the fuzzer's seven "B only" finds in the first
-run: go2lean finds them now. Of #46's ledger, four cases remain
+run: countersign finds them now. Of #46's ledger, four cases remain
 spurious, each on its own gap (above).
 
 ### Tables keyed by arrays (#46, c022, 2026-11-04)

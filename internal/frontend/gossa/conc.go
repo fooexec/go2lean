@@ -7,8 +7,8 @@ import (
 
 	"golang.org/x/tools/go/ssa"
 
-	"github.com/fooexec/go2lean/internal/contract"
-	"github.com/fooexec/go2lean/internal/ir"
+	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/countersign/internal/ir"
 )
 
 // The parts of `context`, `time` and `sync.Cond` the concurrent machine

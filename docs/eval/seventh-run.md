@@ -1,6 +1,6 @@
 # Seventh run on unseen projects (2026-11-14)
 
-Same protocol as the [sixth run](sixth-run.md): `go2lean run ./...` with
+Same protocol as the [sixth run](sixth-run.md): `countersign run ./...` with
 the default flags and a one-hour cap, Go 1.26.6, tool frozen at
 `14bd878`. Five more parsers, chosen for having no fuzz targets of their
 own.

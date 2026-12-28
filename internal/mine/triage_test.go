@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fooexec/go2lean/internal/fuzzexport"
+	"github.com/fooexec/countersign/internal/fuzzexport"
 )
 
 func TestTriageLabel(t *testing.T) {
@@ -42,7 +42,7 @@ func TestMatchesSpecName(t *testing.T) {
 }
 
 // TestTriageOne drives TriageOne with fake Fuzzer/Replayer functions, so
-// it checks the classification and dedup logic without a real go2lean
+// it checks the classification and dedup logic without a real countersign
 // binary or fuzzing.
 func TestTriageOne(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
@@ -179,7 +179,7 @@ func TestTriageOneBuildErr(t *testing.T) {
 		if strings.Contains(root, "-before") {
 			return []classFound{{spec: "SpecParseShort", result: fuzzexport.Result{Status: "violated", Class: "a"}}}, ""
 		}
-		return nil, "go2lean run: the fix changed a signature"
+		return nil, "countersign run: the fix changed a signature"
 	}
 	replayCalled := false
 	replay := func(root, pkg, name string, src []byte, specName string, r fuzzexport.Result, corpus []byte) (string, string) {
@@ -204,7 +204,7 @@ func TestTriageOneBuildErr(t *testing.T) {
 // TestTriage wires Triage's candidate selection (as TestCalibrate does
 // for Calibrate), with a fake Fuzzer/Replayer substituted in by calling
 // TriageOne directly per candidate (Triage itself always builds the real
-// GoFuzzer/GoReplayer, exercised by the go2lean binary in integration,
+// GoFuzzer/GoReplayer, exercised by the countersign binary in integration,
 // not here).
 func TestTriage(t *testing.T) {
 	spec := filepath.Join(t.TempDir(), "specs_test.go")

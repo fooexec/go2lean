@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/fooexec/go2lean/internal/lockspec"
+	"github.com/fooexec/countersign/internal/lockspec"
 )
 
 // The accesses of a compiled file, and what is read from them: a rule's

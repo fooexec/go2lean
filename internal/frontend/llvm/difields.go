@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fooexec/go2lean/internal/lockspec"
+	"github.com/fooexec/countersign/internal/lockspec"
 )
 
 // Lock disciplines (#410): every access of a kind to a struct field holds

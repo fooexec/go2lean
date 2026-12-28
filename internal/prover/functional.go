@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/fooexec/go2lean/internal/contract"
-	"github.com/fooexec/go2lean/internal/sandbox"
+	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/countersign/internal/sandbox"
 )
 
 // A Goal is a functional property of one function, for every input: every
@@ -23,8 +23,8 @@ import (
 // slice as a `List (BitVec w)` of its elements), `ret` (the result) and
 // `s'` (the state the run ends in).
 //
-// The theorem go2lean states for it is the function's contract in
-// `Go2Lean.Proof.WP` (`wpFun`), so a proved goal is also what a caller's
+// The theorem countersign states for it is the function's contract in
+// `Countersign.Proof.WP` (`wpFun`), so a proved goal is also what a caller's
 // proof applies at a call: goals are proved in order, each with the ones
 // before it as contracts.
 type Goal struct {
@@ -32,7 +32,7 @@ type Goal struct {
 	// Name is the theorem's name; default the spec's name, or Func_spec.
 	Name string `json:"name,omitempty"`
 	Post string `json:"post,omitempty"`
-	// Spec names a `go2lean:spec` function of Func to take as the
+	// Spec names a `countersign:spec` function of Func to take as the
 	// postcondition instead of Post: the spec, run in the model on the
 	// arguments and the result from the state the run ends in, returns
 	// true whenever it returns (SpecPost). The theorem is then about the
@@ -41,7 +41,7 @@ type Goal struct {
 	SpecFid int    `json:"-"` // the spec's model id, set by the caller (SpecPost)
 	// Empty names the slice and string parameters the goal takes nil or
 	// empty (`.slice 0 0 0 0`, `.str 0 0 0`), which the theorem for a
-	// non-nil one does not cover: the companions go2lean adds (Companions).
+	// non-nil one does not cover: the companions countersign adds (Companions).
 	Empty []string `json:"empty,omitempty"`
 	// EmptyPost is the companions' postcondition, when Post speaks of
 	// what a nil slice does not have (its backing array); default Post.
@@ -84,7 +84,7 @@ func statement(abi *contract.ABI, fid int, name, post, prog string, empty []stri
 	}
 	var binders, args, lets []string
 	// Values the model does not know are values of their Go type.
-	hyps := []string{fmt.Sprintf("(h_hv : _root_.Go2Lean.GoSSA.WP.HavocTyped %s.havocWidths hv)", prog)}
+	hyps := []string{fmt.Sprintf("(h_hv : _root_.Countersign.GoSSA.WP.HavocTyped %s.havocWidths hv)", prog)}
 	for _, p := range abi.Params {
 		x := LeanName(p.Go)
 		if x == "" || x == "_" {
@@ -121,7 +121,7 @@ func statement(abi *contract.ABI, fid int, name, post, prog string, empty []stri
 			args = append(args, fmt.Sprintf(".slice %[1]s_ref 0 %[1]s_len %[1]s_len", x))
 		case p.Kind == contract.ABIString:
 			// A string: its bytes in the heap object at x_ref, from offset 0.
-			// The empty string go2lean builds is `.str 0 0 0` (Empty).
+			// The empty string countersign builds is `.str 0 0 0` (Empty).
 			binders = append(binders, fmt.Sprintf("(%[1]s : List (BitVec 8)) (%[1]s_len : BitVec 64) (%[1]s_ref : Nat)", x))
 			hyps = append(hyps,
 				fmt.Sprintf("(h_%[1]s_len : %[1]s_len.toInt = %[1]s.length)", x),
@@ -141,7 +141,7 @@ func statement(abi *contract.ABI, fid int, name, post, prog string, empty []stri
 	// its Go type: a value the model does not know is any such value. No
 	// under-approximation taken (s'.assumed), from a state that had taken
 	// none.
-	return fmt.Sprintf("theorem %s (orc : Oracle) (hv : Havoc Val) %s\n    %s :\n    _root_.Go2Lean.GoSSA.WP.wpFun %s orc hv %d [%s]\n      (fun ret s' => s'.assumed = #[] ∧ (%s%s)) s",
+	return fmt.Sprintf("theorem %s (orc : Oracle) (hv : Havoc Val) %s\n    %s :\n    _root_.Countersign.GoSSA.WP.wpFun %s orc hv %d [%s]\n      (fun ret s' => s'.assumed = #[] ∧ (%s%s)) s",
 		name, strings.Join(binders, " "), strings.Join(hyps, " "), prog, fid, strings.Join(args, ", "), strings.Join(lets, ""), post), nil
 }
 
@@ -224,7 +224,7 @@ func SpecPost(abi *contract.ABI, module string, sid int) (string, error) {
 		}
 		args += "ret"
 	}
-	return fmt.Sprintf("_root_.Go2Lean.GoSSA.WP.wpFun _root_.%s.prog orc hv %d [%s] (fun r s'' => r = .bool true ∧ s''.assumed = #[]) s'", module, sid, args), nil
+	return fmt.Sprintf("_root_.Countersign.GoSSA.WP.wpFun _root_.%s.prog orc hv %d [%s] (fun r s'' => r = .bool true ∧ s''.assumed = #[]) s'", module, sid, args), nil
 }
 
 // reserved are the names the statement binds itself and the Lean keywords
@@ -283,7 +283,7 @@ type File struct {
 
 // Namespace is the namespace a package's theorems are stated in.
 func Namespace(report *contract.ModelReport) string {
-	return "Go2Lean.Proofs.Functional." + ident.ReplaceAllString(contract.PackageKey(report.Package), "_")
+	return "Countersign.Proofs.Functional." + ident.ReplaceAllString(contract.PackageKey(report.Package), "_")
 }
 
 // FunctionalFile writes the theorems of the goals, in order, into one file
@@ -400,7 +400,7 @@ func solutionText(report *contract.ModelReport, goals []Goal, abis []*contract.A
 
 // ChallengeText is what the judge holds a solution to: the statements of
 // the goals at the indices in judged, each with `sorry`, generated by
-// go2lean alone (no prelude, no lookup equation, nothing an agent wrote).
+// countersign alone (no prelude, no lookup equation, nothing an agent wrote).
 func ChallengeText(report *contract.ModelReport, goals []Goal, abis []*contract.ABI, fids []int, judged []int) (string, error) {
 	var b strings.Builder
 	b.WriteString(fileHeader(report, goals, fids, false))
@@ -420,16 +420,16 @@ func ChallengeText(report *contract.ModelReport, goals []Goal, abis []*contract.
 // functions and specs.
 func fileHeader(report *contract.ModelReport, goals []Goal, fids []int, lookups bool) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, `import Go2Lean.Proof.Simp
-import Go2Lean.Proof.Tactic
+	fmt.Fprintf(&b, `import Countersign.Proof.Simp
+import Countersign.Proof.Tactic
 import %[1]s
 
-/-! Generated by go2lean prove: functional theorems of package %[2]s. Each
+/-! Generated by countersign prove: functional theorems of package %[2]s. Each
 is the function's contract for every oracle and havoc function (partial
 correctness: every run that ends returns without panicking and without an
 under-approximation, in a state satisfying the postcondition). -/
 
-open Go2Lean.SSA Go2Lean.GoSSA Go2Lean.GoSSA.WP
+open Countersign.SSA Countersign.GoSSA Countersign.GoSSA.WP
 open %[1]s
 
 set_option maxHeartbeats 20000000

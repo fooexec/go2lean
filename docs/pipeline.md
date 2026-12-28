@@ -6,7 +6,7 @@
 
 ## How it works
 
-![The go2lean pipeline: human- or agent-written Go specs compile with the source; built-in specs also guide Lean search; candidate inputs are replayed with go test.](../docs/images/how-it-works.svg)
+![The countersign pipeline: human- or agent-written Go specs compile with the source; built-in specs also guide Lean search; candidate inputs are replayed with go test.](../docs/images/how-it-works.svg)
 
 **Specs enter in two ways:** built-in properties such as `no_panic` are
 generated for eligible targets; business specs are Go functions written by
@@ -38,11 +38,11 @@ Three property shapes:
 
 - **`no_panic`**, generated for every modelled function.
 - **`postcondition`**, for every **spec-in-Go** function: a Go function with
-  a `// go2lean:spec Target` doc comment and signature
+  a `// countersign:spec Target` doc comment and signature
   `func Spec(<Target params>..., ret <result>) bool`, compiled into the
   model with the same pipeline as the target, so the Lean property and the
   Go oracle agree by construction.
-- **`go2lean:sequence`**: what must hold over a sequence of calls (an
+- **`countersign:sequence`**: what must hold over a sequence of calls (an
   invariant after every event, a condition at the end of the stream),
   checked by bounded model checking over short sequences (design doc §5.2).
 
@@ -61,21 +61,21 @@ A spec whose verdict depended on a havoc value (it looked inside an opaque
 value, or called something unmodelled) is reported as unknown, never as a
 counterexample or a certificate.
 
-Both engines run in `go2lean-search`, a native executable built by lake
+Both engines run in `countersign-search`, a native executable built by lake
 from the Lean engines and every generated model, driven by a JSON
 description of the search. Properties are searched in parallel, and each
 engine stops at a wall-clock budget (10 s by default, 120 s under `agent`),
 so one function with expensive inputs cannot stall a sweep. A package whose model Lean cannot build
 (a compiler timeout on a huge function) is set aside: the run says so,
-with Lean's error, and searches the other packages (#232). go2lean keeps
+with Lean's error, and searches the other packages (#232). countersign keeps
 its own memory under a third of physical memory (a soft limit; `GOMEMLIMIT`
-overrides it); `GO2LEAN_MEMPROFILE=<file>` writes a heap profile near a
+overrides it); `COUNTERSIGN_MEMPROFILE=<file>` writes a heap profile near a
 run's peak.
 
 The agent sits on top:
 
 1. it reads the source and the model report;
-2. writes specs into `<pkg>/go2lean_specs_test.go` and repairs the ones the
+2. writes specs into `<pkg>/countersign_specs_test.go` and repairs the ones the
    frontend rejects;
 3. runs the pipeline;
 4. writes a report from the verdicts.
@@ -92,9 +92,9 @@ search stage then tries a theorem over every input, recorded `proved`:
 | Route | Functions | The theorem | Checked by |
 |---|---|---|---|
 | bounded | `no_panic` of integer and bool parameters | every input, one fixed oracle, runs within a fuel that read no havoc value and take no under-approximation (`simp`, `split`, `bv_decide`) | `#print axioms`: trust `kernel`, or `compiler` when `Lean.ofReduceBool` appears |
-| weakest precondition | `no_panic` and specs of loop-free functions (integers, bools, strings, integer slices) | the function's contract for every input, every value the model does not know, every run that ends, with no under-approximation (`wp_auto`) | Lean's comparator against go2lean's statement, with a certificate |
+| weakest precondition | `no_panic` and specs of loop-free functions (integers, bools, strings, integer slices) | the function's contract for every input, every value the model does not know, every run that ends, with no under-approximation (`wp_auto`) | Lean's comparator against countersign's statement, with a certificate |
 
-`go2lean prove` states the same contract from a postcondition you give
+`countersign prove` states the same contract from a postcondition you give
 (in Lean, or one of your Go specs), loops included. A loop needs an
 invariant, written by the optional proof agent or by hand. What a `proved`
 record asserts, and what it rests on, is in [trust](trust.md); the
@@ -103,7 +103,7 @@ commands are in the [usage guide](usage.md).
 ### Replay stage
 
 A counterexample becomes a Go test in the target package,
-which executes the real function with the generated inputs: run go2lean on
+which executes the real function with the generated inputs: run countersign on
 a scratch clone, since a function that writes files will write them. The
 test never fails by itself; it prints what happened and the `poc` package
 judges: `confirmed` (the real run violates the oracle the way the property
@@ -138,7 +138,7 @@ calls deep, recompiles, and searches and replays that property again
 (#85):
 
 ```
-== Refinement round 1: translating github.com/fooexec/go2lean/testdata/refinedeep.Level5
+== Refinement round 1: translating github.com/fooexec/countersign/testdata/refinedeep.Level5
   refine_digit_nopanic random: none in 2000 trials (0 out of fuel, 0 moot/stuck); ...
 ```
 
@@ -188,7 +188,7 @@ inside the selected module directory. Hashes detect inconsistent files, not
 an untrusted producer or changes to the underlying target revision. These
 bundles are not persisted builtin bindings or resume authorizations.
 Artifacts requiring no support sources retain the single-test instructions.
-If a package already contains copied `zz_go2lean_poc_*_test.go` observations,
+If a package already contains copied `zz_countersign_poc_*_test.go` observations,
 replay refuses with cleanup instructions rather than deleting source files.
 
 ## Writing a spec
@@ -198,13 +198,13 @@ You do not need to write Lean. There are two different ways to state a claim:
 | Claim | How it is represented | What violates it |
 |---|---|---|
 | The function must not panic | Auto-generated `no_panic` property; no spec function required | A panic during the target call, confirmed by real Go replay |
-| The result must satisfy a business rule | A Go function marked `// go2lean:spec Target` | The spec returns `false`, confirmed by real Go replay |
+| The result must satisfy a business rule | A Go function marked `// countersign:spec Target` | The spec returns `false`, confirmed by real Go replay |
 
 For example, the included [`Sum` spec](../examples/overflow/overflow.go) says
 that adding non-negative integers should produce a non-negative result:
 
 ```go
-// go2lean:spec Sum
+// countersign:spec Sum
 func SpecSum(xs []int, ret int) bool {
     for _, x := range xs {
         if x < 0 {
@@ -218,8 +218,8 @@ func SpecSum(xs []int, ret int) bool {
 The annotation associates the spec with `Sum`. Its arguments are the target's
 inputs followed by its result; `true` means the rule holds for that execution.
 Place the spec in the target package; the agent writes its specs to
-`go2lean_specs_test.go`. The package is loaded with its test files for the
-specs, but only the functions of a test file holding a `go2lean:`
+`countersign_specs_test.go`. The package is loaded with its test files for the
+specs, but only the functions of a test file holding a `countersign:`
 directive, and what they call in the test files, enter the model. The
 tests' own helpers do not, nor do the packages only they use. The compile stage translates the spec alongside the
 target; the spec & search stage looks for inputs that make it return `false`;

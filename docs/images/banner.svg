@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
-  <title id="title">go2lean — Code in. Evidence out.</title>
+  <title id="title">countersign — Code in. Evidence out.</title>
   <desc id="desc">Model Go and C functions in Lean, search for counterexamples, then replay them as real code: go test for Go, a sanitized C program for C. A research prototype for finding bugs.</desc>
   <!-- Shared with how-it-works.svg: warm paper, sage, terracotta, slate blue. -->
   <rect width="1200" height="440" rx="12" fill="#f8f5ef"/>

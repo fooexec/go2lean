@@ -8,18 +8,18 @@
  * state->streaming outside sensor->mutex while ov5648_resume() read it
  * under that mutex (fixed upstream in 76c8ffbe1b9b).
  */
-#include "g2l.h"
+#include "csn.h"
 
-static g2l_mutex_t mu;
+static csn_mutex_t mu;
 static int state = 1;
 static int reg;
 
 static void *setter(void *arg) {
   (void)arg;
 
-  g2l_mutex_lock(&mu);
+  csn_mutex_lock(&mu);
   reg = 1;
-  g2l_mutex_unlock(&mu);
+  csn_mutex_unlock(&mu);
 
   state = 0; /* after the release: races with the locked read below */
 
@@ -29,21 +29,21 @@ static void *setter(void *arg) {
 static void *reader(void *arg) {
   (void)arg;
 
-  g2l_mutex_lock(&mu);
+  csn_mutex_lock(&mu);
   if (state)
     reg = 2; /* under the lock: races with the store above */
-  g2l_mutex_unlock(&mu);
+  csn_mutex_unlock(&mu);
 
   return 0;
 }
 
 int main(void) {
-  g2l_thread_t a, b;
+  csn_thread_t a, b;
 
-  g2l_mutex_init(&mu);
-  g2l_thread_create(&a, setter, 0);
-  g2l_thread_create(&b, reader, 0);
-  g2l_thread_join(&a);
-  g2l_thread_join(&b);
+  csn_mutex_init(&mu);
+  csn_thread_create(&a, setter, 0);
+  csn_thread_create(&b, reader, 0);
+  csn_thread_join(&a);
+  csn_thread_join(&b);
   return state + reg;
 }

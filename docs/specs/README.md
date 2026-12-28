@@ -2,11 +2,11 @@
 
 Security and correctness properties, each written once so it can be
 checked on any project that has the same kind of code. A property comes
-from a published advisory (or a defect go2lean found), stated in general
-terms with its threat model. The checks go through `go2lean agent`:
+from a published advisory (or a defect countersign found), stated in general
+terms with its threat model. The checks go through `countersign agent`:
 
 ```bash
-go2lean agent -guidance docs/specs/cors.md -module <dir> <package>
+countersign agent -guidance docs/specs/cors.md -module <dir> <package>
 ```
 
 The agent reads the property, finds the package's own version of the
@@ -61,8 +61,8 @@ Every property file has these sections:
 | CORS grants only configured origins | [cors.md](cors.md) | gofiber/fiber GHSA-fmg4-x8pw-hjhg, GHSA-g5jq-qmqr-qrwf |
 | The client's identity does not come from what it sends | [client-ip.md](client-ip.md) | gofiber/fiber GHSA-3q5p-3558-364f, GHSA-gcfq-8gqf-4876; go-chi/chi GHSA-3fxj-6jh8-hvhx, GHSA-j6qf-3m9c-vwj3 |
 | Static files stay under their root and behind their guards | [static-files.md](static-files.md) | labstack/echo GHSA-vfp3-v2rc-x9fp and its successor; beego GHSA-95f9-94vc-665h |
-| A URL path is normalized once and for all (idempotent; no encoded dot escapes) | [path-normalization.md](path-normalization.md) | path-traversal family; valyala/fasthttp (found by go2lean) |
-| An authorization matcher grants no more than its pattern | [authz-match.md](authz-match.md) | casbin `KeyMatch` (no advisory; found by go2lean) |
+| A URL path is normalized once and for all (idempotent; no encoded dot escapes) | [path-normalization.md](path-normalization.md) | path-traversal family; valyala/fasthttp (found by countersign) |
+| An authorization matcher grants no more than its pattern | [authz-match.md](authz-match.md) | casbin `KeyMatch` (no advisory; found by countersign) |
 
 ## Language and runtime properties
 
@@ -103,7 +103,7 @@ and their reports wait in [upstream reports](../blog/upstream-reports.md).
 
 ## Drafting an entry from an advisory
 
-`go2lean advisory GHSA-xxxx-xxxx-xxxx` fetches the advisory from OSV and
+`countersign advisory GHSA-xxxx-xxxx-xxxx` fetches the advisory from OSV and
 asks the LLM for an entry in this format: a general property, its threat
 model, an oracle that does not use the package's own code, the pieces
 inputs are built from, and the pitfalls. It never writes the trigger. A

@@ -13,7 +13,7 @@
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
-   "name": "go2lean",
+   "name": "countersign",
    "manifestFile": "lake-manifest.json",
    "inherited": false,
    "dir": "../lean",
@@ -45,6 +45,6 @@
    "inputRev": "main",
    "inherited": true,
    "configFile": "lakefile.toml"}],
- "name": "«go2lean-llvm»",
+ "name": "«countersign-llvm»",
  "lakeDir": ".lake",
  "fixedToolchain": false}

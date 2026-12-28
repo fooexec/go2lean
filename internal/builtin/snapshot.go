@@ -11,8 +11,8 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/fooexec/go2lean/internal/contract"
-	leanassets "github.com/fooexec/go2lean/lean"
+	"github.com/fooexec/countersign/internal/contract"
+	leanassets "github.com/fooexec/countersign/lean"
 )
 
 type Snapshot struct {
@@ -101,7 +101,7 @@ func runtimeDigest() (string, error) {
 // scopes. Lake's cache/path-dependent manifest is regenerated, not trusted.
 func modelInventory(w contract.Workspace) (map[string]string, error) {
 	out := map[string]string{}
-	for _, dir := range []string{"models", "targets", "lean/Go2Lean/Generated"} {
+	for _, dir := range []string{"models", "targets", "lean/Countersign/Generated"} {
 		err := filepath.WalkDir(filepath.Join(w.Root, filepath.FromSlash(dir)), func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -340,7 +340,7 @@ func (s *Snapshot) RestoreOverlay(root string) (map[string][]byte, error) {
 // ordinary workspace APIs. Refuse stripped provenance for generated targets.
 func IsGeneratedProperty(p *contract.Property, target *contract.Target) bool {
 	return p.Source == "builtin" || p.Builtin != nil || target.Func == CompareOrderTarget ||
-		(p.Spec != nil && strings.HasPrefix(p.Spec.GoFunc, "go2leanSpecCompareOrder"))
+		(p.Spec != nil && strings.HasPrefix(p.Spec.GoFunc, "countersignSpecCompareOrder"))
 }
 
 func ReplayRef(p *contract.Property, cx *contract.Counterexample) (*contract.BuiltinReplayRef, error) {

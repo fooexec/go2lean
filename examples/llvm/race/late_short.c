@@ -13,10 +13,10 @@
  */
 #include <assert.h>
 
-#include "g2l.h"
+#include "csn.h"
 
 struct sensor {
-  g2l_mutex_t lock;
+  csn_mutex_t lock;
   int reg, calibrating, spoiled;
 };
 
@@ -24,31 +24,31 @@ static struct sensor s;
 
 static void *watchdog(void *arg) {
   (void)arg;
-  g2l_mutex_lock(&s.lock);
+  csn_mutex_lock(&s.lock);
   if (s.calibrating)
     s.spoiled = 1;
   s.reg = 0;
-  g2l_mutex_unlock(&s.lock);
+  csn_mutex_unlock(&s.lock);
   return 0;
 }
 
 int main(void) {
-  g2l_thread_t t;
+  csn_thread_t t;
   int i, spoiled;
 
-  g2l_mutex_init(&s.lock);
-  g2l_thread_create(&t, watchdog, 0);
+  csn_mutex_init(&s.lock);
+  csn_thread_create(&t, watchdog, 0);
   for (i = 0; i < 90; i++) {
-    g2l_mutex_lock(&s.lock);
+    csn_mutex_lock(&s.lock);
     s.reg = i;
     s.calibrating = i >= 60;
-    g2l_mutex_unlock(&s.lock);
+    csn_mutex_unlock(&s.lock);
   }
-  g2l_mutex_lock(&s.lock);
+  csn_mutex_lock(&s.lock);
   s.calibrating = 0;
   spoiled = s.spoiled;
-  g2l_mutex_unlock(&s.lock);
-  g2l_thread_join(&t);
+  csn_mutex_unlock(&s.lock);
+  csn_thread_join(&t);
   assert(!spoiled);
   return 0;
 }

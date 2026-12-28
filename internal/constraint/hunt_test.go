@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/fooexec/go2lean/internal/contract"
+	"github.com/fooexec/countersign/internal/contract"
 )
 
 func TestGensAndTypeTable(t *testing.T) {
@@ -88,8 +88,8 @@ func TestNilOnlySliceEmpty(t *testing.T) {
 // A model Lean cannot build is set aside, with its parts, and named
 // (regexp2's syntax tables, #232).
 func TestFailedModelsExcluded(t *testing.T) {
-	log := "✔ [76/85] Built Go2Lean.Generated.gossa.bytes\n" +
-		"✖ [77/85] Building Go2Lean.Generated.gossa.github_com_dlclark_regexp2_v2_syntax.Part1 (516s)\n" +
+	log := "✔ [76/85] Built Countersign.Generated.gossa.bytes\n" +
+		"✖ [77/85] Building Countersign.Generated.gossa.github_com_dlclark_regexp2_v2_syntax.Part1 (516s)\n" +
 		"error: Part1.lean:5144:4: (deterministic) timeout at `«LCNF compiler»`\n"
 	got := failedModels(log)
 	if len(got) != 1 || got[0] != "github_com_dlclark_regexp2_v2_syntax" {
@@ -99,7 +99,7 @@ func TestFailedModelsExcluded(t *testing.T) {
 		t.Errorf("firstLeanError: %q", e)
 	}
 	lean := t.TempDir()
-	gen := filepath.Join(lean, "Go2Lean", "Generated", "gossa")
+	gen := filepath.Join(lean, "Countersign", "Generated", "gossa")
 	if err := os.MkdirAll(filepath.Join(gen, got[0]), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestFailedModelsExcluded(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(gen, got[0]+".lean")); err == nil {
 		t.Error("model still in the registry's directory")
 	}
-	if _, err := os.Stat(filepath.Join(lean, "Go2Lean", "Generated", "excluded", got[0], "Part1.lean")); err != nil {
+	if _, err := os.Stat(filepath.Join(lean, "Countersign", "Generated", "excluded", got[0], "Part1.lean")); err != nil {
 		t.Errorf("parts not moved: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(gen, "bytes.lean")); err != nil {

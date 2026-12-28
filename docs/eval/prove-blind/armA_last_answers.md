@@ -21,7 +21,7 @@ I couldn't prove this theorem, because as stated it is false. The proof below do
 
 I ran f7 on concrete inputs with `#eval`. It returns `ok` and `s.assumed` holds three notes: the f29 one, plus notes from `stringTransform` and `matchTransformed`. So `wpFun` at a large enough fuel demands `s'.assumed = #[]` of a run whose final state has it non-empty. The hypotheses (`h_source`, `h_target`, `h_assumed`) don't change that, since f29's note doesn't depend on the state. The goal can't be closed for any proof.
 
-Fixing it means changing the statement. Either drop the `s'.assumed = #[]` conjunct, or have go2lean not emit a no-under-approximation contract for functions that call the partial model f29. I'm not allowed to restate the theorem, so I'm leaving the proof as an honest attempt that stops where the goal becomes false.
+Fixing it means changing the statement. Either drop the `s'.assumed = #[]` conjunct, or have countersign not emit a no-under-approximation contract for functions that call the partial model f29. I'm not allowed to restate the theorem, so I'm leaving the proof as an honest attempt that stops where the goal becomes false.
 
 
   apply wpFun_of_wpPt prog_f7
@@ -56,7 +56,7 @@ I can't prove this theorem, because it is false. I checked a counterexample by r
 
 `wpFun` treats any panic as `False`, and the theorem quantifies over every `hv`, so the statement fails for this `hv`. Block 12 stands in for Go's `target = target[i+utf8.RuneLen(r2):]`. The model leaves the rune length as an unconstrained havoc, and the generated statement doesn't restrict it.
 
-The only fixes are on go2lean's side: constrain that havoc to the real rune length, or weaken the contract so the `strSlice` panic isn't ruled out. The blocks below are my partial attempt up to the point where the proof gets stuck. They contain no `sorry` and will not compile as a complete proof.
+The only fixes are on countersign's side: constrain that havoc to the real rune length, or weaken the contract so the `strSlice` panic isn't ruled out. The blocks below are my partial attempt up to the point where the proof gets stuck. They contain no `sorry` and will not compile as a complete proof.
 
 ## RankMatchFold_nopanic-round-6
 

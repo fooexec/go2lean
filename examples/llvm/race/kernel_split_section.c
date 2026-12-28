@@ -11,7 +11,7 @@
  * retaking the lock, the kernel's fix of this shape.
  */
 #include <stdlib.h>
-#include "g2l_kernel.h"
+#include "csn_kernel.h"
 
 struct dev {
   struct mutex lock;
@@ -52,12 +52,12 @@ static void *other(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t t;
+  csn_thread_t t;
   mutex_init(&d.lock);
   mutex_init(&d.bus);
-  g2l_thread_create(&t, other, 0);
+  csn_thread_create(&t, other, 0);
   set_mode(1);
-  g2l_thread_join(&t);
+  csn_thread_join(&t);
   if (d.mode != 3)
     abort(); /* a set_mode() that returned 0 lost its bit */
   return 0;

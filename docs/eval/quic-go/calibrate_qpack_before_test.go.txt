@@ -14,7 +14,7 @@ import (
 // value plus 32. The request carries its four pseudo-header fields and n
 // regular fields of vlen bytes each; the limit is 1024.
 //
-// go2lean:sequence requestFromHeaders
+// countersign:sequence requestFromHeaders
 func SeqRequestHeaderSizeBounded(n, vlen uint8) bool {
 	const limit = 1024
 	fields := []qpack.HeaderField{

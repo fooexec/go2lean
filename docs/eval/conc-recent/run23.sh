@@ -5,10 +5,10 @@
 # ($H) is rebuilt from pool.jsonl (the parent is the fix's first parent)
 # and the committed harnesses, the repositories cloned with
 # --filter=blob:none. Every case runs on go1.26.6 (GOTOOLCHAIN, as run22.sh
-# from k023 on). The go2lean binary is built once from the branch (frozen).
+# from k023 on). The countersign binary is built once from the branch (frozen).
 # Results in $OUT/<id>/. usage: run23.sh [ids...]
 H=${H:?set H to the bench directory}
-G=${G:-$H/tool/go2lean}
+G=${G:-$H/tool/countersign}
 BUDGET=${BUDGET:-300}; OUT=${OUT:-$H/results23}
 export PATH=$HOME/.elan/bin:$PATH GOTOOLCHAIN=go1.26.6+auto
 mkdir -p "$OUT"
@@ -24,7 +24,7 @@ for l in open('$H/cases.jsonl'):
   rm -rf "$out" "$wsA"; mkdir -p "$out"
   git -C "$repo" worktree remove --force "$wt" 2>/dev/null
   git -C "$repo" worktree add -q --detach "$wt" "$parent" || { echo "$id worktree-failed" | tee -a $OUT/run.log; continue; }
-  cp $H/harness/$id/go2lean_conc_test.go "$wt/$pkgdir/"
+  cp $H/harness/$id/countersign_conc_test.go "$wt/$pkgdir/"
   mod=$wt/$moddir; rel=$(realpath --relative-to="$mod" "$wt/$pkgdir")
   gf=-mod=mod; [ -f "$wt/go.work" ] && gf=
   s=$(date +%s)

@@ -20,7 +20,7 @@ func (calHandler) OnLost(wire.Frame)  {}
 // path probe, loss detection timeout, ACK), bits 2-3 how far the clock
 // moves after it, bits 4-11 which of the first 8 packets the ACK names.
 //
-// go2lean:sequence sentPacketHandler.ReceivedAck
+// countersign:sequence sentPacketHandler.ReceivedAck
 func SeqSentPacketHandlerPathProbesNoPanic(ops []uint16) bool {
 	if len(ops) > 8 {
 		ops = ops[:8]

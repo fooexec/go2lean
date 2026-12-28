@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fooexec/go2lean/internal/lockspec"
+	"github.com/fooexec/countersign/internal/lockspec"
 	"tinygo.org/x/go-llvm"
 )
 
@@ -188,7 +188,7 @@ func CheckWrites(path string, queries []WriteQuery) ([]LockDomReport, error) {
 // itself is never modified; the returned cleanup removes only the
 // temporary copy.
 func inlineForAnalysis(path string) (string, func(), error) {
-	dir, err := os.MkdirTemp("", "go2lean-lockdom-inline-*")
+	dir, err := os.MkdirTemp("", "countersign-lockdom-inline-*")
 	if err != nil {
 		return "", nil, err
 	}

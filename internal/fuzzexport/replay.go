@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/fooexec/go2lean/internal/sandbox"
+	"github.com/fooexec/countersign/internal/sandbox"
 )
 
 // Replay runs one violated Result's input against pkg's specs freshly
@@ -68,7 +68,7 @@ func Replay(root, pkg string, overlay map[string][]byte, specs []Spec, r Result,
 		defer os.Remove(p)
 		selector += "/" + entry
 	}
-	tmp, err := os.MkdirTemp("", "go2lean-replay-")
+	tmp, err := os.MkdirTemp("", "countersign-replay-")
 	if err != nil {
 		return "", "", err
 	}

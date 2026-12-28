@@ -1,4 +1,4 @@
-module github.com/fooexec/go2lean
+module github.com/fooexec/countersign
 
 go 1.26.0
 

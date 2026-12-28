@@ -1,4 +1,4 @@
-// Package jsondiff checks go2lean's model of encoding/json against Go:
+// Package jsondiff checks countersign's model of encoding/json against Go:
 // every spec here fails on every input, so each search trial is a
 // counterexample whose model value (a probe) M3 compares with the real
 // one. Run with scripts/json-diff.sh.

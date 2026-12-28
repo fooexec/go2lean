@@ -1,7 +1,7 @@
 /* Spinlocks, atomics and READ_ONCE in the kernel's names: the plain access
  * and the locked access are ordered by the spinlock, and two atomic
  * accesses never race, so this program is race-free. */
-#include "g2l_kernel.h"
+#include "csn_kernel.h"
 
 struct device {
   spinlock_t lock;
@@ -39,13 +39,13 @@ static void *reader(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t a, b;
+  csn_thread_t a, b;
 
   spin_lock_init(&dev.lock);
   atomic_set(&dev.count, 0);
-  g2l_thread_create(&a, writer, 0);
-  g2l_thread_create(&b, reader, 0);
-  g2l_thread_join(&a);
-  g2l_thread_join(&b);
+  csn_thread_create(&a, writer, 0);
+  csn_thread_create(&b, reader, 0);
+  csn_thread_join(&a);
+  csn_thread_join(&b);
   return dev.value;
 }

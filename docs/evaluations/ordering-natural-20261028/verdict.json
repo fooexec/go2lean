@@ -2,14 +2,14 @@
   "counterexample": "cx_builtin_compare_order_d4078ad10a0ebfa96fc979d467f990f5a32ec7f94d740219841020ec35965aa2_random_s42",
   "status": "confirmed",
   "evidence": {
-    "cmd": "go test -count=1 -v -run '^TestGo2LeanPoC_cx_builtin_compare_order_d4078ad10a0ebfa96fc979d467f990f5a32ec7f94d740219841020ec35965aa2_random_s42$' github.com/maruel/natural",
+    "cmd": "go test -count=1 -v -run '^TestCountersignPoC_cx_builtin_compare_order_d4078ad10a0ebfa96fc979d467f990f5a32ec7f94d740219841020ec35965aa2_random_s42$' github.com/maruel/natural",
     "exit": 0,
-    "stdout_tail": "=== RUN   TestGo2LeanPoC_cx_builtin_compare_order_d4078ad10a0ebfa96fc979d467f990f5a32ec7f94d740219841020ec35965aa2_random_s42\nGO2LEAN_RESULT {\"panicked\":false,\"ret\":\"0 -9223372036854775808 -9223372036854775808 -9 9223372036854775799\",\"spec\":false}\n--- PASS: TestGo2LeanPoC_cx_builtin_compare_order_d4078ad10a0ebfa96fc979d467f990f5a32ec7f94d740219841020ec35965aa2_random_s42 (0.00s)\nPASS\n"
+    "stdout_tail": "=== RUN   TestCountersignPoC_cx_builtin_compare_order_d4078ad10a0ebfa96fc979d467f990f5a32ec7f94d740219841020ec35965aa2_random_s42\nCOUNTERSIGN_RESULT {\"panicked\":false,\"ret\":\"0 -9223372036854775808 -9223372036854775808 -9 9223372036854775799\",\"spec\":false}\n--- PASS: TestCountersignPoC_cx_builtin_compare_order_d4078ad10a0ebfa96fc979d467f990f5a32ec7f94d740219841020ec35965aa2_random_s42 (0.00s)\nPASS\n"
   },
   "observed": {
     "ret": "0 -9223372036854775808 -9223372036854775808 -9 9223372036854775799"
   },
-  "poc_dir": "/tmp/go2lean-order-eval-20261028/natural-v2-42/poc/cx_builtin_compare_order_d4078ad10a0ebfa96fc979d467f990f5a32ec7f94d740219841020ec35965aa2_random_s42",
+  "poc_dir": "/tmp/countersign-order-eval-20261028/natural-v2-42/poc/cx_builtin_compare_order_d4078ad10a0ebfa96fc979d467f990f5a32ec7f94d740219841020ec35965aa2_random_s42",
   "builtin": {
     "snapshot_sha256": "9fef9cc1b53b81c77c3a89570fb9192f842402f48906c3c9c477c45a93edcdb4",
     "counterexample_sha256": "3f4a03468e8e0c8fcaea516d33df9cf7beae6aa9cc99ef3744e07a9599008d95"

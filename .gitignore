@@ -6,6 +6,6 @@
 # Models and search files live in each workspace's own lake project; these
 # are left over from checkouts that predate it.
 /lean/Search/
-/lean/Go2Lean/Generated/
+/lean/Countersign/Generated/
 /testdata/mutant-*/
-/go2lean
+/countersign

@@ -1,21 +1,21 @@
 #!/bin/bash
 # Evaluation 7, second amendment: both arms on the same concurrent harness
-# (harness/<id>/go2lean_conc_test.go) at the case's parent. B fuzzes the
+# (harness/<id>/countersign_conc_test.go) at the case's parent. B fuzzes the
 # properties A recorded, so both share one workspace.
-#   A: go2lean run -deps -specs-only -budget $BUDGET
-#   B: go2lean fuzz -fuzztime $FUZZTIME, built with -race
+#   A: countersign run -deps -specs-only -budget $BUDGET
+#   B: countersign fuzz -fuzztime $FUZZTIME, built with -race
 # Results in $OUT/<id>/. usage: run9.sh [ids...]
 # Rerun of arm A only, with the development tool (tool-dev, main after the
 # review-2 fixes), on the same harnesses and with run8b.sh's adjustments.
 # B is not rerun: the fuzzer did not change; its results8 scores stand.
 H=/tmp/claude-0/-home-user/2603d40b-be47-5ac1-abd7-f2d549bc2e2a/scratchpad/bench7
-G=$H/tool-f627/go2lean
+G=$H/tool-f627/countersign
 BUDGET=${BUDGET:-300}; FUZZTIME=${FUZZTIME:-10m}; OUT=${OUT:-$H/results15}
 export PATH=$HOME/.elan/bin:$PATH
 ids=("$@")
 [ ${#ids[@]} -eq 0 ] && ids=($(ls $H/harness | grep '^k'))
 for id in "${ids[@]}"; do
-  [ -f $H/harness/$id/go2lean_conc_test.go ] || { echo "$id no-harness" | tee -a $OUT/run8.log; continue; }
+  [ -f $H/harness/$id/countersign_conc_test.go ] || { echo "$id no-harness" | tee -a $OUT/run8.log; continue; }
   read -r repo parent moddir pkgdir <<< "$(python3 -c "
 import json
 for l in open('$H/cases.jsonl'):
@@ -25,7 +25,7 @@ for l in open('$H/cases.jsonl'):
   rm -rf "$out" "$wsA" "$wsB"; mkdir -p "$out"
   git -C "$repo" worktree remove --force "$wt" 2>/dev/null
   git -C "$repo" worktree add -q --detach "$wt" "$parent" || { echo "$id worktree-failed" | tee -a $OUT/run8.log; continue; }
-  cp $H/harness/$id/go2lean_conc_test.go "$wt/$pkgdir/"
+  cp $H/harness/$id/countersign_conc_test.go "$wt/$pkgdir/"
   pre=""; aflags=""; tc=""
   case $id in
     k043) pre="go get github.com/nats-io/nats-server/v2@v2.15.2"; tc=auto ;;  # as the harness was written

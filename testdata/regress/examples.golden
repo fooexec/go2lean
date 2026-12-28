@@ -122,8 +122,8 @@ exhausted fuzzed_decode_nohang
 exhausted fuzzed_decode_nopanic
 exhausted fuzzed_encode_nohang
 exhausted fuzzed_encode_nopanic
-exhausted mut=7/24 fuzzed_go2leanfuzz_fuzzdecodeshort_sequence
-confirmed fuzzed_go2leanfuzz_fuzzroundtrip_sequence
+exhausted mut=7/24 fuzzed_countersignfuzz_fuzzdecodeshort_sequence
+confirmed fuzzed_countersignfuzz_fuzzroundtrip_sequence
 confirmed globals_at_nopanic
 exhausted globals_blank_nopanic
 exhausted globals_blank_specblankiszero
@@ -266,7 +266,7 @@ exhausted portable_fill_nohang
 exhausted portable_fill_nopanic
 confirmed portable_finish_nopanic
 exhausted portable_first_nopanic
-confirmed portable_go2leangen_must__int_nopanic
+confirmed portable_countersigngen_must__int_nopanic
 confirmed portable_group_nopanic
 confirmed portable_head_nopanic
 exhausted portable_initencoder_nopanic

@@ -11,30 +11,30 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/fooexec/go2lean/internal/contract"
-	"github.com/fooexec/go2lean/internal/llvmhunt"
+	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/countersign/internal/llvmhunt"
 )
 
 // The agent on C (#270): it writes specs in C, functions marked
-// __attribute__((annotate("go2lean:spec"))) that call the library and
+// __attribute__((annotate("countersign:spec"))) that call the library and
 // return non-zero when a property holds, in a spec file that includes the
-// library's source; go2lean checks that the file compiles, then searches
+// library's source; countersign checks that the file compiles, then searches
 // the specs on the LLVM line (llvmhunt) and replays each violation as a C
 // program under ASan and UBSan.
 
 // CSpecFile is the spec file the agent writes, next to the source.
-const CSpecFile = "go2lean_specs.c"
+const CSpecFile = "countersign_specs.c"
 
-const cSystemPrompt = `You are the property-proposal agent of go2lean, a tool that checks C code
+const cSystemPrompt = `You are the property-proposal agent of countersign, a tool that checks C code
 against specs in a Lean model of its LLVM IR, then replays every violation as a
 real C program under AddressSanitizer and UndefinedBehaviorSanitizer.
 
 You write specs in C. A spec is a function
 
-    __attribute__((annotate("go2lean:spec"))) int spec_name(PARAMS)
+    __attribute__((annotate("countersign:spec"))) int spec_name(PARAMS)
 
 that calls the library under test and returns non-zero when the property holds
-and 0 when it is violated. go2lean searches each spec's parameters for a
+and 0 when it is violated. countersign searches each spec's parameters for a
 violation (a 0, or undefined behaviour inside the library). Rules:
 - Parameters are inputs the search chooses: integers (intN_t, size_t, enums),
   NUL-terminated strings (const char *, with no length parameter after it), a
@@ -65,12 +65,12 @@ violation (a 0, or undefined behaviour inside the library). Rules:
   documentation relates, a security property from the guidance.
 
 Answer with one C code block (` + "```c" + `) holding the whole spec file. Do not
-include the library's source: go2lean prepends #include of it, so its static
+include the library's source: countersign prepends #include of it, so its static
 functions and types are in scope. You may add #include lines for standard
 headers.`
 
-const cReportPrompt = `You are the reporting agent of go2lean. You get the library's source, your
-spec file, and go2lean's results: for each spec, whether the search found a
+const cReportPrompt = `You are the reporting agent of countersign. You get the library's source, your
+spec file, and countersign's results: for each spec, whether the search found a
 violation and whether the replayed C program confirmed it under ASan/UBSan
 ("confirmed"), did not reproduce it ("spurious"), or could not tell. Write a
 short report in Markdown: the confirmed violations first, each with the input,
@@ -139,7 +139,7 @@ func RunC(ctx context.Context, root string, ws contract.Workspace, src string, l
 		return err
 	}
 	specPath := filepath.Join(filepath.Dir(src), CSpecFile)
-	header := fmt.Sprintf("/* Written by go2lean agent: specs for %s. */\n#include %q\n\n", filepath.Base(src), src)
+	header := fmt.Sprintf("/* Written by countersign agent: specs for %s. */\n#include %q\n\n", filepath.Base(src), src)
 	fmt.Fprintf(out, "== agent (%s) call 1\n", llm.Name())
 	resp, err := completeRetrying(ctx, llm, cSystemPrompt, user, out)
 	if err != nil {
@@ -199,7 +199,7 @@ func RunC(ctx context.Context, root string, ws contract.Workspace, src string, l
 		return runErr
 	}
 	fmt.Fprintf(out, "== agent (%s) report\n", llm.Name())
-	rep := user + "\nYour spec file:\n\n```c\n" + spec + "\n```\n\ngo2lean's results:\n\n```\n" + firstLines(log.String(), 400) + "\n```\n"
+	rep := user + "\nYour spec file:\n\n```c\n" + spec + "\n```\n\ncountersign's results:\n\n```\n" + firstLines(log.String(), 400) + "\n```\n"
 	report, err := completeRetrying(ctx, llm, cReportPrompt, rep, out)
 	if err != nil {
 		return err

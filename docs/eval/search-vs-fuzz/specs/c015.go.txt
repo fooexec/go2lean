@@ -1,6 +1,6 @@
 package gjson
 
-// go2lean:spec GetMany
+// countersign:spec GetMany
 // SpecGetManyAgreesWithGet: "GetMany searches json for the multiple paths.
 // The return value is a Result array where the number of items will be
 // equal to the number of input paths." Each item is what Get returns for

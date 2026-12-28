@@ -1,11 +1,11 @@
 # Blind evaluation 3: concurrent code
 
-The third run of go2lean on code it was not built on, and the first on
+The third run of countersign on code it was not built on, and the first on
 concurrent code: the concurrency support (C1: deadlocks, goroutine leaks
 and misuse panics; C2: data races; both confirmed by `go test`, with the
 model's schedule replayed when Go's scheduler does not take it) was built
 against GoKer's kernels and `examples/conc`. This page is the protocol,
-committed before go2lean runs on the targets; the results section is
+committed before countersign runs on the targets; the results section is
 added afterwards and the protocol is not edited after the run starts.
 
 ## Targets
@@ -33,15 +33,15 @@ below records findings before the tracker is searched.
 
 ## Tool
 
-go2lean frozen at the commit that adds this page (Go 1.24.7, Lean
-v4.35.0), built once into a separate binary. Work on go2lean continues
+countersign frozen at the commit that adds this page (Go 1.24.7, Lean
+v4.35.0), built once into a separate binary. Work on countersign continues
 during the run on later commits; the run uses only the frozen binary.
 Model gaps, crashes and wrong verdicts are logged as tool issues and
 fixed afterwards; a rerun after fixes is reported separately.
 
 ## Arms
 
-A. **Exported API.** `go2lean run -deps ./...` on each module with the
+A. **Exported API.** `countersign run -deps ./...` on each module with the
    default options: template properties (`no_panic`, which covers
    deadlocks, leaks and data races in functions that synchronise) on the
    exported functions and methods.
@@ -79,7 +79,7 @@ is decided after the run, with the project's owner.
 
 ## Results
 
-Run on 2026-10-24 with go2lean `2ab397f`, as the protocol above says, on
+Run on 2026-10-24 with countersign `2ab397f`, as the protocol above says, on
 a 4-core machine, the arms one after another.
 
 ### Summary
@@ -98,14 +98,14 @@ a 4-core machine, the arms one after another.
 **Bugs: 1, new, found by A' and C alike.** `TestShutdownSuccess` (go-resiliency
 `batcher`) races on its own `total`: its `doWork` (`doSum`) adds to a local
 without a lock, while the package documents that `doWork` must be safe to
-run concurrently with itself (two batches can overlap). go2lean found it in
+run concurrently with itself (two batches can overlap). countersign found it in
 the model (`data_race`: one goroutine reads the variable another wrote,
 neither ordered before the other) and the replay stage confirmed it under `-race`, with the model's schedule
 replayed (the replay diverged at step 39 of 104 and Go's run raced anyway).
 C reports the same race and a second one in the same test, `Add` in
 `submitWork` against `Wait` in `Shutdown`: the test calls `Run` while
 `Shutdown(true)` runs, which the package documents as undefined behaviour,
-so it is the test's misuse; go2lean does not report it (a `WaitGroup`'s
+so it is the test's misuse; countersign does not report it (a `WaitGroup`'s
 `Add` concurrent with a `Wait` at zero is not a race in the model). The
 tracker has a closed batcher race (issue 46, fixed by PR 47, which also
 turned race detection on in CI) on other code, and nothing on this test.
@@ -132,7 +132,7 @@ turned race detection on in CI) on other code, and nothing on this test.
    strings). Fixed after the run: a slice the initializer builds from
    constants allocates its strings at the load, a constant array table
    holds none; `examples/initvars` has `Unit`.
-2. **A failed model build did not fail the run**: `go2lean run` printed
+2. **A failed model build did not fail the run**: `countersign run` printed
    the Lean errors and exited 0. Fixed: the sweep goes on, and the run
    exits non-zero naming the packages that failed.
 3. **A channel the program made had unknown nil-ness**: in
@@ -166,7 +166,7 @@ trigger, and the replay stage holds: every confirmed concurrency result
 is real Go behaviour, and every spurious or inconclusive one is a tool
 issue above, not a wrong verdict. But on these two libraries the
 concurrency bugs that exist are in the tests, and `go test -race`
-already finds them in 7 seconds; go2lean's own contribution here is the
+already finds them in 7 seconds; countersign's own contribution here is the
 argument and API-misuse panics, all by design or unreachable. The run
 also found two frontend bugs (1, 2) that no earlier target hit, and
 three model gaps (3 to 5) worth closing before the next concurrent

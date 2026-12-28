@@ -1,15 +1,15 @@
 package numdiff
 
-func go2leanProbe(label string, v string) {}
+func countersignProbe(label string, v string) {}
 
-// go2lean:spec Any
+// countersign:spec Any
 func SpecAnyDiff(i, j int, ret string) bool {
-	go2leanProbe("num", ret)
+	countersignProbe("num", ret)
 	return false
 }
 
-// go2lean:spec Field
+// countersign:spec Field
 func SpecFieldDiff(i, j int, ret string) bool {
-	go2leanProbe("num", ret)
+	countersignProbe("num", ret)
 	return false
 }

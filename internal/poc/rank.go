@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/fooexec/go2lean/internal/contract"
+	"github.com/fooexec/countersign/internal/contract"
 )
 
 // Ranking orders confirmed findings by how plausible their input is for the

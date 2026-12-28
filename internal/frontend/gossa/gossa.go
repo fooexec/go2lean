@@ -34,22 +34,22 @@ import (
 	"golang.org/x/tools/go/ssa"
 	"golang.org/x/tools/go/ssa/ssautil"
 
-	"github.com/fooexec/go2lean/internal/contract"
-	"github.com/fooexec/go2lean/internal/ir"
-	"github.com/fooexec/go2lean/internal/ssaout"
+	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/countersign/internal/ir"
+	"github.com/fooexec/countersign/internal/ssaout"
 )
 
 const Frontend = "gossa"
 
-var specRe = regexp.MustCompile(`go2lean:spec\s+([\w.]+)`)
+var specRe = regexp.MustCompile(`countersign:spec\s+([\w.]+)`)
 
-// maxLenRe is a spec's `go2lean:maxlen N`: its property searches inputs
+// maxLenRe is a spec's `countersign:maxlen N`: its property searches inputs
 // up to N long instead of the run's -maxlen.
-var maxLenRe = regexp.MustCompile(`go2lean:maxlen\s+(\d+)`)
+var maxLenRe = regexp.MustCompile(`countersign:maxlen\s+(\d+)`)
 
-// seqRe marks a sequence spec: `go2lean:sequence Target` on a function
+// seqRe marks a sequence spec: `countersign:sequence Target` on a function
 // returning bool that drives Target over its input events.
-var seqRe = regexp.MustCompile(`go2lean:sequence\s+([\w.()*]+)`)
+var seqRe = regexp.MustCompile(`countersign:sequence\s+([\w.()*]+)`)
 
 // Translate loads the single package matching pattern (relative to dir) and
 // lowers every top-level function. It returns the program and the Go module
@@ -162,7 +162,7 @@ func TranslateAllOpts(dir string, opts Options, patterns ...string) ([]*ir.Prog,
 			return nil, "", fmt.Errorf("packages %s do not load:\n  %s", strings.Join(patterns, " "), strings.Join(errs, "\n  "))
 		}
 		for _, d := range dropped {
-			fmt.Fprintf(os.Stderr, "go2lean: %s does not load, not searched: %s\n", d.name, d.err)
+			fmt.Fprintf(os.Stderr, "countersign: %s does not load, not searched: %s\n", d.name, d.err)
 		}
 		loaded = ok
 	}
@@ -1253,7 +1253,7 @@ func tableFunc(v ssa.Value) (*ssa.Function, bool) {
 }
 
 // testHelper says whether f exists for tests only: named ...ForTest or
-// ...ForTesting, a benchmark, fuzz target or example (go2lean runs none of
+// ...ForTesting, a benchmark, fuzz target or example (countersign runs none of
 // them: gorilla/mux's BenchmarkNewRouterRegexpFunc swaps its
 // RegexpCompileFunc, #173), or a closure inside one.
 func testHelper(f *ssa.Function) bool {
@@ -1657,7 +1657,7 @@ func (t *fnState) bytealgCall(x *ssa.Call, callee *ssa.Function) (bool, error) {
 }
 
 // stdlibOp is the hand-written model of a standard-library function, if
-// it has one. GO2LEAN_NO_STDLIB_OPS (a comma-separated list of package
+// it has one. COUNTERSIGN_NO_STDLIB_OPS (a comma-separated list of package
 // paths) turns those of the listed packages off, so their functions are
 // translated from source: to check whether a hand model is still needed.
 func stdlibOp(name string) (ir.Op, bool) {
@@ -1665,7 +1665,7 @@ func stdlibOp(name string) (ir.Op, bool) {
 	if !ok {
 		return nil, false
 	}
-	if off := os.Getenv("GO2LEAN_NO_STDLIB_OPS"); off != "" {
+	if off := os.Getenv("COUNTERSIGN_NO_STDLIB_OPS"); off != "" {
 		pkg := strings.TrimPrefix(name, "(*")
 		pkg = strings.TrimPrefix(pkg, "(")
 		if i := strings.LastIndex(pkg, "/"); i >= 0 {
@@ -1686,8 +1686,8 @@ func stdlibOp(name string) (ir.Op, bool) {
 // -deps, except stdDenied's and those importing the boundary, instead of
 // modelledStdlib's only (#207). The default since the 14 projects of the
 // fourth and fifth runs gave the same findings with it (#210);
-// GO2LEAN_STD_ALL=0 keeps to modelledStdlib.
-var stdAll = os.Getenv("GO2LEAN_STD_ALL") != "0"
+// COUNTERSIGN_STD_ALL=0 keeps to modelledStdlib.
+var stdAll = os.Getenv("COUNTERSIGN_STD_ALL") != "0"
 
 // stdDenied are the standard-library packages never translated from
 // source: the boundary below Go (the runtime, unsafe memory, the OS), and
@@ -5014,7 +5014,7 @@ func (t *fnState) call(x *ssa.Call) error {
 			return nil
 		}
 	}
-	if callee != nil && callee.Name() == "go2leanAssume" && callee.Pkg != nil && shimPaths[callee.Pkg.Pkg.Path()] && len(x.Call.Args) == 1 {
+	if callee != nil && callee.Name() == "countersignAssume" && callee.Pkg != nil && shimPaths[callee.Pkg.Pkg.Path()] && len(x.Call.Args) == 1 {
 		// A model's assumption (osmodel: a file the program never wrote
 		// does not exist): recorded on the run that reaches it.
 		if c, ok := x.Call.Args[0].(*ssa.Const); ok && c.Value != nil && c.Value.Kind() == constant.String {
@@ -5023,7 +5023,7 @@ func (t *fnState) call(x *ssa.Call) error {
 			return nil
 		}
 	}
-	if callee != nil && callee.Name() == "go2leanProbe" && len(x.Call.Args) == 2 {
+	if callee != nil && callee.Name() == "countersignProbe" && len(x.Call.Args) == 2 {
 		// A spec's probe: record the value, run nothing.
 		if c, ok := x.Call.Args[0].(*ssa.Const); ok && c.Value != nil && c.Value.Kind() == constant.String {
 			v, err := t.val(x.Call.Args[1])
@@ -8878,7 +8878,7 @@ func sameRepr(a, b types.Type) bool {
 // clockKey is the cell of the model's clock (#59).
 var clockKey = func() uint32 {
 	h := fnv.New32a()
-	h.Write([]byte("go2lean.clock"))
+	h.Write([]byte("countersign.clock"))
 	return h.Sum32()
 }()
 
@@ -10025,7 +10025,7 @@ func (t *fnState) runDefers() error {
 // deferred calls after a panic: recover() reads and clears it (#181).
 var panickingKey = func() uint32 {
 	h := fnv.New32a()
-	h.Write([]byte("go2lean.panicking"))
+	h.Write([]byte("countersign.panicking"))
 	return h.Sum32()
 }()
 
@@ -10061,7 +10061,7 @@ func callsRecover(sprog *ssa.Program) bool {
 // assertion to one of its types fails, as on Go's runtime.Error.
 var panicValueKey = func() uint32 {
 	h := fnv.New32a()
-	h.Write([]byte("go2lean.panicvalue"))
+	h.Write([]byte("countersign.panicvalue"))
 	return h.Sum32()
 }()
 
@@ -11295,7 +11295,7 @@ func abiOf(f *ssa.Function, json *jsonTable) (*contract.ABI, error) {
 			// The test's t: opaque in the model, the harness's own t in M3;
 			// a subtest's closure (t.Run, #48) gets its test's.
 			abi.Params = append(abi.Params, contract.ABIParam{Go: p.Name(), GoType: "*testing.T", Kind: contract.ABIOpaque,
-				Model: []string{p.Name()}, Zero: "go2leanT"})
+				Model: []string{p.Name()}, Zero: "countersignT"})
 			continue
 		}
 		if isTestingType(p.Type()) {
@@ -11498,7 +11498,7 @@ func isRespJSONMeta(u *types.Struct) bool {
 }
 
 // zeroModel describes a zero value for the generator (see valOfJson in
-// lean/Go2Lean/Driver.lean).
+// lean/Countersign/Driver.lean).
 func zeroModel(v ir.Val) any {
 	switch x := v.(type) {
 	case ir.IntVal:
@@ -11924,7 +11924,7 @@ func (ab *abiBuilder) anyParam(name, src, ipath string, extra []string, stack []
 	return p
 }
 
-// specTarget names the function f is a spec for. A `go2lean:spec X` doc
+// specTarget names the function f is a spec for. A `countersign:spec X` doc
 // comment wins; otherwise a function named Spec<X>... whose parameters are
 // X's parameters followed by X's result is taken as a spec for X, so a
 // misplaced marker does not turn a spec into a target.
@@ -11992,7 +11992,7 @@ func GoName(s string) string {
 // specs there, but its tests' helpers are not targets, and the
 // dependencies they call were translated for nothing: grpc-go's balancer
 // tests pulled in go-cmp and internal/testutils, which made most of the
-// Lean build (#222). Kept: the functions of a file holding a go2lean:
+// Lean build (#222). Kept: the functions of a file holding a countersign:
 // directive, and what they call in the package's test files.
 func withoutTestHelpers(fns []*ssa.Function, pkg *packages.Package) []*ssa.Function {
 	if len(fns) == 0 {
@@ -12008,14 +12008,14 @@ func withoutTestHelpers(fns []*ssa.Function, pkg *packages.Package) []*ssa.Funct
 		if !strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		// go2lean's own files: the agent's specs, the generic functions'
+		// countersign's own files: the agent's specs, the generic functions'
 		// wrappers (geninst) and the other overlays it writes.
-		if base := filepath.Base(name); strings.HasPrefix(base, "go2lean_") || strings.HasPrefix(base, "zz_go2lean_") {
+		if base := filepath.Base(name); strings.HasPrefix(base, "countersign_") || strings.HasPrefix(base, "zz_countersign_") {
 			specFiles[name] = true
 			continue
 		}
 		for _, cg := range file.Comments {
-			if strings.Contains(cg.Text(), "go2lean:") {
+			if strings.Contains(cg.Text(), "countersign:") {
 				specFiles[name] = true
 				break
 			}

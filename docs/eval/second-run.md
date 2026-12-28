@@ -1,8 +1,8 @@
 # Second run on unseen projects (2026-11-07)
 
-The same protocol as the [first run](first-run.md): `go2lean run ./...` with
+The same protocol as the [first run](first-run.md): `countersign run ./...` with
 the default flags (now `-deps`, a one-hour cap per project), Go 1.26.6, in a
-clone of a project go2lean had not been tried on. Seven projects, chosen for
+clone of a project countersign had not been tried on. Seven projects, chosen for
 different kinds of code. The tool was the branch after #169; the fixes below
 were made during the run, and the projects they concern were rerun after
 them.
@@ -154,7 +154,7 @@ checks `NumSubexp`. All four steps were havoc. Five changes:
 - `QuoteMeta` is exact.
 - `NumSubexp` is counted from the parse.
 - A variable that only benchmarks reassign keeps its initial value.
-  `BenchmarkNewRouterRegexpFunc` swaps `RegexpCompileFunc`, and go2lean
+  `BenchmarkNewRouterRegexpFunc` swaps `RegexpCompileFunc`, and countersign
   runs no benchmark.
 
 | | before | after |

@@ -1,4 +1,4 @@
-# go2lean design
+# countersign design
 
 > Status: v0.3 (2026-10-17). This document is the overall design, used to
 > agree on goals, boundaries, interfaces and milestones before and while
@@ -102,7 +102,7 @@ rewriting framework and general regions are out of scope.
      │
      ├─► F-GoSSA ──► GoSSA dialect terms ─┐
      │                                    ├──► Lean SSA core ──► executable model + abi.json
-     └─► F-LLVM  ──► LLVM dialect terms ──┘    (Go2Lean.SSA)          │
+     └─► F-LLVM  ──► LLVM dialect terms ──┘    (Countersign.SSA)          │
                                    ▲                                 ▼
                       crosscheck ◄─┘               ┌──────────────────┐ Counterexample ┌──────────┐
                                                    │ spec & search    │ ─────────────► │ replay   │
@@ -115,7 +115,7 @@ rewriting framework and general regions are out of scope.
 Modules communicate **only through JSON records in a workspace directory**
 (§7), so each runs and tests on its own.
 
-## 4. The Lean SSA core (`Go2Lean.SSA`)
+## 4. The Lean SSA core (`Countersign.SSA`)
 
 ### 4.1 Why a core
 
@@ -251,12 +251,12 @@ interpreter: the engines, havoc and certificates stay the core's. lean-mlir,
 the earlier plan, was dropped: it pins a Lean nightly and Mathlib.
 
 **Package layout.** `lean-llvm/` is a lake package of its own
-(`go2lean-llvm`) that requires the core (`../lean`, by path) and VeIR
+(`countersign-llvm`) that requires the core (`../lean`, by path) and VeIR
 (git, pinned revision), so the Go line keeps no dependency beyond Lean's
 core. VeIR builds once in `lean-llvm/.lake` and every workspace requires
 `lean-llvm` by path, so workspaces share that build.
 
-**Dialect** (`Go2LeanLLVM/Dialect.lean`). Values are `int w (LLVM.Int w)`,
+**Dialect** (`CountersignLLVM/Dialect.lean`). Values are `int w (LLVM.Int w)`,
 `ptr (LLVM.Ptr)`, and the memory state, which lives in heap slot 1. Ops:
 `const poison null`, `add sub mul` (with `nsw nuw` and `cUB`), `udiv sdiv
 urem srem` (with `exact`), `shl lshr ashr and or xor`, `icmp`, `icmpPtr`,
@@ -296,7 +296,7 @@ after a pointer is that buffer's element count. The property, the C
 analogue of `no_panic`, is therefore *no UB for a caller that passes a buffer
 with its real length*; a caller passing a wrong length is not reported.
 
-**Engines** (`Go2LeanLLVM/Search.lean`): seeded random trials, then exhaustive
+**Engines** (`CountersignLLVM/Search.lean`): seeded random trials, then exhaustive
 enumeration (integers from {0, 1, -1, 2, INT_MAX, INT_MIN}, buffers of up to
 3 elements from {0, 1, -1}); an exhaustive run without UB, stuck or
 out-of-fuel trials is a certificate for that domain.
@@ -308,12 +308,12 @@ buffers from `malloc` of exactly their size, built with
 confirms; a clean exit is spurious. Needs `llvm-18-dev` and
 `libclang-rt-18-dev` (or the version's equivalents).
 
-**First run** (`go2lean llvm examples/llvm/oob.c`): `sum`'s off-by-one read
+**First run** (`countersign llvm examples/llvm/oob.c`): `sum`'s off-by-one read
 and `avg`'s signed overflow are found and confirmed (ASan heap-buffer-overflow;
 UBSan "signed integer overflow: 2147483647 + 7"), and `max_of` gets the
 exhaustive certificate over 40 inputs.
 
-**TinyGo line** (`go2lean tinygo [-compare] <pkg>`, `-tags llvm22`,
+**TinyGo line** (`countersign tinygo [-compare] <pkg>`, `-tags llvm22`,
 `internal/llvmhunt/tinygo.go`). A Go package goes through TinyGo 0.43
 (`tinygo build -opt=0`, LLVM 22) to LLVM IR: a temporary `main` package
 keeps every exported function alive, and the frontend models them with the
@@ -356,7 +356,7 @@ assumption, as the Go line's does. A counterexample is replayed as a
 `go test` of the real package (in the sandbox), which confirms it or calls
 it spurious.
 
-**Comparison** (`go2lean tinygo -compare`: both lines on the same package,
+**Comparison** (`countersign tinygo -compare`: both lines on the same package,
 the go/ssa line with `-deps`; verdicts after replay; 2026-10-21, all 22
 example packages, 94 exported functions):
 
@@ -406,7 +406,7 @@ LLVM struct). Both produce the same record:
 
 ```json
 {
-  "go_func": "github.com/fooexec/go2lean/examples/overflow.Sum",
+  "go_func": "github.com/fooexec/countersign/examples/overflow.Sum",
   "go_sig": "func(xs []int) int", "frontend": "gossa",
   "params": [{"go": "xs", "go_type": "[]int", "kind": "slice", "elem": "int",
               "model": ["xs_ref", "xs_off", "xs_len", "xs_cap"]}],
@@ -420,7 +420,7 @@ from the oracle, so the replay stage materialises exactly the slice the model sa
 
 ### 4.7 Compile stage outputs
 
-- `<workspace>/lean/Go2Lean/Generated/<frontend>/<pkg>.lean`, in the
+- `<workspace>/lean/Countersign/Generated/<frontend>/<pkg>.lean`, in the
   workspace's own lake project (see §8)
 - `<workspace>/models/<frontend>/<Func>.json` (ABI), `report.json` (per function:
   complete / partial / rejected, issues, spec-for, Lean FuncId)
@@ -440,14 +440,14 @@ cross-check results, and optionally a natural-language focus from the user.
 |---|---|---|---|
 | `no_panic` | no panic under a precondition | `run f args ≠ .panic _` | mechanical: `defer recover()` |
 | `postcondition` | the result satisfies a predicate | derived from the spec function | the agent's `Spec(args…, ret) bool` |
-| `sequence` | a `go2lean:sequence` spec returns true for every input sequence | `run seq args = .ok (.bool true)` | the spec itself, called with the sequence |
+| `sequence` | a `countersign:sequence` spec returns true for every input sequence | `run seq args = .ok (.bool true)` | the spec itself, called with the sequence |
 | `no_hang` | every run of a function with a loop ends (#86) | violated by a run that comes back to a state (`Hang.lasso`) | mechanical: the call under a 2s watchdog |
 | `equivalence` | `f ≡ g` | `run f = run g` | run both, compare |
 | `crosscheck` | GoSSA model ≡ LLVM model | core-level comparison | `go test` vs `tinygo test` |
 | `custom` | the agent writes Lean directly | agent-written | agent-written (mandatory) |
 
 **Spec-in-Go** (built): the agent — or a human — writes a Go function with a
-`// go2lean:spec Target` doc comment, e.g. `func SpecSum(xs []int, ret int)
+`// countersign:spec Target` doc comment, e.g. `func SpecSum(xs []int, ret int)
 bool`. The compile stage compiles it into the model with the same pipeline, and the property
 is `run Sum args = .ok r → run SpecSum (args ++ [r]) = .ok true`. The Lean
 form and the Go oracle agree by construction; nobody has to write Lean.
@@ -457,13 +457,13 @@ flagged separately.
 **Sequence specs** (built, 2026-10-22): properties of a sequence of calls
 (a stream converter that eventually emits the whole message, an invariant
 that holds after every event) are written as a Go function with a
-`// go2lean:sequence Target` doc comment that takes the events (and any
+`// countersign:sequence Target` doc comment that takes the events (and any
 other inputs), drives `Target` over them, checks the invariant after each
 step ("always") and the end condition when the input ends ("eventually",
 for a finite stream: at its end), and returns a bool. The function is its
 own target; the property `sequence` says it returns true without
 panicking. Random search draws sequences up to `-maxlen` (or the spec's
-`go2lean:maxlen`); the exhaustive engine enumerates every sequence up to the
+`countersign:maxlen`); the exhaustive engine enumerates every sequence up to the
 exhaustive length over a narrow alphabet (the program's own integer
 constants with their neighbours, 0 and 1; up to 2,000,000 sequences), which
 makes it bounded model checking of the spec; the replay stage replays the failing
@@ -475,7 +475,7 @@ concurrency (one goroutine, `sync` ignored); docs/limitations.md §7.
 
 ### 5.3 Engine ladder
 
-1. **Random search** (built): `Go2Lean.Search.run`, a seeded generator with
+1. **Random search** (built): `Countersign.Search.run`, a seeded generator with
    per-trial *value profiles* (boundary-only, small, mixed) so that correlated
    inputs are likely; memory and havoc are re-drawn every trial from the trial
    seed. The value pool includes every integer and string literal of the
@@ -486,7 +486,7 @@ concurrency (one goroutine, `sync` ignored); docs/limitations.md §7.
    non-nil unless `-nil-inputs` is given. A run on which the model got stuck
    (ill-typed, or a call into a rejected function's stub) is *moot*: it never
    counts as a refutation. Reports one JSON line. Seconds.
-2. **Exhaustive small domain** (built): `Go2Lean.Search.exhaust` enumerates
+2. **Exhaustive small domain** (built): `Countersign.Search.exhaust` enumerates
    boundary values, mined literals and magnitudes ≤ 8 for every integer
    parameter and slice element, slices up to length 3, with a domain-size
    cap. No counterexample yields a `ProofResult` of status `exhausted`, a
@@ -506,7 +506,7 @@ concurrency (one goroutine, `sync` ignored); docs/limitations.md §7.
    without panicking, reads no havoc and takes no assumption, within fuel
    64. The proof is generic: `simp` with the interpreter, `rfl` lemmas that
    look the program's functions up (`prog.funcs[i]? = some fi`), the
-   dialect's integer lemmas (`Go2Lean.Proof.Simp`: one per op, so that
+   dialect's integer lemmas (`Countersign.Proof.Simp`: one per op, so that
    `denotePure`'s match over every op is never unfolded) and the core's
    array lemmas for the environment; then `split`, `simp_all`, splitting
    the run states' conjunctions and substituting them, `simp_all` again,
@@ -519,14 +519,14 @@ concurrency (one goroutine, `sync` ignored); docs/limitations.md §7.
    `divzero.Ratio` including `MinInt / -1`, `oob.Clamp`, ...); the other 6
    allocate, dispatch through an interface or call another package. Since
    2026-10-24 a second route follows when this one does not apply or
-   fails: the function's contract in `Go2Lean.Proof.WP` (no panic, or the
+   fails: the function's contract in `Countersign.Proof.WP` (no panic, or the
    spec returns true), walked by `wp_auto`, for a loop-free function that
    makes no call, reads no havoc and takes integers, bools or integer
    slices; it covers every run that ends (partial correctness, any fuel)
    and needs only the kernel. It proves spec properties, which the case
    split could not (`oob.Clamp`'s `SpecClamp` and `SpecClampIdentity`,
    `loops.Clamp`), and `globals.DefaultGen`'s `no_panic`. Not attempted:
-   functions with loops (an invariant: `go2lean prove -llm`) or calls (a
+   functions with loops (an invariant: `countersign prove -llm`) or calls (a
    contract), strings and pointers, and the LLVM line.
 4. **`bv_decide`** is the last step of rung 3; on its own it is not used.
 5. **SMT export** (Z3/cvc5) when complete bug-finding on loops is needed:
@@ -543,7 +543,7 @@ it actually executed, so revalidation is implicit.
 
 ```
 1. compile the package (compile stage) to learn which functions are modelled
-2. ask the LLM for go2lean_specs_test.go: spec-in-Go functions for the modelled
+2. ask the LLM for countersign_specs_test.go: spec-in-Go functions for the modelled
    functions, inside the supported subset (system prompt states the rules)
 3. write the file into the package, compile again; specs the frontend rejects
    go back to the LLM with the frontend's issues (up to -repairs rounds)
@@ -572,7 +572,7 @@ Design choices:
 `docs/eval/semver.md`, where four agent specs had checked nothing). A spec
 that held is only as good as the bugs it would catch. For every
 postcondition and sequence spec without a counterexample, the mutation
-engine (`Search.mutate`, engine `mutate` of `go2lean-search`) builds
+engine (`Search.mutate`, engine `mutate` of `countersign-search`) builds
 mutants of the code under test: the target (for a sequence spec, the
 function it drives) and the functions of its package it calls, each with
 one branch negated (its targets swapped) or one operator replaced (`==`
@@ -592,12 +592,12 @@ This follows the "distinguishing mutant" rule of Theorem's OSS Verify
 fuzz-target guidelines (a property no change can make fail checks
 nothing). Not mutated yet: constants, stores, calls.
 
-**Specs as Go fuzz targets** (`go2lean fuzz`, `internal/fuzzexport`;
+**Specs as Go fuzz targets** (`countersign fuzz`, `internal/fuzzexport`;
 since 2026-10-23). The semver blind run showed Go's own fuzzer finding,
 in seconds, violations of the agent's specs the model could not reach:
-the value was in the specs, and both searches should run on them. `go2lean
+the value was in the specs, and both searches should run on them. `countersign
 fuzz <pkg>` writes every postcondition and sequence spec of the package
-as a `FuzzGo2Lean_<Spec>` target: parameters of the types Go's fuzzer
+as a `FuzzCountersign_<Spec>` target: parameters of the types Go's fuzzer
 takes are fuzz arguments, slices, arrays, structs and pointers to them
 are decoded from one extra `[]byte` (little-endian integers, lengths up to
 8, strings up to 32 bytes). Every target starts from a seed corpus
@@ -617,19 +617,19 @@ does. The targets are built with coverage instrumentation through an
 overlay (`go test -c -fuzz`, nothing written into the package) and each
 is fuzzed in the sandbox for `-fuzztime`; a failing input is kept in the
 workspace in Go's corpus format with the generated file and the command
-that replays it. `go2lean agent` runs it after the pipeline (`-fuzztime`,
+that replays it. `countersign agent` runs it after the pipeline (`-fuzztime`,
 30 s per spec by default) and gives the results to the report round. On
 the semver agent specs all 21 export; 6 are violated within seconds, the
 four the hand-written wrappers of the frozen run found and two on
 receivers built field by field.
 
-**Fuzz targets as specs** (`internal/fuzzimport`; `go2lean run`,
+**Fuzz targets as specs** (`internal/fuzzimport`; `countersign run`,
 `-fuzz-specs`, on by default; since 2026-10-23). The other direction: a
 package's own `FuzzXxx` targets are properties already written. The
 function each hands to `f.Fuzz` becomes a sequence spec
-`Go2LeanFuzz_FuzzXxx` over the same parameters, at the source level so
+`CountersignFuzz_FuzzXxx` over the same parameters, at the source level so
 the model needs nothing new: the body is kept, with its `*testing.T`
-replaced by `go2leanT`, a stand-in for the methods it uses (`Fatal*`,
+replaced by `countersignT`, a stand-in for the methods it uses (`Fatal*`,
 `FailNow`: failed, unwound by a `recover`; `Error*`, `Fail`: failed, runs
 on; `Skip*`: passed, unwound; `Log*`, `Helper`: no-ops) that also
 satisfies testify's `assert.TestingT` and `require.TestingT`, so a body
@@ -659,10 +659,10 @@ a function that writes files writes them. Run on a scratch clone.
 
 ### 6.1 Harness generation
 
-Into the target package, the replay stage writes `zz_go2lean_poc_<id>_test.go`:
+Into the target package, the replay stage writes `zz_countersign_poc_<id>_test.go`:
 
 ```go
-func TestGo2LeanPoC_cx_sum_specsum_s42(t *testing.T) {
+func TestCountersignPoC_cx_sum_specsum_s42(t *testing.T) {
     xs := append(make([]int, 0, 5), 1, 9223372036854775806, 9223372036854775807, 0)
     var ret int
     res := map[string]any{"panicked": false}
@@ -673,7 +673,7 @@ func TestGo2LeanPoC_cx_sum_specsum_s42(t *testing.T) {
     }()
     if !res["panicked"].(bool) { res["spec"] = SpecSum(xs, ret) }
     b, _ := json.Marshal(res)
-    fmt.Println("GO2LEAN_RESULT " + string(b))
+    fmt.Println("COUNTERSIGN_RESULT " + string(b))
 }
 ```
 
@@ -723,13 +723,13 @@ rendered per the Go type in the ABI (signed/unsigned). The workspace layout:
 
 ```jsonc
 // Target
-{"id":"t-sum","module":"github.com/fooexec/go2lean","package":".../examples/overflow",
+{"id":"t-sum","module":"github.com/fooexec/countersign","package":".../examples/overflow",
  "func":"Sum","go_sig":"func(xs []int) int","models":{"gossa":"models/gossa/Sum.json"}}
 
 // Property
 {"id":"p_sum_specsum","target":"t-sum","kind":"postcondition",
  "nl":"Sum satisfies the spec-in-Go oracle SpecSum",
- "spec":{"go_func":"SpecSum","lean_decl":"Go2Lean.Generated.gossa.overflow.f0"},
+ "spec":{"go_func":"SpecSum","lean_decl":"Countersign.Generated.gossa.overflow.f0"},
  "frontend":"gossa","source":"template"}
 
 // Counterexample
@@ -740,12 +740,12 @@ rendered per the Go type in the ABI (signed/unsigned). The workspace layout:
 
 // Verdict
 {"counterexample":"cx_sum_specsum_s42","status":"confirmed",
- "evidence":{"cmd":"go test -count=1 -v -run '^TestGo2LeanPoC_cx_sum_specsum_s42$' ...","exit":0,"stdout_tail":"..."},
+ "evidence":{"cmd":"go test -count=1 -v -run '^TestCountersignPoC_cx_sum_specsum_s42$' ...","exit":0,"stdout_tail":"..."},
  "observed":{"ret":"-2"},"poc_dir":"out/poc/cx_sum_specsum_s42"}
 
 // ProofResult
 {"property":"p_clamp_specclamp","status":"bounded_proved","fuel":16,"tactic":"bv_decide",
- "lean_file":"lean/Go2Lean/Proofs/p_clamp_specclamp.lean","time_ms":3200}
+ "lean_file":"lean/Countersign/Proofs/p_clamp_specclamp.lean","time_ms":3200}
 
 // ModelGap
 {"from_verdict":"cx_0050","frontend":"gossa","kind":"unmodeled-call",
@@ -755,8 +755,8 @@ rendered per the Go type in the ABI (signed/unsigned). The workspace layout:
 ## 8. Repository layout and CLI
 
 ```
-go2lean/
-  cmd/go2lean/              CLI
+countersign/
+  cmd/countersign/              CLI
   internal/contract/        §7 types, workspace IO, validation
   internal/repo/            locating the checkout and the lake project
   internal/ir/              frontend-independent program representation
@@ -766,16 +766,16 @@ go2lean/
   internal/constraint/      spec & search stage core: property templates, engine runners
   internal/agent/           agent loop, LLM interface (later)
   internal/poc/             replay stage
-  lean/                     lake project `go2lean`, the core (Lean 4 core only; no Mathlib, no plausible)
-    Go2Lean/SSA/Core.lean        the core
-    Go2Lean/Dialect/GoSSA.lean   the GoSSA dialect
-    Go2Lean/Search.lean          the engines
-    Go2Lean/Driver.lean          the search driver (JSON in, JSON out)
+  lean/                     lake project `countersign`, the core (Lean 4 core only; no Mathlib, no plausible)
+    Countersign/SSA/Core.lean        the core
+    Countersign/Dialect/GoSSA.lean   the GoSSA dialect
+    Countersign/Search.lean          the engines
+    Countersign/Driver.lean          the search driver (JSON in, JSON out)
     Proofs/                      proof prototypes (checked from a workspace)
-  <workspace>/lean/         lake project `go2lean-models`, written by the compile stage
+  <workspace>/lean/         lake project `countersign-models`, written by the compile stage
     lakefile.toml                requires the core by path
-    Go2Lean/Generated/           compile-stage output (do not edit) and its Registry
-    Main.lean                    the `go2lean-search` executable
+    Countersign/Generated/           compile-stage output (do not edit) and its Registry
+    Main.lean                    the `countersign-search` executable
     Search/                      per-property search files (scratch)
   examples/                 ground-truth packages
   docs/
@@ -783,25 +783,25 @@ go2lean/
 
 Each workspace has its own lake project for its models, so runs in different
 workspaces never share build state: the generated modules, the registry and
-the `go2lean-search` executable are per workspace, and the core is built once
-per version under a file lock (`.lake/go2lean-build.lock`, as is each
+the `countersign-search` executable are per workspace, and the core is built once
+per version under a file lock (`.lake/countersign-build.lock`, as is each
 workspace's build): runs build and require a snapshot of `lean/`'s core
-sources in `~/.cache/go2lean/core-<hash of their contents>`
-(`$GO2LEAN_CACHE` overrides the directory; the four most recently used are
+sources in `~/.cache/countersign/core-<hash of their contents>`
+(`$COUNTERSIGN_CACHE` overrides the directory; the four most recently used are
 kept), so editing the checkout while a run is going makes a new snapshot
 instead of rebuilding the core under the running searches. Before this split every run wrote its models into the
 checkout's `lean/` and rebuilt one shared executable, so two runs at the same
 time (an agent pass and a regression run, say) rebuilt each other's driver
 mid-hunt and failed. The core library has no roots, only globs: a lake
-library's default root claims every module under its prefix, and `Go2Lean`
-would claim the workspaces' `Go2Lean.Generated.*`.
+library's default root claims every module under its prefix, and `Countersign`
+would claim the workspaces' `Countersign.Generated.*`.
 
 ```
-go2lean compile [-workspace out] <package>        compile stage: Go → Lean model, ABI, targets
-go2lean props   [-workspace out]                  spec & search stage: template properties from the model report
-go2lean hunt    [-workspace out] [-property id]   spec & search stage: random search for counterexamples
-go2lean poc     [-workspace out] -counterexample id   replay stage: realise and verify
-go2lean run     [-workspace out] <package>        all of the above
+countersign compile [-workspace out] <package>        compile stage: Go → Lean model, ABI, targets
+countersign props   [-workspace out]                  spec & search stage: template properties from the model report
+countersign hunt    [-workspace out] [-property id]   spec & search stage: random search for counterexamples
+countersign poc     [-workspace out] -counterexample id   replay stage: realise and verify
+countersign run     [-workspace out] <package>        all of the above
 ```
 
 The Lean side depends on Lean 4 core only (`BitVec`, `bv_decide`, `Lean.Json`);

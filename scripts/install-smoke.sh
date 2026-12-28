@@ -65,7 +65,7 @@ CLEAN_ENV=(
 (cd "$ROOT" && env -i "${CLEAN_ENV[@]}" \
   GOBIN="$WS/bin" GOMODCACHE="$WS/install-modules" \
   GOCACHE="$WS/install-go-build" GOFLAGS=-mod=readonly \
-  go install ./cmd/go2lean) > "$WS/install.log" 2>&1
+  go install ./cmd/countersign) > "$WS/install.log" 2>&1
 # Both preparation and offline execution see read-only target files. Preparation
 # may fetch dependencies into a NEW cache but cannot repair go.mod/go.sum.
 isolated() {
@@ -83,14 +83,14 @@ isolated() {
     "${env_args[@]}" \
     --setenv GOCACHE "$WS/go-build" \
     --setenv GOMODCACHE "$WS/target-modules" \
-    --setenv GO2LEAN_CACHE "$WS/core-cache" \
+    --setenv COUNTERSIGN_CACHE "$WS/core-cache" \
     "$@"
 }
 installed() {
   isolated offline env GOPROXY=off GOSUMDB=off GOVCS='*:off' \
-    "$WS/bin/go2lean" "$@"
+    "$WS/bin/countersign" "$@"
 }
-# doctor checks that the host can give go2lean its own sandboxes (bwrap, user
+# doctor checks that the host can give countersign its own sandboxes (bwrap, user
 # namespaces). Inside the isolated() layer it would test that layer instead,
 # and hosts that forbid nested user namespaces (GitHub's runners) fail it. So
 # doctor runs on the host, with the same allowlisted environment and caches,
@@ -98,9 +98,9 @@ installed() {
 host_installed() {
   (cd "$MODULE" && env -i "${CLEAN_ENV[@]}" \
     GOCACHE="$WS/go-build" GOMODCACHE="$WS/target-modules" \
-    GO2LEAN_CACHE="$WS/core-cache" \
+    COUNTERSIGN_CACHE="$WS/core-cache" \
     GOPROXY=off GOSUMDB=off GOVCS='*:off' \
-    "$WS/bin/go2lean" "$@")
+    "$WS/bin/countersign" "$@")
 }
 if [[ "$REQUIRE_DEPS" != "" ]]; then
   host_installed doctor > "$WS/prerequisites.log" 2>&1

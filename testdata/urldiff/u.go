@@ -1,4 +1,4 @@
-// Package urldiff checks go2lean's model of net/url (translated from its
+// Package urldiff checks countersign's model of net/url (translated from its
 // Go source) against Go: every spec here fails on every input, so each
 // search trial is a counterexample whose model value (a probe) M3 compares
 // with the real one. Run with PKG=testdata/urldiff scripts/json-diff.sh.

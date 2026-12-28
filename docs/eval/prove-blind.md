@@ -1,6 +1,6 @@
-# Blind evaluation 3: `go2lean prove` on real code
+# Blind evaluation 3: `countersign prove` on real code
 
-The first run of `go2lean prove` on code go2lean was not built on: so far
+The first run of `countersign prove` on code countersign was not built on: so far
 it has proved only functions written for it (`examples/*`). This page is
 the protocol. It is committed before `prove` runs on any target; the
 results section is added afterwards, and the protocol is not edited after
@@ -38,7 +38,7 @@ Go spec takes it as a string.
 
 ## Tool
 
-**The build.** go2lean is frozen at the commit that adds this page (Go
+**The build.** countersign is frozen at the commit that adds this page (Go
 1.26, Lean v4.35.0), built once into a separate binary.
 
 **The agent.** The proof agent is the claude CLI's default model
@@ -64,14 +64,14 @@ not know and every run that ends, no panic and no under-approximation.
 
 1. **Specs from the docs alone.** A fresh subagent sees only `go doc -all`
    of each package: doc comments and signatures, no function bodies. It
-   writes Go specs (`go2lean:spec`) for what the documentation promises.
+   writes Go specs (`countersign:spec`) for what the documentation promises.
    It has no web access, no files and no tools that run code.
-2. **The search first.** `go2lean run -deps` searches every spec on a
+2. **The search first.** `countersign run -deps` searches every spec on a
    scratch clone. A confirmed counterexample is triaged as in
    `docs/eval/semver.md`: a bug, or a spec that misreads the docs. Either
    way it is not sent to `prove`.
 3. **Then the proof.** Every spec with no counterexample goes to
-   `go2lean prove`, with the same settings as arm A.
+   `countersign prove`, with the same settings as arm A.
 
 ## Measures
 
@@ -96,7 +96,7 @@ open.
 ## Expectations, written before the run
 
 - `fuzzy`'s `Normalized` variants go through `golang.org/x/text`'s
-  `transform` and `unicode/norm`, which go2lean does not model, so they
+  `transform` and `unicode/norm`, which countersign does not model, so they
   stay open with reason (a).
 - The edit distances are nested loops over `[]rune` with a row slice. They
   are the hardest proofs here and the most informative.
@@ -105,7 +105,7 @@ open.
 
 ## Results
 
-The run took 2026-10-25, with go2lean frozen at `6a7312a`. The raw
+The run took 2026-10-25, with countersign frozen at `6a7312a`. The raw
 material is in `prove-blind/`:
 
 - the specs (`*_specs.go.txt`);
@@ -142,7 +142,7 @@ the prover:
 
 The P0 change that quantified over every havoc function made the
 contract sound. On real code it also made it unprovable in this way. The
-examples written for go2lean never call anything unmodelled, so they did
+examples written for countersign never call anything unmodelled, so they did
 not show this.
 
 ### Arm A: no panic
@@ -172,11 +172,11 @@ not show this.
 
 **The specs.** A fresh subagent wrote 40 specs from `go doc` alone.
 
-**The search** (`go2lean run -deps`):
+**The search** (`countersign run -deps`):
 
 - **A real bug, found by the `no_panic` template.**
   `smetrics.Ukkonen("3", "caa-B \n9", 7, 0, 6)` panics with an integer
-  divide by zero. A zero deletion cost is a cost the docs allow. go2lean
+  divide by zero. A zero deletion cost is a cost the docs allow. countersign
   confirmed it by replaying it on the real Go code, and it is the same
   bug the proof agent found from the other side. Not reported upstream
   yet.

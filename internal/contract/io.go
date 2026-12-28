@@ -38,7 +38,7 @@ func (w Workspace) Init() error {
 	if _, err := os.Stat(gomod); err == nil {
 		return nil
 	}
-	return os.WriteFile(gomod, []byte("// go2lean workspace: keeps PoC tests out of the enclosing module.\nmodule go2lean.invalid/workspace\n"), 0o644)
+	return os.WriteFile(gomod, []byte("// countersign workspace: keeps PoC tests out of the enclosing module.\nmodule countersign.invalid/workspace\n"), 0o644)
 }
 
 func (w Workspace) path(kind, id string) string {

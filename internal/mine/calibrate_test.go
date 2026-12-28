@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/go2lean/internal/contract"
+	"github.com/fooexec/countersign/internal/contract"
 )
 
 const calSpec = `package frame
@@ -201,7 +201,7 @@ func TestCalibrateInTree(t *testing.T) {
 	fix := run(t, dir, "rev-parse", "HEAD")
 	// A file of the build, not in git, that a worktree would lack.
 	write(t, dir, "config.h", "#define X 1\n")
-	write(t, dir, "bgpd/zz_spec.c", "#define SPEC __attribute__((annotate(\"go2lean:spec\")))\n\n/* The bound: candidate c001. */\nSPEC int spec_bound(void)\n{\n\treturn 1;\n}\n\nstatic int helper(void)\n{\n\treturn 0;\n}\n")
+	write(t, dir, "bgpd/zz_spec.c", "#define SPEC __attribute__((annotate(\"countersign:spec\")))\n\n/* The bound: candidate c001. */\nSPEC int spec_bound(void)\n{\n\treturn 1;\n}\n\nstatic int helper(void)\n{\n\treturn 0;\n}\n")
 
 	var seen []string
 	fake := func(d, pkg, file string, specs []string) (map[string]Result, error) {

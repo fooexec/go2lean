@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "g2l_kernel.h"
+#include "csn_kernel.h"
 
 struct dev {
   char name[16];
@@ -34,13 +34,13 @@ static void *handler(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t p, h;
+  csn_thread_t p, h;
   static char name[] = "adapter";
 
-  g2l_thread_create(&p, probe, name);
-  g2l_thread_create(&h, handler, 0);
-  g2l_thread_join(&p);
-  g2l_thread_join(&h);
+  csn_thread_create(&p, probe, name);
+  csn_thread_create(&h, handler, 0);
+  csn_thread_join(&p);
+  csn_thread_join(&h);
   free(dev.buf);
   return 0;
 }

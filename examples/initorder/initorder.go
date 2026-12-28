@@ -7,8 +7,8 @@
 package initorder
 
 import (
-	"github.com/fooexec/go2lean/testdata/initorder/errs"
-	"github.com/fooexec/go2lean/testdata/initorder/table"
+	"github.com/fooexec/countersign/testdata/initorder/errs"
+	"github.com/fooexec/countersign/testdata/initorder/table"
 )
 
 // Text returns NotFound's message for a positive n, and the message of

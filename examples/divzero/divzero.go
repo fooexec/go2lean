@@ -1,4 +1,4 @@
-// Package divzero is a ground-truth example for go2lean: Avg divides by a
+// Package divzero is a ground-truth example for countersign: Avg divides by a
 // caller-controlled count.
 package divzero
 

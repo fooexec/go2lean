@@ -1,4 +1,4 @@
-// Package miscdiff checks go2lean's models of reflect.Value's Kind and
+// Package miscdiff checks countersign's models of reflect.Value's Kind and
 // IsNil and of unicode/utf16.Encode against Go: every spec here fails on
 // every input, so each search trial is a counterexample whose model value
 // (a probe) M3 compares with the real one. Run with

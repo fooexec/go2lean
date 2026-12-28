@@ -1,6 +1,6 @@
-![go2lean — Go in. Evidence out.](docs/images/banner.svg)
+![countersign — Go in. Evidence out.](docs/images/banner.svg)
 
-<h1 align="center">go2lean</h1>
+<h1 align="center">countersign</h1>
 
 <p align="center">
   <a href="#quick-start">Quick Start</a> ·
@@ -19,10 +19,13 @@
 Find bugs in Go and C code by translating it into an executable semantic
 model in Lean 4, searching that model for counterexamples, and verifying every
 counterexample by running the real code. Two front ends feed one model: Go
-(through `go/ssa`) and C (through LLVM IR, `go2lean llvm`). Built-in templates
+(through `go/ssa`) and C (through LLVM IR, `countersign llvm`). Built-in templates
 provide safety properties; humans or an optional LLM agent write business
 specs, in Go or in C. Lean finds the inputs; `go test` (Go) or a C program
 under AddressSanitizer (C) is the judge.
+
+The name: a counterexample the model proposes counts only once a real run
+countersigns it. (The project was called go2lean until 2026-12-28.)
 
 
 > **Scope.** A bounded, search-based bug finder—not a guarantee of
@@ -36,12 +39,12 @@ under AddressSanitizer (C) is the judge.
 
 ## Features
 
-- **C through LLVM IR** — `go2lean llvm` models a C file or a
+- **C through LLVM IR** — `countersign llvm` models a C file or a
   multi-file library (heap, strings, `ctype`, `strtod`, floats), builds
   inputs from its C types, searches for memory errors and for violations of
   specs written in C, runs libFuzzer where the model's search stops, and
   replays every finding as a C program under AddressSanitizer. A program
-  written against its small threading shim (`examples/llvm/race/g2l.h`)
+  written against its small threading shim (`examples/llvm/race/csn.h`)
   runs in a concurrent machine whose thread schedules are searched for
   data races, each racing access reported at its C source line from the
   debug information of a `-g` build and confirmed under ThreadSanitizer
@@ -83,27 +86,27 @@ under AddressSanitizer (C) is the judge.
   schedule replayed when Go's scheduler does not take it); for small
   configurations, a certificate that none occurs under any schedule. A
   harness's setup runs once, not in every trial and schedule.
-- **Functional proofs** — `go2lean prove` states a function's contract from a
+- **Functional proofs** — `countersign prove` states a function's contract from a
   postcondition (in Lean, or one of your Go specs) and proves it for every
   input and every value of each type the model does not know, with the
   dependencies' models linked in; loop invariants are written by the
   optional agent or by hand. A
-  proof counts only when Lean's comparator accepts it against go2lean's own
+  proof counts only when Lean's comparator accepts it against countersign's own
   statement, in a sandbox, with a certificate ([trust model](docs/trust.md)).
 - **User models** — a call the model does not look into (an SDK client, a
-  cgo binding) can be given a model written in Go, in `.go2lean/models`,
-  without changing go2lean ([usage](docs/usage.md#user-models)).
+  cgo binding) can be given a model written in Go, in `.countersign/models`,
+  without changing countersign ([usage](docs/usage.md#user-models)).
 - **Optional spec-writing agent** — read source (a Go package, or a C file
   or library), propose and repair specs, run the pipeline, and report the
   verdicts. Given a published advisory it writes the specs that find that
   bug class and its siblings ([property catalog](docs/specs/README.md)).
-  `go2lean mine` collects what specs are drafted from: the project's
+  `countersign mine` collects what specs are drafted from: the project's
   advisories, fix commits, fix pull requests and open bug issues, the RFC sections its code cites, its
   documented contracts, and similar projects' advisories
-  ([usage](docs/usage.md#mining-the-evidence)); `go2lean propose` drafts
-  candidate properties from it, and `go2lean calibrate` checks that a spec
+  ([usage](docs/usage.md#mining-the-evidence)); `countersign propose` drafts
+  candidate properties from it, and `countersign calibrate` checks that a spec
   written for a fixed bug is violated before the fix and holds after it; a
-  race fix's spec is a lock discipline (`go2lean lockdom -spec`, #410),
+  race fix's spec is a lock discipline (`countersign lockdom -spec`, #410),
   checked wider than the fix's files or read off the code itself to find
   new races (`-scope`, `-infer`, #411), with each function's locks at
   entry taken from the callers the file shows (#415).
@@ -112,19 +115,19 @@ under AddressSanitizer (C) is the judge.
 ## Quick start
 
 Requires **Git, Go 1.26 and [elan](https://github.com/leanprover/elan)**.
-The pinned Lean toolchain is fetched, and go2lean's Lean runtime built, on
+The pinned Lean toolchain is fetched, and countersign's Lean runtime built, on
 the first run: a few minutes, once per machine. No LLM API key is needed.
 The binary bundles its Lean sources and can be installed with
-`go install github.com/fooexec/go2lean/cmd/go2lean@latest`; it does not
+`go install github.com/fooexec/countersign/cmd/countersign@latest`; it does not
 need a source checkout at runtime. From a Go module, use
-`go2lean run ./...` (automatic templates are panic checks).
+`countersign run ./...` (automatic templates are panic checks).
 An [experimental explicit ordering mode](docs/builtins.md) supplies non-panic
 laws for a selected comparator under documented role/domain assumptions.
 
 ```sh
-git clone https://github.com/fooexec/go2lean.git
-cd go2lean
-go run ./cmd/go2lean run ./examples/overflow
+git clone https://github.com/fooexec/countersign.git
+cd countersign
+go run ./cmd/countersign run ./examples/overflow
 ```
 
 The example checks that adding non-negative integers produces a non-negative
@@ -136,9 +139,9 @@ PoCs, then a count of the rest (ranked in `out/summary.md`).
 **Run against a scratch clone:** replay executes real code and may have side
 effects. On Linux, [bubblewrap](https://github.com/containers/bubblewrap) is
 required for isolated replay (together with `prlimit`); replay refuses an
-implicit unconfined fallback. Run `go2lean doctor` to check the local Go/Lean
+implicit unconfined fallback. Run `countersign doctor` to check the local Go/Lean
 toolchains and sandbox capabilities, including proof-judge requirements.
-Use `go2lean doctor -deps ./...` to also check the target's cached dependencies
+Use `countersign doctor -deps ./...` to also check the target's cached dependencies
 offline, without compiling or running it.
 The [installation regression](docs/validation.md#offline-dependency-diagnostics)
 checks fresh Go caches and missing-then-provisioned external dependencies.
@@ -151,8 +154,8 @@ complete host-secret boundary.
 and the sanitizer runtime (`llvm-18-dev`, `libclang-rt-18-dev` on Ubuntu):
 
 ```sh
-go build -tags llvm18 -o go2lean ./cmd/go2lean
-./go2lean llvm examples/llvm/oob.c
+go build -tags llvm18 -o countersign ./cmd/countersign
+./countersign llvm examples/llvm/oob.c
 ```
 
 It finds the off-by-one read in `sum` and the signed overflow in `avg`,
@@ -192,7 +195,7 @@ package's exported functions and methods; `-unexported` adds the others.
 ordinary Go function in the target package—yourself or with the agent:
 
 ```go
-// go2lean:spec Sum
+// countersign:spec Sum
 func SpecSum(xs []int, ret int) bool {
     for _, x := range xs {
         if x < 0 {
@@ -219,7 +222,7 @@ these checks are evidence, not a general correctness guarantee.
 
 **Concurrency, on GoKer** (the kernel half of GoBench: 103 small programs
 extracted from real concurrency bugs in Kubernetes, etcd, gRPC, Docker,
-CockroachDB and others). With each kernel's test as the target, go2lean
+CockroachDB and others). With each kernel's test as the target, countersign
 finds and `go test` confirms the bug in **60 of the 68 blocking kernels**
 (deadlocks, goroutine leaks) and **27 of the 35 non-blocking ones** (24 of
 them data races), with 4 spurious results across all 103
@@ -228,15 +231,15 @@ up in Go only with the model's schedule replayed. GoKer is small (a median of 86
 
 **Concurrency, on recent bugs in real projects** (25 fixed since 2023 in
 grpc-go, sarama, prometheus, nats, containerd and others; both tools search
-the same concurrent harness): go2lean found **6**, Go's fuzzer under
-`-race` found **22**, and go2lean found none the fuzzer missed. go2lean's
+the same concurrent harness): countersign found **6**, Go's fuzzer under
+`-race` found **22**, and countersign found none the fuzzer missed. countersign's
 misses were gaps in its model of the code around the bug (sockets, atomics,
 standard-library calls it did not translate, runs out of fuel). Rerun after
-fixing the first of them, go2lean found **10**, then **11**, then **12**; with
+fixing the first of them, countersign found **10**, then **11**, then **12**; with
 large arrays updated in place it also finds k016 at the default budget
 ([details](docs/eval/conc-recent.md#rerun-at-main-2026-10-30),
 [rerun 6](docs/eval/conc-recent.md#rerun-of-the-fuel-cases-after-in-place-arrays-2026-11-05),
-[roadmap](https://github.com/fooexec/go2lean/issues/53)).
+[roadmap](https://github.com/fooexec/countersign/issues/53)).
 
 [All findings](docs/findings.md) ·
 [Property catalog](docs/specs/README.md) ·
@@ -246,7 +249,7 @@ large arrays updated in place it also finds k016 at the default budget
 [proofs on panic fixes](docs/eval/prove-fixes.md) ·
 [concurrency evaluation](docs/eval/conc.md) ·
 [what defects Go code has](docs/eval/go-defects.md) ·
-[go2lean's search against fuzzing](docs/eval/search-vs-fuzz.md) ·
+[countersign's search against fuzzing](docs/eval/search-vs-fuzz.md) ·
 [recent concurrency bugs](docs/eval/conc-recent.md) ·
 [grpc-go](docs/eval/grpc.md) ·
 [runs on unseen projects](docs/eval/first-run.md) ([second](docs/eval/second-run.md), [third](docs/eval/third-run.md), [fourth](docs/eval/fourth-run.md), [fifth](docs/eval/fifth-run.md), [sixth](docs/eval/sixth-run.md), [seventh](docs/eval/seventh-run.md), [eighth](docs/eval/eighth-run.md), [ninth](docs/eval/ninth-run.md), [tenth](docs/eval/tenth-run.md), [eleventh](docs/eval/eleventh-run.md), [twelfth](docs/eval/twelfth-run.md), [thirteenth](docs/eval/thirteenth-run.md)) and [specs from security advisories](docs/eval/cve-specs.md) ·
@@ -261,7 +264,7 @@ large arrays updated in place it also finds k016 at the default budget
 | [Property catalog](docs/specs/README.md) | Security properties written once (redirect, CORS, path normalization, C memory safety...), checked on any project |
 | [Releases](docs/releases/README.md) | Weekly releases (Sundays) and the [changelog](CHANGELOG.md) |
 | [Pipeline & specs](docs/pipeline.md) | Model construction, search, replay, spec examples |
-| [Spec skill](.claude/skills/go2lean-spec/SKILL.md) | For an agent: what to check in a repo, which oracle, reading verdicts, the model-gap ledger |
+| [Spec skill](.claude/skills/countersign-spec/SKILL.md) | For an agent: what to check in a repo, which oracle, reading verdicts, the model-gap ledger |
 | [Go support](docs/reference.md#supported-go-subset) | Supported constructs and library models |
 | [Semantics](docs/semantics.md) | How faithfully the model follows Go |
 | [Limitations](docs/limitations.md) | Unsupported behavior and trust boundaries |

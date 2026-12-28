@@ -1,6 +1,6 @@
 // Package ir is the frontend-independent program representation M1's
 // frontends produce and the Lean printer consumes. It mirrors the Lean SSA
-// core (Go2Lean.SSA): functions of basic blocks with block parameters, a
+// core (Countersign.SSA): functions of basic blocks with block parameters, a
 // dialect op per instruction, and a terminator.
 //
 // Ops and constants are kept as small structs rather than Lean strings so
@@ -12,7 +12,7 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/fooexec/go2lean/internal/contract"
+	"github.com/fooexec/countersign/internal/contract"
 )
 
 // Var is an index into a function's value environment.
@@ -730,9 +730,9 @@ type Func struct {
 	// targets that reach a function a diff touches (#45).
 	File  string
 	Lines [2]int
-	// SpecMaxLen is the spec's go2lean:maxlen directive (0: none).
+	// SpecMaxLen is the spec's countersign:maxlen directive (0: none).
 	SpecMaxLen int
-	// SequenceFor names the function a `go2lean:sequence` spec drives.
+	// SequenceFor names the function a `countersign:sequence` spec drives.
 	SequenceFor string
 	Consts      []string         // integer literals, see contract.ModelFunc.Consts
 	StrConsts   []string         // string literals

@@ -1,4 +1,4 @@
-// go2lean-llvm-flags: -conc-after-race
+// countersign-llvm-flags: -conc-after-race
 /* A lost wakeup (#430). A transfer starts the device, then re-arms the
  * completion the device signals, then waits for it: if the device
  * completes between the start and the re-arm, the re-arm clears the
@@ -8,29 +8,29 @@
  * store against a store under the completion's lock). The search would
  * stop there; with -conc-after-race it records the race and goes on to the
  * schedule that breaks main's check, an abort, which the replay follows
- * (G2L_SCHEDULE). lost_wakeup_fixed.c re-arms before the start, as the
+ * (CSN_SCHEDULE). lost_wakeup_fixed.c re-arms before the start, as the
  * kernel fix for this shape does: no race, no timeout.
  *
  * The completion is a counter under a mutex. Starting the device is a
  * doorbell write, after which the kernel can be preempted (or the device
- * interrupt the CPU) before the next statement: g2l_preempt() marks that
+ * interrupt the CPU) before the next statement: csn_preempt() marks that
  * point, without it the start and the re-arm are one step of the model.
  */
 #include <stdlib.h>
-#include "g2l.h"
+#include "csn.h"
 
 struct completion {
-  g2l_mutex_t lock;
+  csn_mutex_t lock;
   int done;
 };
 
 static struct completion xfer;
-static g2l_thread_t dev;
+static csn_thread_t dev;
 
 static void complete(struct completion *c) {
-  g2l_mutex_lock(&c->lock);
+  csn_mutex_lock(&c->lock);
   c->done++;
-  g2l_mutex_unlock(&c->lock);
+  csn_mutex_unlock(&c->lock);
 }
 
 static void reinit_completion(struct completion *c) { c->done = 0; }
@@ -40,12 +40,12 @@ static void reinit_completion(struct completion *c) { c->done = 0; }
  * on how long a schedule lets main wait. */
 static int wait_for_completion_timeout(struct completion *c) {
   int ret;
-  g2l_thread_join(&dev);
-  g2l_mutex_lock(&c->lock);
+  csn_thread_join(&dev);
+  csn_mutex_lock(&c->lock);
   ret = c->done ? 0 : -1;
   if (c->done)
     c->done--;
-  g2l_mutex_unlock(&c->lock);
+  csn_mutex_unlock(&c->lock);
   return ret;
 }
 
@@ -56,13 +56,13 @@ static void *device(void *arg) {
 }
 
 static void start_transfer(void) {
-  g2l_thread_create(&dev, device, 0); /* the doorbell write */
-  g2l_preempt();
+  csn_thread_create(&dev, device, 0); /* the doorbell write */
+  csn_preempt();
 }
 
 int main(void) {
   int ret;
-  g2l_mutex_init(&xfer.lock);
+  csn_mutex_init(&xfer.lock);
   start_transfer();
   reinit_completion(&xfer); /* too late: the device may be done */
   ret = wait_for_completion_timeout(&xfer);

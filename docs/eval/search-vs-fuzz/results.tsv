@@ -1,6 +1,6 @@
-id	target	A (go2lean)	B (fuzz)	spec can catch the defect (by reading the trigger)	note
+id	target	A (countersign)	B (fuzz)	spec can catch the defect (by reading the trigger)	note
 c008	ansi.Truncate	none (1940 of 2000 trials out of fuel)	spec wrong	yes	
-c015	gjson.GetMany	none	spec wrong	yes	B by hand: go2lean fuzz skips variadic targets
+c015	gjson.GetMany	none	spec wrong	yes	B by hand: countersign fuzz skips variadic targets
 c022	CanonType.Canonicalize	spurious	spec wrong	no	the bug is in Extensions(); the spec compares String()
 c024	MarkdownBasic	spurious	none	no	the spec always ends the definition with a newline
 c029	dns.ParseZone	FOUND	FOUND	yes	rerun with -vet=off
@@ -17,7 +17,7 @@ c073	jsonparser.Get	spec wrong	spec wrong	yes	rerun with -vet=off
 c079	Version.Compare (SemVer)	spurious	spec wrong	yes	rerun with -vet=off
 c088	Color.BlendHcl	none (float)	FOUND	yes	float
 c093	Version.Compare (Debian)	spurious	unclear	yes	B's input makes the fix commit hang
-c094	shellquote.Join	FOUND	FOUND	yes	B by hand: go2lean fuzz skips variadic targets
+c094	shellquote.Join	FOUND	FOUND	yes	B by hand: countersign fuzz skips variadic targets
 c097	AST.JSString	spurious	spec wrong	yes	
 c104	snappy.Decode	spurious (havoc: binary.Uvarint)	FOUND	yes	rerun; the case list had the wrong import path
 c108	jsonparser.Get	FOUND	spec wrong	yes	rerun with -vet=off

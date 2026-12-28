@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// go2lean:sequence NormalizeURLString
+// countersign:sequence NormalizeURLString
 // SeqRemoveDefaultPort: "NormalizeURLString returns the normalized string
 // ... It takes an URL string as input, as well as the normalization flags",
 // with FlagRemoveDefaultPort. Reference: RFC 3986 section 6.2.3,

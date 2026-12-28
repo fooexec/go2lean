@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fooexec/go2lean/internal/contract"
+	"github.com/fooexec/countersign/internal/contract"
 )
 
 // Summary aggregates a workspace: every verdict grouped by status and every
@@ -25,7 +25,7 @@ type Summary struct {
 }
 
 // Disagreement is one property where the Lean model's search and Go's
-// fuzzer (go2lean fuzz, internal/fuzzexport) do not agree, read from each
+// fuzzer (countersign fuzz, internal/fuzzexport) do not agree, read from each
 // engine's own record rather than from a log (#317: a confirmed model
 // counterexample was written up as "held" because the fuzzer, on an
 // unseeded target, happened to miss it). It is always worth a human
@@ -56,9 +56,9 @@ type fuzzResult struct {
 // property was ultimately held or violated, so only that one is read.
 var fuzzRoundSuffix = regexp.MustCompile(`\.\d+\.json$`)
 
-// readFuzzResults reads every property's round-0 go2lean-fuzz result from
+// readFuzzResults reads every property's round-0 countersign-fuzz result from
 // <root>/fuzz/ (internal/fuzzexport.Run), keyed by property id. A property
-// go2lean fuzz never ran is simply absent.
+// countersign fuzz never ran is simply absent.
 func readFuzzResults(root string) map[string]fuzzResult {
 	matches, _ := filepath.Glob(filepath.Join(root, "fuzz", "*.json"))
 	out := map[string]fuzzResult{}
@@ -156,7 +156,7 @@ func Summarize(w contract.Workspace) (*Summary, error) {
 	return s, nil
 }
 
-// buildDisagreements compares the model's own verdicts against go2lean
+// buildDisagreements compares the model's own verdicts against countersign
 // fuzz's persisted results (#317) for every property either engine has an
 // opinion on. A property confirmed by the model is a finding whatever the
 // fuzzer says, so only two shapes are worth a human's attention: the model
@@ -210,7 +210,7 @@ func buildDisagreements(w contract.Workspace, props []*contract.Property, s *Sum
 }
 
 // tierTitles head the confirmed findings by rank (internal/poc/rank.go);
-// 0 is a verdict written before ranking (go2lean rank adds it).
+// 0 is a verdict written before ranking (countersign rank adds it).
 var tierTitles = map[int]string{
 	1: "Confirmed, tier 1: a caller can pass this input",
 	2: "Confirmed, tier 2: depends on the callers",
@@ -233,11 +233,11 @@ func (s *Summary) WriteMarkdown(out io.Writer) {
 	for _, f := range s.Confirmed {
 		byTier[tier(f)] = append(byTier[tier(f)], f)
 	}
-	fmt.Fprintf(out, "# go2lean summary\n\n%d properties; %d confirmed (%d at tier 1, %d at tier 2, %d at tier 3, %d at tier 4, %d unranked), %d spurious, %d inconclusive; proofs: %v",
+	fmt.Fprintf(out, "# countersign summary\n\n%d properties; %d confirmed (%d at tier 1, %d at tier 2, %d at tier 3, %d at tier 4, %d unranked), %d spurious, %d inconclusive; proofs: %v",
 		s.Properties, len(s.Confirmed), len(byTier[1]), len(byTier[2]), len(byTier[3]), len(byTier[4]), len(byTier[0]),
 		len(s.Spurious), len(s.Inconclusive), s.Proofs)
 	if n := len(s.Disagreements); n > 0 {
-		fmt.Fprintf(out, "; %s between the model and go2lean fuzz", plural(n, "disagreement"))
+		fmt.Fprintf(out, "; %s between the model and countersign fuzz", plural(n, "disagreement"))
 	}
 	fmt.Fprintln(out)
 	fmt.Fprintln(out)
@@ -247,9 +247,9 @@ func (s *Summary) WriteMarkdown(out io.Writer) {
 		for _, d := range s.Disagreements {
 			switch {
 			case d.Model == "confirmed":
-				fmt.Fprintf(out, "- `%s`: the model confirmed a violation, but go2lean fuzz held — check the fuzz target's seeds and reach before trusting either verdict alone.\n", d.Property)
+				fmt.Fprintf(out, "- `%s`: the model confirmed a violation, but countersign fuzz held — check the fuzz target's seeds and reach before trusting either verdict alone.\n", d.Property)
 			default:
-				fmt.Fprintf(out, "- `%s`: go2lean fuzz violated it (model: %s)", d.Property, d.Model)
+				fmt.Fprintf(out, "- `%s`: countersign fuzz violated it (model: %s)", d.Property, d.Model)
 				if d.Message != "" {
 					fmt.Fprintf(out, " — %s", d.Message)
 				}
@@ -404,7 +404,7 @@ func (s *Summary) WriteBrief(out io.Writer, path string) {
 	}
 	fmt.Fprintf(out, "  %d spurious, %d inconclusive\n", len(s.Spurious), len(s.Inconclusive))
 	if n := len(s.Disagreements); n > 0 {
-		fmt.Fprintf(out, "  %s between the model and go2lean fuzz: read them by hand in %s (#317)\n", plural(n, "disagreement"), path)
+		fmt.Fprintf(out, "  %s between the model and countersign fuzz: read them by hand in %s (#317)\n", plural(n, "disagreement"), path)
 	}
 	fmt.Fprintf(out, "  full summary: %s\n", path)
 }

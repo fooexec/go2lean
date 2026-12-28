@@ -1,69 +1,69 @@
 package jsondiff
 
-func go2leanProbe(label string, v string) {}
+func countersignProbe(label string, v string) {}
 
-// go2lean:spec Encode
+// countersign:spec Encode
 func SpecEncodeDiff(d Doc, ret string) bool {
-	go2leanProbe("enc", ret)
+	countersignProbe("enc", ret)
 	return false
 }
 
-// go2lean:spec Decode
+// countersign:spec Decode
 func SpecDecodeDiff(s string, ret string) bool {
-	go2leanProbe("dec", ret)
+	countersignProbe("dec", ret)
 	return false
 }
 
-// go2lean:spec DecodeLoose
+// countersign:spec DecodeLoose
 func SpecDecodeLooseDiff(s string, ret string) bool {
-	go2leanProbe("dec", ret)
+	countersignProbe("dec", ret)
 	return false
 }
 
-// go2lean:spec EncodeRaw
+// countersign:spec EncodeRaw
 func SpecEncodeRawDiff(r []byte, ret string) bool {
-	go2leanProbe("enc", ret)
+	countersignProbe("enc", ret)
 	return false
 }
 
-// go2lean:spec DecodeSchema
+// countersign:spec DecodeSchema
 func SpecDecodeSchemaDiff(s string, ret string) bool {
-	go2leanProbe("schema", ret)
+	countersignProbe("schema", ret)
 	return false
 }
 
-// go2lean:spec DecodeCitations
+// countersign:spec DecodeCitations
 func SpecDecodeCitationsDiff(s string, ret string) bool {
-	go2leanProbe("citations", ret)
+	countersignProbe("citations", ret)
 	return false
 }
 
-// go2lean:spec Encode64
+// countersign:spec Encode64
 func SpecEncode64Diff(s string, ret string) bool {
-	go2leanProbe("enc64", ret)
+	countersignProbe("enc64", ret)
 	return false
 }
 
-// go2lean:spec DecodeURL64
+// countersign:spec DecodeURL64
 func SpecDecodeURL64Diff(s string, ret string) bool {
-	go2leanProbe("url64", ret)
+	countersignProbe("url64", ret)
 	return false
 }
 
-// go2lean:spec Decode64
+// countersign:spec Decode64
 func SpecDecode64Diff(s string, ret string) bool {
-	go2leanProbe("b64", ret)
+	countersignProbe("b64", ret)
 	return false
 }
 
-// go2lean:spec EncodeStream
+// countersign:spec EncodeStream
 func SpecEncodeStreamDiff(s string, d Doc, ret string) bool {
-	go2leanProbe("enc", ret)
+	countersignProbe("enc", ret)
 	return false
 }
 
-// go2lean:spec ParseFloat
+// countersign:spec ParseFloat
 func SpecParseFloatDiff(a int16, b uint16, k uint8, ret string) bool {
-	go2leanProbe("f", ret)
+	countersignProbe("f", ret)
 	return false
 }

@@ -1,10 +1,10 @@
 # Releases
 
-go2lean releases **every Sunday**: one patch version a week (`v0.1.3`,
+countersign releases **every Sunday**: one patch version a week (`v0.1.3`,
 `v0.1.4`, ...). A minor version (`v0.2.0`) is for a change that breaks the
 command line or the JSON records the tools write.
 
-go2lean is installed from source (`go install ...@vX.Y.Z`), so a release is
+countersign is installed from source (`go install ...@vX.Y.Z`), so a release is
 a tag and its notes; there are no binaries to build.
 
 ## The week
@@ -48,15 +48,15 @@ a tag and its notes; there are no binaries to build.
    back, so the tools prepare it and never run it:
 
    ```bash
-   git tag -a vX.Y.Z -m "go2lean vX.Y.Z" origin/main
+   git tag -a vX.Y.Z -m "countersign vX.Y.Z" origin/main
    git push origin vX.Y.Z
-   gh release create vX.Y.Z --title "go2lean vX.Y.Z" --notes-file docs/releases/vX.Y.Z.md
+   gh release create vX.Y.Z --title "countersign vX.Y.Z" --notes-file docs/releases/vX.Y.Z.md
    ```
 
 5. **Check the install** from a clean directory:
 
    ```bash
-   GOFLAGS=-mod=mod go install github.com/fooexec/go2lean/cmd/go2lean@vX.Y.Z
+   GOFLAGS=-mod=mod go install github.com/fooexec/countersign/cmd/countersign@vX.Y.Z
    ```
 
 ## Before the drafts are filed
@@ -81,7 +81,7 @@ grpc-go; their reproductions were run again and still fail the same way.
 
 ## What a release says
 
-Four parts, as in [v0.1.2](https://github.com/fooexec/go2lean/releases/tag/v0.1.2):
+Four parts, as in [v0.1.2](https://github.com/fooexec/countersign/releases/tag/v0.1.2):
 what it is and how to install it; the evidence (counts as of the date);
 what is new this week; the known limits. Upstream report drafts are not part
 of a release: they wait for the user to file them.

@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fooexec/go2lean/internal/contract"
-	"github.com/fooexec/go2lean/internal/sandbox"
+	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/countersign/internal/sandbox"
 )
 
 // Options of a fuzzing run.
@@ -58,7 +58,7 @@ type Result struct {
 var (
 	failingRe = regexp.MustCompile(`Failing input written to (testdata/fuzz/\S+)`)
 	seedRe    = regexp.MustCompile(`failure while testing seed corpus entry: \S+/(seed#(\d+))`)
-	reportRe  = regexp.MustCompile(`(go2lean: \S+ is false|panic: .*)`)
+	reportRe  = regexp.MustCompile(`(countersign: \S+ is false|panic: .*)`)
 	execsRe   = regexp.MustCompile(`execs: (\d+)`)
 	classRe   = regexp.MustCompile(`\[class ([^\]]+)\]`)
 )
@@ -123,7 +123,7 @@ func Run(ws contract.Workspace, root, pkg string, opts Options) ([]Result, []Ski
 	}
 	bin := filepath.Join(outDir, "fuzz.test")
 	// -fuzz at build time instruments the package for coverage guidance.
-	stderr, exit, err := sandbox.BuildTest(root, pkg, dir, files, bin, "-fuzz=^FuzzGo2Lean_")
+	stderr, exit, err := sandbox.BuildTest(root, pkg, dir, files, bin, "-fuzz=^FuzzCountersign_")
 	if err != nil {
 		return nil, skipped, err
 	}
@@ -182,11 +182,11 @@ func fuzzOnce(bin, dir string, ws contract.Workspace, src, pkg string, t Target,
 	start := time.Now()
 	var env []string
 	if len(seen) > 0 {
-		env = []string{"GO2LEAN_FUZZ_SEEN=" + strings.Join(seen, "\n")}
+		env = []string{"COUNTERSIGN_FUZZ_SEEN=" + strings.Join(seen, "\n")}
 	}
 	stdout, stderr, exit, got, err := sandbox.RunCollect(bin, dir, []string{
 		"-test.run=^$", "-test.fuzz=^" + t.Fuzz + "$", "-test.fuzztime=" + d.String(),
-		"-test.fuzzcachedir=go2lean-fuzzcache"}, env, lim, "testdata/fuzz")
+		"-test.fuzzcachedir=countersign-fuzzcache"}, env, lim, "testdata/fuzz")
 	r := Result{Property: t.Property, Fuzz: t.Fuzz, Seconds: time.Since(start).Seconds()}
 	out := stdout + stderr
 	if m := execsRe.FindAllStringSubmatch(out, -1); len(m) > 0 {
@@ -197,7 +197,7 @@ func fuzzOnce(bin, dir string, ws contract.Workspace, src, pkg string, t Target,
 	}
 	seenEnv := ""
 	if len(seen) > 0 {
-		seenEnv = fmt.Sprintf("GO2LEAN_FUZZ_SEEN=%q ", strings.Join(seen, "\n"))
+		seenEnv = fmt.Sprintf("COUNTERSIGN_FUZZ_SEEN=%q ", strings.Join(seen, "\n"))
 	}
 	sm := seedRe.FindStringSubmatch(out)
 	switch m := failingRe.FindStringSubmatch(out); {

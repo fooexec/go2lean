@@ -1,23 +1,23 @@
-/* late_store.c's shape, but with no g2l_kernel.h: mutex_lock/mutex_unlock
+/* late_store.c's shape, but with no csn_kernel.h: mutex_lock/mutex_unlock
  * keep the kernel's own names and types, declared here as the frontend
  * would see them from a real tree's own headers, with no source edit and
  * no header swap. The frontend recognises these names directly
  * (kernelSyncCall, internal/frontend/llvm/llvm.go, #395) -- this is the
- * gap that g2l_kernel.h's kernel_late_store.c does not exercise, since
+ * gap that csn_kernel.h's kernel_late_store.c does not exercise, since
  * that file is still built against the shim.
  */
-#include "g2l.h"
+#include "csn.h"
 
 struct mutex {
-  g2l_mutex_t g2l_mu;
+  csn_mutex_t csn_mu;
 };
 
-#ifdef G2L_REPLAY
+#ifdef CSN_REPLAY
 static inline void mutex_lock(struct mutex *m) {
-  pthread_mutex_lock(&m->g2l_mu);
+  pthread_mutex_lock(&m->csn_mu);
 }
 static inline void mutex_unlock(struct mutex *m) {
-  pthread_mutex_unlock(&m->g2l_mu);
+  pthread_mutex_unlock(&m->csn_mu);
 }
 #else
 void mutex_lock(struct mutex *m);
@@ -52,12 +52,12 @@ static void *reader(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t a, b;
+  csn_thread_t a, b;
 
-  g2l_mutex_init(&mu.g2l_mu);
-  g2l_thread_create(&a, setter, 0);
-  g2l_thread_create(&b, reader, 0);
-  g2l_thread_join(&a);
-  g2l_thread_join(&b);
+  csn_mutex_init(&mu.csn_mu);
+  csn_thread_create(&a, setter, 0);
+  csn_thread_create(&b, reader, 0);
+  csn_thread_join(&a);
+  csn_thread_join(&b);
   return state + reg;
 }

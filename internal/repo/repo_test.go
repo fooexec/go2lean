@@ -7,11 +7,11 @@ import (
 	"sync"
 	"testing"
 
-	leanassets "github.com/fooexec/go2lean/lean"
+	leanassets "github.com/fooexec/countersign/lean"
 )
 
 func TestBundledCore(t *testing.T) {
-	t.Setenv("GO2LEAN_CACHE", t.TempDir())
+	t.Setenv("COUNTERSIGN_CACHE", t.TempDir())
 	// A target module may contain a different or malicious lean/ directory.
 	target := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(target, "lean"), 0o755); err != nil {
@@ -41,12 +41,12 @@ func TestBundledCore(t *testing.T) {
 			t.Errorf("bundle mismatch: %s", name)
 		}
 	}
-	for _, name := range []string{"Go2Lean.lean", "Go2Lean/Driver.lean", "Go2Lean/SSA/Core.lean", "lean-toolchain", "lakefile.toml"} {
+	for _, name := range []string{"Countersign.lean", "Countersign/Driver.lean", "Countersign/SSA/Core.lean", "lean-toolchain", "lakefile.toml"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Error(err)
 		}
 	}
-	for _, name := range []string{"Proofs", "Search", "Go2Lean/Generated"} {
+	for _, name := range []string{"Proofs", "Search", "Countersign/Generated"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
 			t.Errorf("unexpected bundled %s: %v", name, err)
 		}
@@ -75,7 +75,7 @@ func TestRootOrOverride(t *testing.T) {
 }
 
 func TestConcurrentCore(t *testing.T) {
-	t.Setenv("GO2LEAN_CACHE", t.TempDir())
+	t.Setenv("COUNTERSIGN_CACHE", t.TempDir())
 	var wg sync.WaitGroup
 	for range 12 {
 		wg.Go(func() {

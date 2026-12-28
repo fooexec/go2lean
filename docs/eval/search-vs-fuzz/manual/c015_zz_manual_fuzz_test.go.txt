@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Evaluation 5, arm B by hand: go2lean fuzz skips variadic targets. The
+// Evaluation 5, arm B by hand: countersign fuzz skips variadic targets. The
 // paths are the fuzzer's string split at zero bytes.
 func FuzzManualGetMany(f *testing.F) {
 	f.Fuzz(func(t *testing.T, json string, raw string) {

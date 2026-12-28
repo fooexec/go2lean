@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	leanassets "github.com/fooexec/go2lean/lean"
+	leanassets "github.com/fooexec/countersign/lean"
 )
 
 // Root walks up from the working directory to the directory holding go.mod.
@@ -35,8 +35,8 @@ func Root() (string, error) {
 }
 
 // RootOrOverride returns override if it is non-empty, else Root(). Pass a
-// -go2lean-root flag's value as override: the LLVM line, unlike the Go line,
-// needs a real go2lean checkout on disk (lean-llvm's own dependencies are
+// -countersign-root flag's value as override: the LLVM line, unlike the Go line,
+// needs a real countersign checkout on disk (lean-llvm's own dependencies are
 // not bundled) and so cannot run from inside another project's tree without
 // being told where that checkout is (#335).
 func RootOrOverride(override string) (string, error) {
@@ -52,8 +52,8 @@ func LeanDir(root string) string { return filepath.Join(root, "lean") }
 // keepCores is how many core snapshots CoreDir keeps.
 const keepCores = 4
 
-// CoreDir materializes the bundled Lean sources under $GO2LEAN_CACHE (or
-// os.UserCacheDir()/go2lean), keyed by their contents. root is retained for
+// CoreDir materializes the bundled Lean sources under $COUNTERSIGN_CACHE (or
+// os.UserCacheDir()/countersign), keyed by their contents. root is retained for
 // caller compatibility; the current directory never selects trusted sources.
 func CoreDir(root string) (string, error) {
 	files, err := CoreFiles(root)
@@ -92,13 +92,13 @@ func CoreFiles(root string) ([]string, error) {
 }
 
 func coreSnapshot(files []string, sum []byte) (string, error) {
-	base := os.Getenv("GO2LEAN_CACHE")
+	base := os.Getenv("COUNTERSIGN_CACHE")
 	if base == "" {
 		c, err := os.UserCacheDir()
 		if err != nil {
 			return "", err
 		}
-		base = filepath.Join(c, "go2lean")
+		base = filepath.Join(c, "countersign")
 	}
 	dir := filepath.Join(base, "core-"+hex.EncodeToString(sum)[:16])
 	if _, err := os.Stat(filepath.Join(dir, ".complete")); err != nil {

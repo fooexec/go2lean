@@ -1,6 +1,6 @@
 # Limitations and open problems
 
-What go2lean does not deliver yet, stated against what the design promises.
+What countersign does not deliver yet, stated against what the design promises.
 Written from an outside review (2026-10-21); each item names what exists, the
 gap, and the planned work. The README and the design doc should not claim
 more than this page allows.
@@ -9,7 +9,7 @@ more than this page allows.
 
 The design promises two outputs: a confirmed PoC, or a Lean theorem. Most
 properties still end in a bounded search, and `exhausted` is a search, not
-a proof: `go2lean-search` (compiled Lean, the same interpreter that finds
+a proof: `countersign-search` (compiled Lean, the same interpreter that finds
 counterexamples) computes it, and no kernel checks it.
 
 What is proved, and how ([trust](trust.md) for the exact claims):
@@ -21,12 +21,12 @@ What is proved, and how ([trust](trust.md) for the exact claims):
   within a fuel.
 - **`no_panic` and specs of loop-free functions** (integers, bools,
   strings, integer slices), in the pipeline, by `wp_auto`.
-- **Postconditions given to `go2lean prove`**, loops included, with
+- **Postconditions given to `countersign prove`**, loops included, with
   invariants an agent or a person writes.
 
 The second and third are the function's contract for every input, every
 value the model does not know, and every run that ends. They are judged
-by Lean's comparator against go2lean's own statement, in a sandbox, with a
+by Lean's comparator against countersign's own statement, in a sandbox, with a
 certificate.
 
 CI's regression gate runs without the proofs (`PROVE=0`), so a change that
@@ -138,8 +138,8 @@ The 82 bugs published for tingly-box are the result of hand triage; the
 tool itself does not rank. `nil_opaque_input` is a first tag, not a ranking.
 
 Since 2026-10-21 every confirmed verdict carries a `rank`
-(`internal/poc/rank.go`, `nilflow.go`; `go2lean rank` re-ranks an existing
-workspace, `go2lean summary` groups the findings by tier):
+(`internal/poc/rank.go`, `nilflow.go`; `countersign rank` re-ranks an existing
+workspace, `countersign summary` groups the findings by tier):
 
 | tier | input |
 |---|---|
@@ -170,7 +170,7 @@ check rules out.
 The heuristics of docs/history.md §9c (documented enums, Stainless SDK `param.Opt` and
 `apijson`, SDK unions, GORM handles, lookup tables, Gin contexts) were
 written for tingly-box, and the benchmarks (17/17, 31/34) are bugs found by
-hand in the same codebase: read, find, write a spec, tune go2lean until it
+hand in the same codebase: read, find, write a spec, tune countersign until it
 finds it. one-api and spf13/cast were used only to collect constructs
 (`examples/portable`), with no yield reported.
 
@@ -185,7 +185,7 @@ and `<=`; the `<=` half new), and Go's own fuzzer, given the same specs,
 found it plus one more new bug in seconds. One model gap (package
 `init()` not run, so regexps compiled there are unknown) made 44 of 53
 counterexamples spurious. The value on that package was in the specs,
-not in go2lean's search.
+not in countersign's search.
 
 ## 5. Hand-written semantics; the cross-check
 
@@ -205,7 +205,7 @@ modelled code: a type alias got a type tag of its own, so
 `any((*B)(nil)) == any((*A)(nil))` with `type B = A` was false. With
 those fixed, the model agrees on 110. The last one was a `defer` in a
 loop, which the compile stage rejected (#62); it now runs on a defer
-stack. go2lean adds its own tests to the suite (`go2lean_*.go`) for each
+stack. countersign adds its own tests to the suite (`countersign_*.go`) for each
 gap it closes (`sync/atomic`'s typed values #67, `container/list` and
 `bufio` #69 #71, package initializers #55, defers in loops #62,
 `errors.Is`/`As` and `io` #69). Today the suite has 368 tests, and
@@ -245,17 +245,17 @@ binary is built with `-c` and runs in a fresh copy of the package
 directory under [bubblewrap](https://github.com/containers/bubblewrap)
 (`bwrap`, the unprivileged sandbox Flatpak uses: the file system read-only
 except that copy, a private `/tmp`, no network, its own PID namespace,
-killed with go2lean) and `prlimit` (8 GB address space, 300 s CPU, 256 MB
+killed with countersign) and `prlimit` (8 GB address space, 300 s CPU, 256 MB
 files, 10 min wall clock). Without a usable `bwrap` (not installed, or
 user namespaces disabled) replay now refuses execution by default.
-`GO2LEAN_SANDBOX=rlimits` explicitly permits limits-only execution if prlimit
-is available; `GO2LEAN_SANDBOX=off` disables confinement and limits. These
+`COUNTERSIGN_SANDBOX=rlimits` explicitly permits limits-only execution if prlimit
+is available; `COUNTERSIGN_SANDBOX=off` disables confinement and limits. These
 opt-outs are for trusted code only. Replay also hides the host home directory
 in bwrap mode and starts from a minimal environment, not the host's
 credentials. Agent Lean checks clear the inherited environment too, retaining
 only PATH, ELAN_HOME, a private HOME/TMPDIR and a fixed locale. The rest of
 the host remains read-only but readable, so this is not a boundary for all
-host secrets. `go2lean doctor` checks prerequisites. The C and TinyGo
+host secrets. `countersign doctor` checks prerequisites. The C and TinyGo
 replays use the same runner (ASan runs without the address-space limit).
 The build step itself (`go test -c`) still runs cgo and the toolchain
 outside the sandbox, as any build does. Not covered: the `agent`
@@ -280,7 +280,7 @@ generated Lean model.
   package rewritten (an overlay), so a bug Go's own scheduler never shows
   is confirmed under that rewrite, which the PoC carries. Properties are about one run of a function;
   properties of a sequence of calls over a finite input are written as
-  `go2lean:sequence` specs (design §5.2) and checked by bounded model
+  `countersign:sequence` specs (design §5.2) and checked by bounded model
   checking, which covers "always" after each step and "eventually" at the
   end of a finite stream, not infinite traces or fairness.
 - The agent comparison (Opus vs MiniMax-M3) rests on single runs, without

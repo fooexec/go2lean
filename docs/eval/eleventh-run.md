@@ -4,7 +4,7 @@ The tenth run's exact references found nothing in mature arithmetic and
 JSON libraries. This run went where a model of goroutines should have the
 edge: influential, maintained libraries that run goroutines for their
 callers (pools, schedulers, caches with cleanup goroutines), with sequence
-specs written from their documentation, as `go2lean agent` would write
+specs written from their documentation, as `countersign agent` would write
 them (the agent itself could not run here: no API key reached the
 session). Tool at `d40efe7` plus the `sort.Ints` fix below.
 
@@ -60,7 +60,7 @@ This is gocron's open PR #984, five days old, found independently.
 - **A schedule the replay cannot follow** in bigcache's cleanup goroutine
   (#116).
 - On ants the model's counterexample needed code too slow to replay; the
-  same spec under `go2lean fuzz` found the defect at once.
+  same spec under `countersign fuzz` found the defect at once.
 
 ## What this says
 

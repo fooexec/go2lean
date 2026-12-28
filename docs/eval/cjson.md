@@ -1,6 +1,6 @@
 # The LLVM line on cJSON (2026-11-17, advisory specs 2026-11-18)
 
-The first run of the LLVM line on a real C library, and of `go2lean agent`
+The first run of the LLVM line on a real C library, and of `countersign agent`
 on C (#269, #270). [cJSON](https://github.com/DaveGamble/cJSON)
 (13k stars, `6d9f244`, v1.7.19) is a JSON parser and printer in one file,
 with a history of CVEs and years of OSS-Fuzz behind it. Each step below
@@ -8,7 +8,7 @@ fixed what the previous run showed.
 
 ## The library's API, searched for undefined behaviour
 
-`go2lean llvm cJSON.c`, its 79 externally visible functions:
+`countersign llvm cJSON.c`, its 79 externally visible functions:
 
 | | first run | typed inputs, API only | + heap, hooks | + string functions | + floats |
 |---|---|---|---|---|---|
@@ -48,7 +48,7 @@ builds with the API:
 
 ## Specs written by the agent
 
-`go2lean agent cJSON.c` with guidance for three properties:
+`countersign agent cJSON.c` with guidance for three properties:
 - a round trip (parse, print, parse again: an equal tree), restricted to
   JSON without numbers, which go through `sprintf`;
 - memory safety of the parser on any bytes;
@@ -80,11 +80,11 @@ objects.
 ## Specs from one advisory, across versions (L3)
 
 The method of the Go line's [advisory specs](cve-specs.md), on C (#271).
-`go2lean agent -guidance` got one advisory, CVE-2023-50472 (a crash in
+`countersign agent -guidance` got one advisory, CVE-2023-50472 (a crash in
 `cJSON_SetValuestring`, v1.7.16), stated as the general property of
 [c-api-memory.md](../specs/c-api-memory.md). The agent ran on v1.7.16 and
 wrote seven specs. The same file then ran unchanged on v1.7.17, v1.7.18 and
-HEAD (`6d9f244`, after v1.7.19), with `go2lean llvm -specs-only`.
+HEAD (`6d9f244`, after v1.7.19), with `countersign llvm -specs-only`.
 
 | spec | v1.7.16 | v1.7.17 | v1.7.18 | HEAD | what it is |
 |---|---|---|---|---|---|
@@ -166,7 +166,7 @@ CVE-2023-50471.
 
 ## libFuzzer on the same specs (L2)
 
-`go2lean llvm -fuzz 60s` runs libFuzzer on every function the model search
+`countersign llvm -fuzz 60s` runs libFuzzer on every function the model search
 did not settle:
 - it held without exhausting its domain;
 - trials were stuck, or it rested on unmodelled calls;

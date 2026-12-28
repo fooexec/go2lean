@@ -1,5 +1,5 @@
 Frozen evaluation protocol v1, 2026-10-28
-Tool revision: 05da2a0 (current CLI /tmp/go2lean-snapshot-current-cli-20261027).
+Tool revision: 05da2a0 (current CLI /tmp/countersign-snapshot-current-cli-20261027).
 Functional ordering-law evaluation only, local scratch clones; no tracker postings.
 Candidates:
  github.com/maruel/natural @ 83eecaf9a40d7c4212e4518531111204418a4077, Compare

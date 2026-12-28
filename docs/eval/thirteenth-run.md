@@ -1,6 +1,6 @@
 # Thirteenth run: the agent on retry libraries (2026-11-16)
 
-Same protocol as the [twelfth run](twelfth-run.md): `go2lean agent` with
+Same protocol as the [twelfth run](twelfth-run.md): `countersign agent` with
 Claude Opus 5.5 writes the specs, and the tool searches the model, replays
 and fuzzes them (`-budget 5`, `-fuzztime 45s`), then the agent reports and
 revises its specs once. The targets are three maintained retry libraries
@@ -22,7 +22,7 @@ three in one issue) wait for review.
 ## How they were found
 
 - **go-retryablehttp.**
-  - Overflow: two `go2lean:spec`s on `parseRetryAfterHeader` ("the wait is
+  - Overflow: two `countersign:spec`s on `parseRetryAfterHeader` ("the wait is
     never negative", "it is the header's seconds") were confirmed in Go at
     once. The agent traced the cause to `time.Second * time.Duration(sleep)`
     with only `sleep < 0` checked.

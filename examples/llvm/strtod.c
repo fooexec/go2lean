@@ -1,4 +1,4 @@
-// go2lean-llvm-flags: -memory -fuzz 10s
+// countersign-llvm-flags: -memory -fuzz 10s
 // Ground truth for strtod and errno (#271): a JSON-style number parser that
 // uses strtod, as parson and cJSON do. The model reads the digits from its
 // own memory and sets endptr, so the parser runs in the model instead of

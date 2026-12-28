@@ -1,7 +1,9 @@
-# go2lean: working rules
+# countersign: working rules
 
-go2lean turns Go packages into a Lean model, searches it for bugs, and
-replays each candidate as a real `go test`. Keep the name go2lean.
+countersign turns Go packages into a Lean model, searches it for bugs, and
+replays each candidate as a real `go test`. Keep the name countersign
+(called go2lean until 2026-12-28; the private findings archive keeps its
+name, `go2lean_findings`).
 
 ## Workflow
 
@@ -9,7 +11,7 @@ replays each candidate as a real `go test`. Keep the name go2lean.
   to `main` directly. Once CI is green and the PR mergeable, merge it and
   carry on with the next item; no need to wait for a go-ahead between PRs.
 - Plans live in GitHub issues. The roadmap, its milestones and the periodic
-  reviews are in fooexec/go2lean#53. Every problem a run or an
+  reviews are in fooexec/countersign#53. Every problem a run or an
   evaluation turns up becomes an issue under a milestone there.
 - Evaluations find problems; development fixes them. They run at the same
   time: an evaluation uses a frozen build of the tool, so work on `main`
@@ -21,7 +23,7 @@ replays each candidate as a real `go test`. Keep the name go2lean.
   `docs/validation.md` (ground-truth table, evaluations),
   `docs/reference.md` (supported Go, roadmap, counts), `docs/concurrency.md`.
 - CI minutes are limited. Before pushing, run what CI runs and push once:
-  `go vet ./...`, `go test ./internal/... ./cmd/go2lean`,
+  `go vet ./...`, `go test ./internal/... ./cmd/countersign`,
   `PROVE=0 scripts/regress.sh <ws>` (update
   `testdata/regress/examples.golden` only for new or intended outcome
   changes), `scripts/sem-diff.sh <ws>` (the model against Go on Goose's
@@ -53,7 +55,7 @@ replays each candidate as a real `go test`. Keep the name go2lean.
 
 - `internal/frontend/gossa` (compile stage), `internal/constraint`
   (spec & search stage), `internal/poc` and `internal/replay` (replay
-  stage), `lean/Go2Lean` (the model's semantics and the engines).
+  stage), `lean/Countersign` (the model's semantics and the engines).
 - Design notes: `docs/design.md`, `docs/semantics.md`,
   `docs/concurrency.md`, `docs/limitations.md`, `docs/related-work.md`.
 - Ground truth: `examples/`; GoKer evaluation: `scripts/goker.sh`.
