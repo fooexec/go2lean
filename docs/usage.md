@@ -1074,7 +1074,11 @@ follows a prefix of choices and takes the first thread after it, and the
 next run advances the last draw with a choice left. A run stops at a
 scheduling point whose state (threads, memory, clocks, the race
 detector's shadow, locks) an earlier run reached, so interleavings of
-independent steps that meet again are explored once. When every schedule
+independent steps that meet again are explored once. Clocks count by
+their order, not their value (#489), so a polling wait (lock, check,
+unlock, sleep) meets its own state again a round later and the search
+ends (`examples/llvm/race/kernel_poll_wait.c`); before, every round was a
+new state and the search did not end. When every schedule
 is explored, and no run got stuck, ran out of fuel or read a havoc value,
 the summary is a certificate within the model's bounds, and
 `scripts/llvm-regress.sh` records `exhausted`:

@@ -417,6 +417,11 @@ load and store. It differs from the Go machine above where C does:
   scheduler choices (stateless, as CHESS does), with a set of state
   fingerprints shared by the runs: a run stops at a scheduling point
   whose threads, heap, clocks, shadow and locks an earlier run reached.
+  Clock values are hashed by their rank among their component's values
+  (#489): only thread `i` ticks component `i`, at its own clock, which
+  holds the largest value, and clocks are otherwise joined and compared,
+  so states that differ only by such a relabelling behave alike. A
+  polling loop's rounds then repeat a state.
   A complete enumeration with no stuck, out-of-fuel or havoc-reading run
   is a certificate within the model's bounds (`exhaustive: no race on
   all N states`); one stopped at its budget falls back to the samplers.

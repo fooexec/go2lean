@@ -610,21 +610,66 @@ def frameHash (fr : Frame) : UInt64 :=
   mixHash (hash fr.fn.name) (mixHash (hash fr.bid) (mixHash (envHash fr.env)
     (mixHash (hash fr.atTerm) (mixHash (hash fr.dst) (mixHash (hash fr.next) (hash fr.nargs))))))
 
-def gorHash (g : Gor) : UInt64 :=
+/-- Clock values by their rank (#489). A clock component `i` is only ever
+ticked by thread `i` on its own clock, which holds the component's
+largest value, joined (a max) and compared; so two states whose values of
+each component have the same order behave the same from then on, and the
+fingerprint hashes each value's rank among its component's values (0
+stays 0, as a missing entry). Without it a polling loop (lock, check,
+unlock, sleep) reached a new state every round, its clocks one tick
+further, and the exhaustive search never ended. -/
+abbrev ClockRanks := Std.HashMap (Nat × Nat) Nat
+
+def clockRanks (gs : Array Gor) (s : HState Val) : ClockRanks := Id.run do
+  let mut vals : Std.HashMap Nat (Array Nat) := {}
+  let add := fun (m : Std.HashMap Nat (Array Nat)) (i c : Nat) => m.insert i ((m.getD i #[]).push c)
+  for g in gs do
+    for i in [0:g.vc.size] do vals := add vals i g.vc[i]!
+  for (_, v) in s.conc.syncVC.toList do
+    for i in [0:v.size] do vals := add vals i v[i]!
+  for (_, dp) in s.conc.shadow.toList do
+    for (_, e) in dp.2.toList do
+      if let some (h, c, _, _) := e.1 then vals := add vals h c
+      for (h, c, _, _) in e.2 do vals := add vals h c
+  let mut r : ClockRanks := {}
+  for (i, cs) in vals.toList do
+    let sorted := (cs.push 0).qsort (· < ·)
+    let mut k := 0
+    let mut prev := 0
+    for c in sorted do
+      if c != prev then
+        k := k + 1
+        prev := c
+      r := r.insert (i, c) k
+  return r
+
+def rankOf (r : ClockRanks) (i c : Nat) : Nat := if c == 0 then 0 else r.getD (i, c) c
+
+/-- A vector clock by ranks, without trailing zeros. -/
+def vcRanked (r : ClockRanks) (v : Array Nat) : List Nat :=
+  let l := (List.range v.size).map fun i => rankOf r i v[i]!
+  (l.reverse.dropWhile (· == 0)).reverse
+
+def gorHash (r : ClockRanks) (g : Gor) : UInt64 :=
   mixHash (g.frames.foldl (fun a fr => mixHash a (frameHash fr)) 11)
-    (mixHash (hash g.done) (mixHash (valHash g.result) (mixHash (hash g.vc.toList) (hash g.handle))))
+    (mixHash (hash g.done) (mixHash (valHash g.result) (mixHash (hash (vcRanked r g.vc)) (hash g.handle))))
 
 /-- The fingerprint of a scheduling point: threads, thread table and run
-state, without the schedule log. -/
+state, without the schedule log; clocks by rank (#489). -/
 def stateHash (gs : Array Gor) (th : Threads) (s : HState Val) : UInt64 :=
-  let a := gs.foldl (fun a g => mixHash a (gorHash g)) 13
+  let r := clockRanks gs s
+  let entry := fun (e : Nat × Nat × Bool × Option String) =>
+    let (h, c, atomic, src) := e
+    hash (h, rankOf r h c, atomic, src)
+  let a := gs.foldl (fun a g => mixHash a (gorHash r g)) 13
   let a := mixHash a (th.fold (fun x k v => x + mixHash (hash k) (hash v)) 0)
   let a := mixHash a (s.heap.foldl (fun x v => mixHash x (valHash v)) 17)
   let a := mixHash a (hash s.counts.toList)
-  let a := mixHash a (s.conc.syncVC.fold (fun x k v => x + mixHash (hash k) (hash v.toList)) 0)
+  let a := mixHash a (s.conc.syncVC.fold (fun x k v => x + mixHash (hash k) (hash (vcRanked r v))) 0)
   let a := mixHash a (s.conc.mutex.fold (fun x k v => x + mixHash (hash k) (hash v)) 0)
   let a := mixHash a (s.conc.shadow.fold (fun x k dp =>
-    x + mixHash (hash k) (mixHash (hash dp.1) (dp.2.fold (fun y q e => y + mixHash (hash q) (hash e)) 0))) 0)
+    x + mixHash (hash k) (mixHash (hash dp.1) (dp.2.fold (fun y q e =>
+      y + mixHash (hash q) (mixHash (hash (e.1.map entry)) (hash (e.2.map entry)))) 0))) 0)
   let a := mixHash a (hash s.conc.serial.toList)
   mixHash a (hash s.conc.race.isSome)
 
