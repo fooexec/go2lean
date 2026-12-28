@@ -15,43 +15,43 @@
  * schedules its worker is still live (CVE-2026-80991, ravb).
  */
 #include <stdlib.h>
-#include "csn.h"
+#include "lht.h"
 
 struct clock { int events; };
 
-static csn_mutex_t mu, irq_mu;
+static lht_mutex_t mu, irq_mu;
 static struct clock *clk;
 
 static void *teardown(void *arg) {
   (void)arg;
   struct clock *c;
 
-  csn_mutex_lock(&mu);
+  lht_mutex_lock(&mu);
   c = clk;
   clk = NULL; /* clear under mu, then free */
-  csn_mutex_unlock(&mu);
+  lht_mutex_unlock(&mu);
   free(c);
   return 0;
 }
 
 int main(void) {
-  csn_thread_t t;
+  lht_thread_t t;
   struct clock *c;
 
-  csn_mutex_init(&mu);
-  csn_mutex_init(&irq_mu);
+  lht_mutex_init(&mu);
+  lht_mutex_init(&irq_mu);
   clk = calloc(1, sizeof *clk);
-  csn_thread_create(&t, teardown, 0);
+  lht_thread_create(&t, teardown, 0);
 
   /* the handler */
-  csn_mutex_lock(&mu);
-  csn_mutex_unlock(&mu);
+  lht_mutex_lock(&mu);
+  lht_mutex_unlock(&mu);
   c = clk; /* after the unlock: races with the teardown's store */
-  csn_mutex_lock(&irq_mu); /* the handler can be preempted here */
-  csn_mutex_unlock(&irq_mu);
+  lht_mutex_lock(&irq_mu); /* the handler can be preempted here */
+  lht_mutex_unlock(&irq_mu);
   if (c)
     c->events++; /* a freed clock on the model's schedule */
 
-  csn_thread_join(&t);
+  lht_thread_join(&t);
   return 0;
 }

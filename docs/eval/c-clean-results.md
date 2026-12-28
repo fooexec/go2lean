@@ -6,7 +6,7 @@ and so that the choice of the next target rests on what they show.
 
 All were run in `-memory` mode (signed arithmetic wraps; AddressSanitizer
 and the array-bounds checks; a finding names its memory-error class), with
-specs written by `countersign agent` from a stated property, on the default
+specs written by `leanhunter agent` from a stated property, on the default
 branch at the commit named below.
 
 | library | commit | what the agent was given | model | libFuzzer |

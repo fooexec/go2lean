@@ -15,7 +15,7 @@ name nor its signature establishes that contract.
 
 ```sh
 # From a trusted scratch module, using a new dedicated workspace:
-GOWORK=off countersign run -compare-order Compare -workspace /tmp/new-order-check .
+GOWORK=off leanhunter run -compare-order Compare -workspace /tmp/new-order-check .
 ```
 
 The tool supplies the law and helpers; no Go spec is handwritten. The opt-in
@@ -29,10 +29,10 @@ restricted-domain comparators are not supported adapters.
 Stages may run in separate processes:
 
 ```sh
-GOWORK=off countersign compile -compare-order Compare -workspace /tmp/new-order-check .
-countersign props -workspace /tmp/new-order-check -package example.com/module
-countersign hunt -workspace /tmp/new-order-check
-countersign poc -module /scratch/module -workspace /tmp/new-order-check \
+GOWORK=off leanhunter compile -compare-order Compare -workspace /tmp/new-order-check .
+leanhunter props -workspace /tmp/new-order-check -package example.com/module
+leanhunter hunt -workspace /tmp/new-order-check
+leanhunter poc -module /scratch/module -workspace /tmp/new-order-check \
   -counterexample <model-generated-id>
 ```
 

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/leanhunter/internal/contract"
 )
 
 // The end of a run: tier-1 findings with their PoC, the rest counted.
@@ -84,7 +84,7 @@ func TestWriteBriefRuntimeErrorsFirst(t *testing.T) {
 	}
 }
 
-// writeFuzzResult drops a countersign-fuzz round-0 result file where
+// writeFuzzResult drops a leanhunter-fuzz round-0 result file where
 // internal/fuzzexport.Run would, so Summarize can read it back.
 func writeFuzzResult(t *testing.T, root, property, status, message string) {
 	t.Helper()
@@ -101,7 +101,7 @@ func writeFuzzResult(t *testing.T, root, property, status, message string) {
 	}
 }
 
-// A model-confirmed violation that countersign fuzz holds on is exactly the
+// A model-confirmed violation that leanhunter fuzz holds on is exactly the
 // case #317 lost in a hand-written write-up: Summarize must flag it
 // itself, from each engine's own record.
 func TestSummarizeFlagsConfirmedButFuzzHeld(t *testing.T) {
@@ -131,12 +131,12 @@ func TestSummarizeFlagsConfirmedButFuzzHeld(t *testing.T) {
 	}
 	out.Reset()
 	s.WriteBrief(&out, "out/summary.md")
-	if got := out.String(); !strings.Contains(got, "1 disagreement between the model and countersign fuzz") {
+	if got := out.String(); !strings.Contains(got, "1 disagreement between the model and leanhunter fuzz") {
 		t.Errorf("brief does not report the disagreement:\n%s", got)
 	}
 }
 
-// countersign fuzz violating a property the model searched but never confirmed
+// leanhunter fuzz violating a property the model searched but never confirmed
 // is the symmetric case (it could equally be a spurious model verdict, or
 // a real bug the model's own search missed): also flagged.
 func TestSummarizeFlagsFuzzViolatedButModelDidNot(t *testing.T) {
@@ -147,7 +147,7 @@ func TestSummarizeFlagsFuzzViolatedButModelDidNot(t *testing.T) {
 	if err := w.WriteHuntRecord(&contract.HuntRecord{Property: "p2", Summary: "held"}); err != nil {
 		t.Fatal(err)
 	}
-	writeFuzzResult(t, w.Root, "p2", "violated", "countersign: SpecP2 is false")
+	writeFuzzResult(t, w.Root, "p2", "violated", "leanhunter: SpecP2 is false")
 
 	s, err := Summarize(w)
 	if err != nil {
@@ -162,7 +162,7 @@ func TestSummarizeFlagsFuzzViolatedButModelDidNot(t *testing.T) {
 	if err := w2.WriteProperty(&contract.Property{ID: "p3", Target: "t3", Kind: contract.KindNoPanic, Frontend: "gossa"}); err != nil {
 		t.Fatal(err)
 	}
-	writeFuzzResult(t, w2.Root, "p3", "violated", "countersign: SpecP3 is false")
+	writeFuzzResult(t, w2.Root, "p3", "violated", "leanhunter: SpecP3 is false")
 	s2, err := Summarize(w2)
 	if err != nil {
 		t.Fatal(err)

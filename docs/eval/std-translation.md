@@ -8,7 +8,7 @@ picks its result, and a wrong pick can give a spurious verdict.
 
 If the model covered the language completely, every library written in Go
 would be a natural extension, with no list. This experiment measures how
-far that holds today. `COUNTERSIGN_STD_ALL=1` widens the list in two ways:
+far that holds today. `LEANHUNTER_STD_ALL=1` widens the list in two ways:
 
 - **every package:** every package except the boundary and the packages the
   model has its own semantics for (`fmt`, `errors`, `regexp`,
@@ -18,7 +18,7 @@ far that holds today. `COUNTERSIGN_STD_ALL=1` widens the list in two ways:
   boundary package directly (`reflect`, `os`, `unsafe`, `syscall`, `net`,
   the runtime). `text/template` and `encoding/gob` stay out;
   `text/tabwriter`, `container/*`, `hash/*` and `compress/*` come in. This
-  is what `COUNTERSIGN_STD_ALL=1` did, and what the default does since the
+  is what `LEANHUNTER_STD_ALL=1` did, and what the default does since the
   [second measurement](#fourteen-projects-after-209-and-210-2026-11-12).
 
 Both are measured on the [standard-library audit](std-audit.md) and on the
@@ -47,7 +47,7 @@ the complete share by 4.1 points: more than every fix so far together
 
 ## The seven projects
 
-Each project was run with `countersign run ./...` and the default flags, once
+Each project was run with `leanhunter run ./...` and the default flags, once
 per mode. "Tier 1" counts the confirmed findings a caller can reach.
 
 | project | the list: time | confirmed (tier 1) | spurious | inconclusive | every package: time | confirmed (tier 1) | spurious | inconclusive | no boundary import: time | confirmed (tier 1) | spurious | inconclusive |
@@ -80,7 +80,7 @@ The tier-1 findings are the same in every mode.
   - Its `Write` and `Flush` recover their own `osError` panics with
     `defer b.handlePanic(&err, op)`, a shape the model's `recover`
     (#181) did not cover (#209). Fixed: with #209, envconfig gives no
-    spurious verdict under `COUNTERSIGN_STD_ALL=1`.
+    spurious verdict under `LEANHUNTER_STD_ALL=1`.
 - **chi, 1 finding lost in both.**
   - `Compressor.SetEncoder~NewCompressor` is confirmed by default.
   - Translated, `NewCompressor` runs `compress/flate`'s writer
@@ -97,8 +97,8 @@ adds also reaches what the model does not cover yet:
 - a language gap (`recover`, #209);
 - code too costly to run in every trial (#210).
 
-So `COUNTERSIGN_STD_ALL` stayed off by default, and its gaps joined the
-[language-completeness plan](https://github.com/fooexec/countersign/issues/207).
+So `LEANHUNTER_STD_ALL` stayed off by default, and its gaps joined the
+[language-completeness plan](https://github.com/fooexec/leanhunter/issues/207).
 It was to become the default when the seven projects give the same
 findings in the same time.
 
@@ -114,10 +114,10 @@ findings in the same time.
 
 Both modes were measured again with one build (`main` after #217 and the
 stuck-stub fix), on the seven projects of the fourth run and the seven of
-the [fifth run](fifth-run.md). Each line is one `countersign run ./...` with the
+the [fifth run](fifth-run.md). Each line is one `leanhunter run ./...` with the
 default flags.
 
-| project | default: time | confirmed (tier 1) | spurious | inconclusive | `COUNTERSIGN_STD_ALL`: time | confirmed (tier 1) | spurious | inconclusive |
+| project | default: time | confirmed (tier 1) | spurious | inconclusive | `LEANHUNTER_STD_ALL`: time | confirmed (tier 1) | spurious | inconclusive |
 |---|---|---|---|---|---|---|---|---|
 | golang-lru | 133 s | 1 (0) | 0 | 0 | 131 s | 1 (0) | 0 | 0 |
 | conc | 78 s | 9 (4) | 0 | 1 | 59 s | 9 (4) | 0 | 1 |
@@ -151,7 +151,7 @@ other work.
   the `reflect` code under go-toml's `Marshal` and msgpack's `Unmarshal`
   now translates and gets stuck at run time, and the caller continues
   with the stuck callee's havoc results
-  ([#218](https://github.com/fooexec/countersign/issues/218)). msgpack's
+  ([#218](https://github.com/fooexec/leanhunter/issues/218)). msgpack's
   `Marshal` sized a `make` by a negative havoc `reflect.Type.NumField`:
   fixed, a count method's havoc result is now non-negative, like `Len`'s.
 
@@ -159,4 +159,4 @@ other work.
 
 The criterion holds on fourteen projects, so translating the standard
 library beyond the list, the packages that import no boundary package,
-is now the default. `COUNTERSIGN_STD_ALL=0` keeps to the list.
+is now the default. `LEANHUNTER_STD_ALL=0` keeps to the list.

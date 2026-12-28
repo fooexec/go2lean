@@ -179,7 +179,7 @@ func ScanFiles(paths []string, opts ScanOptions) (ScanResult, error) {
 		temps = append(temps, ir)
 		inputs = append(inputs, ir)
 	}
-	linked, err := os.CreateTemp("", "countersign-chain-link-*.ll")
+	linked, err := os.CreateTemp("", "leanhunter-chain-link-*.ll")
 	if err != nil {
 		return ScanResult{File: paths[0]}, err
 	}

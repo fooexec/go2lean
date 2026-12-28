@@ -4,7 +4,7 @@
 // Reader here. As Go documents (1.24 on), a read "never returns an error,
 // and always fills b entirely". The bytes are a xorshift sequence: any
 // bytes are random output Go could give, and two reads differ, as two
-// keys drawn from crypto/rand do. It is not used by countersign itself.
+// keys drawn from crypto/rand do. It is not used by leanhunter itself.
 package randmodel
 
 import (

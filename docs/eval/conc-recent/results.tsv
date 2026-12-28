@@ -14,7 +14,7 @@ k023	race	forced	net	no	no	-	-	race (data race consumer.go processAckMsg read of
 k024	panic	observed		no	yes	not-confirmed(spurious)	FOUND	race (chansend in Write vs closechan in Close; test fails)	
 k028	wrong_result	observed		no	yes	-	FOUND	false 80/200 (inputs retries=0, open every 4th, CloseDeadlin	
 k030	race	observed		yes	yes	FOUND	FOUND	race (AddKey reading k.keys at keyring.go:87 vs installKeys 	
-k031	race	observed	net	yes	yes	fails-on-fix	FOUND	race 20 reports/200 (Transport.Close reads t.conn vs Transpo	A at fix: the race reported there is the replay harness's own (countersignDeadline, #66); at the parent the defect's race
+k031	race	observed	net	yes	yes	fails-on-fix	FOUND	race 20 reports/200 (Transport.Close reads t.conn vs Transpo	A at fix: the race reported there is the replay harness's own (leanhunterDeadline, #66); at the parent the defect's race
 k033	panic	observed	net	no	no	not-confirmed(spurious)	-	clean 200/200 (bug window not hit by the plain driver)	
 k038	wrong_result	observed		no	yes	not-confirmed(spurious)	FOUND	clean 200/200 with -race (informational: 1 false in 5000 run	
 k039	wrong_result	observed		no	yes	not-confirmed(spurious)	FOUND	false 50/200 (queue/waiterCount not empty or error disagrees	

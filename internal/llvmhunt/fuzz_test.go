@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	llvmfe "github.com/fooexec/countersign/internal/frontend/llvm"
+	llvmfe "github.com/fooexec/leanhunter/internal/frontend/llvm"
 )
 
 // The target decodes each parameter kind and aborts on a spec's 0.
@@ -24,10 +24,10 @@ func TestFuzzHarness(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"int32_t a0 = (int32_t)csn_take(4);",
-		"double a1 = (double)(int16_t)csn_take(2);",
-		"char *a2 = csn_str();",
-		"size_t a3_n = csn_len(1, 4096);",
+		"int32_t a0 = (int32_t)lht_take(4);",
+		"double a1 = (double)(int16_t)lht_take(2);",
+		"char *a2 = lht_str();",
+		"size_t a3_n = lht_len(1, 4096);",
 		"uint8_t *a3 = malloc(a3_n ? a3_n * 1 : 1);",
 		"long long a4 = (long long)a3_n;",
 		"if (!spec_f(a0, a1, a2, a3, a4))",
@@ -80,7 +80,7 @@ func TestUBFrame(t *testing.T) {
 	if got := ubFrame(asan); got != "stbi__pnm_load" {
 		t.Errorf("ASan: frame %q, want stbi__pnm_load", got)
 	}
-	if got := ubFrame("countersign: spec violated\n"); got != "" {
+	if got := ubFrame("leanhunter: spec violated\n"); got != "" {
 		t.Errorf("no report: frame %q", got)
 	}
 }

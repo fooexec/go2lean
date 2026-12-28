@@ -3,7 +3,7 @@ package pipeline
 import (
 	"testing"
 
-	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/leanhunter/internal/contract"
 )
 
 func TestOpaqueHandle(t *testing.T) {

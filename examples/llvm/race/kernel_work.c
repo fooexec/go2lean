@@ -9,7 +9,7 @@
  * example also checks of the shim. kernel_work_requeue.c leaves the
  * interrupt on.
  */
-#include "csn_kernel.h"
+#include "lht_kernel.h"
 
 struct chip {
   int irq;
@@ -33,7 +33,7 @@ static irqreturn_t chip_thread(int irq, void *data) {
 
 static void *device(void *arg) {
   (void)arg;
-  csn_irq_fire(1);
+  lht_irq_fire(1);
   return 0;
 }
 
@@ -60,19 +60,19 @@ static void chip_remove(struct chip *c) {
 static void *unbind(void *arg) {
   (void)arg;
   chip_remove(chip);
-  csn_devres_release();
+  lht_devres_release();
   return 0;
 }
 
 int main(void) {
-  csn_thread_t dev, rm;
+  lht_thread_t dev, rm;
 
   if (chip_probe())
     return 1;
-  csn_thread_create(&dev, device, 0);
-  csn_thread_create(&rm, unbind, 0);
-  csn_thread_join(&dev);
-  csn_thread_join(&rm);
-  csn_work_drain();
+  lht_thread_create(&dev, device, 0);
+  lht_thread_create(&rm, unbind, 0);
+  lht_thread_join(&dev);
+  lht_thread_join(&rm);
+  lht_work_drain();
   return 0;
 }

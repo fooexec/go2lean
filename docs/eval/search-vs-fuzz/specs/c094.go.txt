@@ -1,6 +1,6 @@
 package shellquote
 
-// countersign:spec Join
+// leanhunter:spec Join
 // SpecJoinRoundTrip: "Join quotes each argument and joins them with a
 // space. If passed to /bin/sh, the resulting string will be split back into
 // the original arguments." Split implements /bin/sh's word splitting.

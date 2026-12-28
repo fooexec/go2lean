@@ -1,13 +1,13 @@
-name = "countersign-llvm"
+name = "leanhunter-llvm"
 version = "0.1.0"
-defaultTargets = ["CountersignLLVM"]
+defaultTargets = ["LeanHunterLLVM"]
 
-# The LLVM line: an LLVM dialect over countersign's SSA core whose instruction
+# The LLVM line: an LLVM dialect over leanhunter's SSA core whose instruction
 # semantics are VeIR's (integers with poison, byte-addressed memory with
 # bounds), and its search driver. A package of its own so that the Go line
 # (lean/) keeps no dependency beyond Lean's core library.
 [[require]]
-name = "countersign"
+name = "leanhunter"
 path = "../lean"
 
 # VeIR (opencompl/veir, Apache-2.0 WITH LLVM-exception), pinned: it has no
@@ -19,4 +19,4 @@ git = "https://github.com/opencompl/veir.git"
 rev = "1d28db9d434d8bec78a006eafbaa86ec5db0cf23"
 
 [[lean_lib]]
-name = "CountersignLLVM"
+name = "LeanHunterLLVM"

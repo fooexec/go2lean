@@ -20,7 +20,7 @@ func letters(s string) string {
 	return b.String()
 }
 
-// countersign:sequence ToSnakeCase
+// leanhunter:sequence ToSnakeCase
 // SeqToSnakeCaseDoc: "ToSnakeCase can convert all upper case characters in
 // a string to snake case format", with the samples
 //   "FirstName" => "first_name", "GO_PATH" => "go_path",

@@ -1,13 +1,13 @@
 #!/bin/bash
 # Eval 5 arm A rerun on the cases #46 lists, rebuilt from this directory
 # (cases.jsonl, truth.jsonl, specs/): clone, worktrees at the parent (with
-# the spec) and the fix, countersign run, then score A's spec counterexample at
+# the spec) and the fix, leanhunter run, then score A's spec counterexample at
 # the fix as score.sh does. Env: G (tool), OUT, RUNBUDGET (-run-budget),
 # EXTRA (more run flags, e.g. -specs-only).
 # usage: run46.sh ids...
 S=/tmp/claude-0/-home-user/2603d40b-be47-5ac1-abd7-f2d549bc2e2a/scratchpad
-H=$S/bench5; D=$S/csn-iso/docs/eval/search-vs-fuzz
-G=${G:-$H/tool/countersign}; OUT=${OUT:-$H/results}
+H=$S/bench5; D=$S/lht-iso/docs/eval/search-vs-fuzz
+G=${G:-$H/tool/leanhunter}; OUT=${OUT:-$H/results}
 export PATH=$HOME/.elan/bin:$PATH
 mkdir -p $OUT $H/repos $H/scorews
 for id in "$@"; do

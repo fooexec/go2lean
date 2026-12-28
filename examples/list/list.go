@@ -32,7 +32,7 @@ func Sum(n *Node) int {
 
 // SpecSumSingleton: a one-cell list sums to its value.
 //
-// countersign:spec Sum
+// leanhunter:spec Sum
 func SpecSumSingleton(n *Node, ret int) bool {
 	if n == nil || n.Next != nil {
 		return true

@@ -1,141 +1,141 @@
 package rediff
 
-func countersignProbe(label string, v string) {}
+func leanhunterProbe(label string, v string) {}
 
-// countersign:spec Ver
+// leanhunter:spec Ver
 func SpecVerDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec Mail
+// leanhunter:spec Mail
 func SpecMailDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec Fold
+// leanhunter:spec Fold
 func SpecFoldDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec Alt
+// leanhunter:spec Alt
 func SpecAltDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec Uni
+// leanhunter:spec Uni
 func SpecUniDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec Lines
+// leanhunter:spec Lines
 func SpecLinesDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec Star
+// leanhunter:spec Star
 func SpecStarDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec Not
+// leanhunter:spec Not
 func SpecNotDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec Dot
+// leanhunter:spec Dot
 func SpecDotDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec Pkg
+// leanhunter:spec Pkg
 func SpecPkgDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec VerAt
+// leanhunter:spec VerAt
 func SpecVerAtDiff(i int, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec MailAt
+// leanhunter:spec MailAt
 func SpecMailAtDiff(i int, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec FoldAt
+// leanhunter:spec FoldAt
 func SpecFoldAtDiff(i int, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec AltAt
+// leanhunter:spec AltAt
 func SpecAltAtDiff(i int, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec UniAt
+// leanhunter:spec UniAt
 func SpecUniAtDiff(i int, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec LinesAt
+// leanhunter:spec LinesAt
 func SpecLinesAtDiff(i int, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec StarAt
+// leanhunter:spec StarAt
 func SpecStarAtDiff(i int, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec NotAt
+// leanhunter:spec NotAt
 func SpecNotAtDiff(i int, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec DotAt
+// leanhunter:spec DotAt
 func SpecDotAtDiff(i int, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec AllStar
+// leanhunter:spec AllStar
 func SpecAllStarDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec AllNot
+// leanhunter:spec AllNot
 func SpecAllNotDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec AllMail
+// leanhunter:spec AllMail
 func SpecAllMailDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }
 
-// countersign:spec AllLines
+// leanhunter:spec AllLines
 func SpecAllLinesDiff(s string, ret string) bool {
-	countersignProbe("re", ret)
+	leanhunterProbe("re", ret)
 	return false
 }

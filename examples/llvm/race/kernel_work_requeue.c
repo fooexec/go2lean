@@ -2,10 +2,10 @@
  * only cancels the work, as many drivers whose interrupt is a devm one do:
  * devres frees the interrupt after remove() returns, so the device can
  * raise the line between the cancel and that, the handler queues the work
- * again, and the work runs after devres has freed the chip. countersign
+ * again, and the work runs after devres has freed the chip. leanhunter
  * reports a use after free in chip_work.
  */
-#include "csn_kernel.h"
+#include "lht_kernel.h"
 
 struct chip {
   int irq;
@@ -29,7 +29,7 @@ static irqreturn_t chip_thread(int irq, void *data) {
 
 static void *device(void *arg) {
   (void)arg;
-  csn_irq_fire(1);
+  lht_irq_fire(1);
   return 0;
 }
 
@@ -55,19 +55,19 @@ static void chip_remove(struct chip *c) {
 static void *unbind(void *arg) {
   (void)arg;
   chip_remove(chip);
-  csn_devres_release();
+  lht_devres_release();
   return 0;
 }
 
 int main(void) {
-  csn_thread_t dev, rm;
+  lht_thread_t dev, rm;
 
   if (chip_probe())
     return 1;
-  csn_thread_create(&dev, device, 0);
-  csn_thread_create(&rm, unbind, 0);
-  csn_thread_join(&dev);
-  csn_thread_join(&rm);
-  csn_work_drain();
+  lht_thread_create(&dev, device, 0);
+  lht_thread_create(&rm, unbind, 0);
+  lht_thread_join(&dev);
+  lht_thread_join(&rm);
+  lht_work_drain();
   return 0;
 }

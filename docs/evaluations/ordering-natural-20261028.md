@@ -159,7 +159,7 @@ scripts/install-smoke.sh /scratch/natural /new/results --compare-order Compare
 ```
 
 This installs into new tool caches and a new HOME, prepares dependencies in
-a separate initially empty target cache, hides the countersign checkout, keeps
+a separate initially empty target cache, hides the leanhunter checkout, keeps
 the target read-only and disables networking for doctor, compile, search,
 replay and resume. Its seed-42 search independently found trial 695 again.
 The saved verdict was inspected for `confirmed`, the exact five integers,

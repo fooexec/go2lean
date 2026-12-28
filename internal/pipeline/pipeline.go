@@ -18,17 +18,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fooexec/countersign/internal/builtin"
-	"github.com/fooexec/countersign/internal/constraint"
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/frontend/gossa"
-	"github.com/fooexec/countersign/internal/fuzzimport"
-	"github.com/fooexec/countersign/internal/geninst"
-	"github.com/fooexec/countersign/internal/ir"
-	"github.com/fooexec/countersign/internal/memgov"
-	"github.com/fooexec/countersign/internal/poc"
-	"github.com/fooexec/countersign/internal/repo"
-	"github.com/fooexec/countersign/internal/ssaout"
+	"github.com/fooexec/leanhunter/internal/builtin"
+	"github.com/fooexec/leanhunter/internal/constraint"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/frontend/gossa"
+	"github.com/fooexec/leanhunter/internal/fuzzimport"
+	"github.com/fooexec/leanhunter/internal/geninst"
+	"github.com/fooexec/leanhunter/internal/ir"
+	"github.com/fooexec/leanhunter/internal/memgov"
+	"github.com/fooexec/leanhunter/internal/poc"
+	"github.com/fooexec/leanhunter/internal/repo"
+	"github.com/fooexec/leanhunter/internal/ssaout"
 )
 
 // Env says where things are: Root is the default Go module directory,
@@ -275,7 +275,7 @@ func CompileAll(w contract.Workspace, env Env, out io.Writer, patterns ...string
 }
 
 // ModelsDir is the user-models directory a run uses (#204): dir when
-// given, else the module's .countersign/models when it exists.
+// given, else the module's .leanhunter/models when it exists.
 func (env Env) ModelsDir(dir string) string {
 	if dir != "" {
 		return dir
@@ -678,7 +678,7 @@ func RunAll(w contract.Workspace, env Env, opts constraint.SearchOptions, out io
 			fmt.Fprintln(out, "== fuzz targets as specs")
 		}
 		for path, src := range overlay {
-			fmt.Fprintf(out, "  %s: %d specs\n", filepath.Dir(path), strings.Count(string(src), "countersign:sequence"))
+			fmt.Fprintf(out, "  %s: %d specs\n", filepath.Dir(path), strings.Count(string(src), "leanhunter:sequence"))
 		}
 		for _, s := range skipped {
 			fmt.Fprintf(out, "  %s.%s not read: %s\n", s.Package, s.Fuzz, s.Reason)

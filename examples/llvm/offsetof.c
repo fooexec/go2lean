@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define SPEC __attribute__((annotate("countersign:spec")))
+#define SPEC __attribute__((annotate("leanhunter:spec")))
 #define MY_OFFSETOF(type, field) ((size_t)&(((type *)0)->field))
 
 struct hdr {

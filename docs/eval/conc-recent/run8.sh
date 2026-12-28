@@ -1,18 +1,18 @@
 #!/bin/bash
 # Evaluation 7, second amendment: both arms on the same concurrent harness
-# (harness/<id>/countersign_conc_test.go) at the case's parent. B fuzzes the
+# (harness/<id>/leanhunter_conc_test.go) at the case's parent. B fuzzes the
 # properties A recorded, so both share one workspace.
-#   A: countersign run -deps -specs-only -budget $BUDGET
-#   B: countersign fuzz -fuzztime $FUZZTIME, built with -race
+#   A: leanhunter run -deps -specs-only -budget $BUDGET
+#   B: leanhunter fuzz -fuzztime $FUZZTIME, built with -race
 # Results in $OUT/<id>/. usage: run8.sh [ids...]
 H=${H:?set H to the bench directory}
-G=$H/tool/countersign
+G=$H/tool/leanhunter
 BUDGET=${BUDGET:-300}; FUZZTIME=${FUZZTIME:-10m}; OUT=${OUT:-$H/results8}
 export PATH=$HOME/.elan/bin:$PATH
 ids=("$@")
 [ ${#ids[@]} -eq 0 ] && ids=($(ls $H/harness | grep '^k'))
 for id in "${ids[@]}"; do
-  [ -f $H/harness/$id/countersign_conc_test.go ] || { echo "$id no-harness" | tee -a $OUT/run8.log; continue; }
+  [ -f $H/harness/$id/leanhunter_conc_test.go ] || { echo "$id no-harness" | tee -a $OUT/run8.log; continue; }
   read -r repo parent moddir pkgdir <<< "$(python3 -c "
 import json
 for l in open('$H/cases.jsonl'):
@@ -22,7 +22,7 @@ for l in open('$H/cases.jsonl'):
   rm -rf "$out" "$wsA" "$wsB"; mkdir -p "$out"
   git -C "$repo" worktree remove --force "$wt" 2>/dev/null
   git -C "$repo" worktree add -q --detach "$wt" "$parent" || { echo "$id worktree-failed" | tee -a $OUT/run8.log; continue; }
-  cp $H/harness/$id/countersign_conc_test.go "$wt/$pkgdir/"
+  cp $H/harness/$id/leanhunter_conc_test.go "$wt/$pkgdir/"
   mod=$wt/$moddir; rel=$(realpath --relative-to="$mod" "$wt/$pkgdir")
   gf=-mod=mod; [ -f "$wt/go.work" ] && gf=
   # Modules the screening needed (goleak) are fetched by -mod=mod.

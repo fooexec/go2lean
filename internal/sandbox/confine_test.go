@@ -29,12 +29,12 @@ func TestConfineHidesHostCredentials(t *testing.T) {
 	if Unconfined() {
 		t.Skip("explicitly unconfined")
 	}
-	t.Setenv("COUNTERSIGN_TEST_SECRET", "must-not-reach-agent-code")
+	t.Setenv("LEANHUNTER_TEST_SECRET", "must-not-reach-agent-code")
 	prefix, err := Confine(nil, nil, "")
 	if err != nil {
 		t.Skip(err)
 	}
-	args := append(prefix, "/bin/sh", "-c", `test -z "$COUNTERSIGN_TEST_SECRET" && test "$HOME" = /tmp/home && test -d "$HOME" && echo scrubbed`)
+	args := append(prefix, "/bin/sh", "-c", `test -z "$LEANHUNTER_TEST_SECRET" && test "$HOME" = /tmp/home && test -d "$HOME" && echo scrubbed`)
 	out, err := exec.Command(args[0], args[1:]...).CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "scrubbed") {
 		t.Fatalf("host environment exposed: %v: %s", err, out)
@@ -49,7 +49,7 @@ func TestConfineHidesHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret, err := os.CreateTemp(home, "countersign-lean-private-test-")
+	secret, err := os.CreateTemp(home, "leanhunter-lean-private-test-")
 	if err != nil {
 		t.Fatal(err)
 	}

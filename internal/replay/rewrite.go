@@ -23,7 +23,7 @@ import (
 )
 
 // ControllerFile is the name of the file the overlay adds to the package.
-const ControllerFile = "zz_countersign_replay.go"
+const ControllerFile = "zz_leanhunter_replay.go"
 
 // Rewrite loads package pkg (test files of the package included) from the
 // module at root and returns the overlay for a replay: every file of the
@@ -58,7 +58,7 @@ func Rewrite(root, pkg string) (map[string][]byte, error) {
 	out := map[string][]byte{}
 	for i, f := range p.Syntax {
 		name := filepath.Base(p.CompiledGoFiles[i])
-		if strings.HasPrefix(name, "zz_countersign_") {
+		if strings.HasPrefix(name, "zz_leanhunter_") {
 			continue
 		}
 		r := &rewriter{fset: p.Fset, info: p.TypesInfo, pkg: p.Types, file: f}
@@ -70,8 +70,8 @@ func Rewrite(root, pkg string) (map[string][]byte, error) {
 	}
 	pkgLine := "package " + p.Types.Name()
 	out[ControllerFile] = []byte(strings.Replace(controllerSrc, "package PKG", pkgLine, 1))
-	out["zz_countersign_replay_race.go"] = []byte(strings.Replace(raceOnSrc, "package PKG", pkgLine, 1))
-	out["zz_countersign_replay_norace.go"] = []byte(strings.Replace(raceOffSrc, "package PKG", pkgLine, 1))
+	out["zz_leanhunter_replay_race.go"] = []byte(strings.Replace(raceOnSrc, "package PKG", pkgLine, 1))
+	out["zz_leanhunter_replay_norace.go"] = []byte(strings.Replace(raceOffSrc, "package PKG", pkgLine, 1))
 	return out, nil
 }
 
@@ -109,9 +109,9 @@ var syncMethods = map[string]string{
 
 // replaced maps the functions the controller stands in for.
 var replaced = map[string]string{
-	"time.After": "countersignAfter", "time.NewTimer": "countersignNewTimer", "time.NewTicker": "countersignNewTicker",
-	"time.AfterFunc": "countersignAfterFunc", "time.Sleep": "countersignSleep", "runtime.Gosched": "countersignGosched",
-	"context.WithTimeout": "countersignWithTimeout", "context.WithDeadline": "countersignWithDeadline",
+	"time.After": "leanhunterAfter", "time.NewTimer": "leanhunterNewTimer", "time.NewTicker": "leanhunterNewTicker",
+	"time.AfterFunc": "leanhunterAfterFunc", "time.Sleep": "leanhunterSleep", "runtime.Gosched": "leanhunterGosched",
+	"context.WithTimeout": "leanhunterWithTimeout", "context.WithDeadline": "leanhunterWithDeadline",
 }
 
 func (r *rewriter) fail(format string, args ...any) {
@@ -360,7 +360,7 @@ func (r *rewriter) pre(c *astutil.Cursor) bool {
 
 func (r *rewriter) gateChan(ch ast.Expr, op string) ast.Expr {
 	t := r.chanType[ch]
-	return expr(fmt.Sprintf("func(c %s) %s { countersignGate(%q); return c }(countersignX)", t, t, op), map[string]ast.Expr{"countersignX": ch})
+	return expr(fmt.Sprintf("func(c %s) %s { leanhunterGate(%q); return c }(leanhunterX)", t, t, op), map[string]ast.Expr{"leanhunterX": ch})
 }
 
 func (r *rewriter) post(c *astutil.Cursor) bool {
@@ -396,7 +396,7 @@ func (r *rewriter) post(c *astutil.Cursor) bool {
 func (r *rewriter) call(c *astutil.Cursor, n *ast.CallExpr) {
 	if id, ok := n.Fun.(*ast.Ident); ok && id.Name == "close" && len(n.Args) == 1 {
 		if t, ok := r.chanType[n.Args[0]]; ok {
-			c.Replace(expr(fmt.Sprintf(`func(c %s) { countersignGate("close"); close(c) }(countersignX)`, t), map[string]ast.Expr{"countersignX": n.Args[0]}))
+			c.Replace(expr(fmt.Sprintf(`func(c %s) { leanhunterGate("close"); close(c) }(leanhunterX)`, t), map[string]ast.Expr{"leanhunterX": n.Args[0]}))
 		}
 		return
 	}
@@ -415,20 +415,20 @@ func (r *rewriter) call(c *astutil.Cursor, n *ast.CallExpr) {
 		}
 		switch op {
 		case "cond.Wait":
-			c.Replace(&ast.CallExpr{Fun: ast.NewIdent("countersignCondWait"), Args: []ast.Expr{recv}})
+			c.Replace(&ast.CallExpr{Fun: ast.NewIdent("leanhunterCondWait"), Args: []ast.Expr{recv}})
 		case "cond.Signal":
-			c.Replace(&ast.CallExpr{Fun: ast.NewIdent("countersignCondSignal"), Args: []ast.Expr{recv, ast.NewIdent("false")}})
+			c.Replace(&ast.CallExpr{Fun: ast.NewIdent("leanhunterCondSignal"), Args: []ast.Expr{recv, ast.NewIdent("false")}})
 		case "cond.Broadcast":
-			c.Replace(&ast.CallExpr{Fun: ast.NewIdent("countersignCondSignal"), Args: []ast.Expr{recv, ast.NewIdent("true")}})
+			c.Replace(&ast.CallExpr{Fun: ast.NewIdent("leanhunterCondSignal"), Args: []ast.Expr{recv, ast.NewIdent("true")}})
 		}
 	default:
 		// The method value binds the receiver now; the gate comes after
 		// the arguments, right before the operation.
-		helper := map[string]string{"tryLock": "countersignCallB", "onceEnter": "countersignCallF"}[op]
+		helper := map[string]string{"tryLock": "leanhunterCallB", "onceEnter": "leanhunterCallF"}[op]
 		if helper == "" {
-			helper = "countersignCall0"
+			helper = "leanhunterCall0"
 			if len(n.Args) == 1 {
-				helper = "countersignCallI"
+				helper = "leanhunterCallI"
 			}
 		}
 		args := append([]ast.Expr{&ast.BasicLit{Kind: token.STRING, Value: strconv.Quote(op)}, n.Fun}, n.Args...)
@@ -447,21 +447,21 @@ func (r *rewriter) goStmt(c *astutil.Cursor, n *ast.GoStmt) {
 	// close(c) }(ch)): the goroutine runs it, its arguments evaluated now.
 	call := n.Call
 	fn := call.Fun
-	helper := "countersignGoCall"
+	helper := "leanhunterGoCall"
 	if call.Ellipsis.IsValid() {
-		helper = "countersignGoCallSlice"
+		helper = "leanhunterGoCallSlice"
 	}
 	c.Replace(&ast.ExprStmt{X: &ast.CallExpr{Fun: ast.NewIdent(helper), Args: append([]ast.Expr{fn}, call.Args...)}})
 }
 
 func (r *rewriter) rangeChan(c *astutil.Cursor, n *ast.RangeStmt) {
 	r.n++
-	ok := fmt.Sprintf("countersignOk%d", r.n)
+	ok := fmt.Sprintf("leanhunterOk%d", r.n)
 	src := n.X
 	_, labeled := c.Parent().(*ast.LabeledStmt)
 	if hasCall(n.X) {
 		// The range expression is evaluated once, before the loop.
-		v := fmt.Sprintf("countersignR%d", r.n)
+		v := fmt.Sprintf("leanhunterR%d", r.n)
 		decl := &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(v)}, Tok: token.DEFINE, Rhs: []ast.Expr{n.X}}
 		if labeled {
 			r.before[n] = append(r.before[n], decl)
@@ -514,7 +514,7 @@ func (r *rewriter) selectStmt(c *astutil.Cursor, n *ast.SelectStmt) {
 			continue
 		}
 		r.n++
-		v := fmt.Sprintf("countersignC%d", r.n)
+		v := fmt.Sprintf("leanhunterC%d", r.n)
 		var slot *ast.Expr
 		switch s := cl.Comm.(type) {
 		case *ast.SendStmt:
@@ -526,13 +526,13 @@ func (r *rewriter) selectStmt(c *astutil.Cursor, n *ast.SelectStmt) {
 		}
 		hoist = append(hoist, &ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent(v)}, Tok: token.DEFINE, Rhs: []ast.Expr{*slot}})
 		*slot = ast.NewIdent(v)
-		disable = append(disable, stmts(fmt.Sprintf("if !countersignPick(%d) { %s = nil }", k, v), nil)...)
+		disable = append(disable, stmts(fmt.Sprintf("if !leanhunterPick(%d) { %s = nil }", k, v), nil)...)
 		k++
 	}
 	if op != "select" {
 		disable = nil // nothing to choose
 	}
-	pre := append(append(hoist, stmts(fmt.Sprintf("countersignGate(%q)", op), nil)...), disable...)
+	pre := append(append(hoist, stmts(fmt.Sprintf("leanhunterGate(%q)", op), nil)...), disable...)
 	if _, labeled := c.Parent().(*ast.LabeledStmt); labeled {
 		r.before[n] = append(r.before[n], pre...)
 		return

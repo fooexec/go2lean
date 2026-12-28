@@ -49,7 +49,7 @@ func rfcRemoveDotSegments(in string) string {
 	return out
 }
 
-// countersign:sequence NormalizeURLString
+// leanhunter:sequence NormalizeURLString
 // SeqRemoveDotSegments: "NormalizeURLString returns the normalized string
 // ... It takes an URL string as input, as well as the normalization flags",
 // with FlagRemoveDotSegments. Reference: RFC 3986 section 6.2.2.3 (path

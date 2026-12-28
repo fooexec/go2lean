@@ -8,7 +8,7 @@ import (
 	"math/rand"
 	"testing"
 
-	pkg "github.com/fooexec/countersign/examples/proofs"
+	pkg "github.com/fooexec/leanhunter/examples/proofs"
 )
 
 var edges = []int{math.MinInt64, -1, 0, 1, math.MaxInt64}

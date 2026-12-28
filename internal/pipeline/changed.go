@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/leanhunter/internal/contract"
 )
 
 // lineRange is a range of lines of a file, both ends included.

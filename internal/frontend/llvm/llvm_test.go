@@ -259,8 +259,8 @@ func TestSyncClosure(t *testing.T) {
 	}
 }
 
-// The kernel shim's workqueue (#465) has helpers named __csn_ with a body
-// (__csn_work_cancel and others): they are ordinary calls, not shim markers
+// The kernel shim's workqueue (#465) has helpers named __lht_ with a body
+// (__lht_work_cancel and others): they are ordinary calls, not shim markers
 // the model does not know, so kernel_work.c lowers with no "not modelled"
 // issue and the helpers are functions of the model.
 func TestShimHelpersAreCalls(t *testing.T) {
@@ -286,7 +286,7 @@ func TestShimHelpersAreCalls(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"__csn_work_cancel", "__csn_kworker", "__csn_work_wait"} {
+	for _, want := range []string{"__lht_work_cancel", "__lht_kworker", "__lht_work_wait"} {
 		if !have[want] {
 			t.Errorf("model lacks function %s", want)
 		}

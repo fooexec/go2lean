@@ -1,7 +1,7 @@
 # grpc-go (M5, 2026-11-13)
 
-What countersign finds in a library everyone knows, run as a user runs it.
-Milestone [#220](https://github.com/fooexec/countersign/issues/220).
+What leanhunter finds in a library everyone knows, run as a user runs it.
+Milestone [#220](https://github.com/fooexec/leanhunter/issues/220).
 
 ## Protocol
 
@@ -12,15 +12,15 @@ Milestone [#220](https://github.com/fooexec/countersign/issues/220).
 - **Tool:** frozen at `a08f8f3`, which is `main` after #219 plus the two
   fixes this run led to before it restarted (below). Go 1.26.6, on 4
   cores.
-- **Arm A: templates.** `countersign run` with the default flags, one package
+- **Arm A: templates.** `leanhunter run` with the default flags, one package
   at a time, two packages at once, a 30-minute cap per package. Every
   exported function and method gets a `no_panic` property, and one with a
   loop gets `no_hang`. No spec is written.
-- **Arm B: an agent writes specs.** `countersign agent -llm claude-code` on
+- **Arm B: an agent writes specs.** `leanhunter agent -llm claude-code` on
   six packages whose documentation states results: `internal/grpcutil`,
   `metadata`, `internal/transport`, `status`, `codes` and
   `encoding/proto`. The agent is Claude, through the `claude` CLI, and
-  sees only countersign's prompts. See [below](#arm-b-the-agent).
+  sees only leanhunter's prompts. See [below](#arm-b-the-agent).
 - **Classification:** each confirmed finding is put in one of these
   classes:
   - a **bug** (it contradicts the documentation, or a caller can reach a
@@ -79,23 +79,23 @@ These are the problems the run showed, and what was done about each.
 
 | problem | effect | status |
 |---|---|---|
-| A panic in a test file's `init` (credentials' tests load certificates from `testdata`) was taken as the target's. The sandbox hid the module's `testdata` too, by mounting a private `/tmp` and home over it | 6 false findings **confirmed at tier 1** | fixed ([#221](https://github.com/fooexec/countersign/issues/221)): a panic before the PoC's test starts is inconclusive, and the module root stays visible, read-only |
+| A panic in a test file's `init` (credentials' tests load certificates from `testdata`) was taken as the target's. The sandbox hid the module's `testdata` too, by mounting a private `/tmp` and home over it | 6 false findings **confirmed at tier 1** | fixed ([#221](https://github.com/fooexec/leanhunter/issues/221)): a panic before the PoC's test starts is inconclusive, and the module root stays visible, read-only |
 | grpclog's `init` runs `SetLoggerV2(newLoggerV2())`. A call with arguments was left out of the initializer's slice, so the logger was nil in every trial | 16 spurious, 4 inconclusive | fixed: grpclog gives none |
 | A PoC chains a constructor's and a method's ABIs. Each ABI chose its own aliases, and `internal/stats` imported `experimental/stats` and `grpc/stats` both as `stats` | 7 PoCs that did not compile | fixed: one alias table per package |
 | A receiver built from unexported fields was ranked "plain inputs" | 4 tier-1 findings that are forged | fixed (above) |
 | An input is a pointer to the zero value of another package's struct, whose fields the test cannot fill | 27 inconclusive | known: the PoC says so |
 | `crypto/tls`, `crypto/x509`, `os.ReadFile`, protobuf reflection: the boundary | about 15 spurious | M2 (#53) |
-| A stuck callee's results, an unknown function value, an assumed `globalServerOptions` | about 25 spurious | [#218](https://github.com/fooexec/countersign/issues/218) and its kin |
+| A stuck callee's results, an unknown function value, an assumed `globalServerOptions` | about 25 spurious | [#218](https://github.com/fooexec/leanhunter/issues/218) and its kin |
 | Concurrency: the replay left the model's schedule, or Go's scheduler did not take it | 10 inconclusive | #116 |
-| `xdsclient`'s model is too large for the Lean build (killed, exit 137) | 1 package not searched | [#223](https://github.com/fooexec/countersign/issues/223) |
-| Time: one package at a time, with a barrier between search and replay; but most of a run is the Lean build of the search executable | idle CPUs | fixed ([#222](https://github.com/fooexec/countersign/issues/222)): packages run side by side, and the build is timed on its own and is a third of its size |
+| `xdsclient`'s model is too large for the Lean build (killed, exit 137) | 1 package not searched | [#223](https://github.com/fooexec/leanhunter/issues/223) |
+| Time: one package at a time, with a barrier between search and replay; but most of a run is the Lean build of the search executable | idle CPUs | fixed ([#222](https://github.com/fooexec/leanhunter/issues/222)): packages run side by side, and the build is timed on its own and is a third of its size |
 
 ## Arm B: the agent
 
-Six packages, one `countersign agent -llm claude-code` run each, with the
+Six packages, one `leanhunter agent -llm claude-code` run each, with the
 default two rounds (propose and repair, then a report that may revise the
 specs). The agent saw the package source, its documentation and
-countersign's model report; it wrote 96 specs in the first round. On these packages `agent`
+leanhunter's model report; it wrote 96 specs in the first round. On these packages `agent`
 also searches `no_panic` and `no_hang` for unexported functions.
 
 | package | time | what the agent's run found |
@@ -137,21 +137,21 @@ reproduced it with a real server and client. It is not reported upstream
 yet.
 
 Who found what:
-- **The template found the panic.** countersign's `no_panic` on `getJitter`
+- **The template found the panic.** leanhunter's `no_panic` on `getJitter`
   gave `v = -2743846568614014354` at the first random trial, and the replay
   confirmed it.
 - **The agent found the path.** It read `NewServerTransport` and
   `KeepaliveParams` and said which configuration reaches the panic.
-- **`countersign run -unexported` ranks it at tier 2**, one of 41 findings
+- **`leanhunter run -unexported` ranks it at tier 2**, one of 41 findings
   that "depend on the callers", among nil receivers. Following the call
   site to an exported parameter, as the agent did, is mechanical:
-  [#224](https://github.com/fooexec/countersign/issues/224).
+  [#224](https://github.com/fooexec/leanhunter/issues/224).
 
 ### The invariant: `inFlow.maybeAdjust`
 
 The agent wrote a sequence spec from the comment on `inFlow.delta` ("the
 extra window update given by receiver"): the window granted to the peer
-never exceeds what `onData` will accept. countersign found a 7-event
+never exceeds what `onData` will accept. leanhunter found a 7-event
 counterexample and Go confirmed it: two calls of `maybeAdjust(69999)` with
 no read between them each return 69,999, so 139,998 bytes of window go to
 the peer while `onData` accepts `limit + 69,999`. The transport calls
@@ -200,7 +200,7 @@ The rerun showed two problems, both fixed:
 - **Forged values reached tier 1.** Nine `mem.BufferSlice` findings held
   `*buffer` values built field by field, which no caller can make.
 
-**With `-unexported`, the bug comes first.** `countersign run -unexported
+**With `-unexported`, the bug comes first.** `leanhunter run -unexported
 ./internal/transport` takes 556 s and confirms 58 findings. One is at
 tier 1, the `MaxConnectionAge` bug, with the path the agent had to find:
 
@@ -272,7 +272,7 @@ follow.
 
 ## What this run says
 
-- **On the templates alone, grpc-go has no bug countersign can reach.** 153
+- **On the templates alone, grpc-go has no bug leanhunter can reach.** 153
   confirmed panics, and every one is documented, a misuse or a forged
   input. A mature library with its own fuzzing should look like this. The
   run's value was in the tool: four fixes and three issues.

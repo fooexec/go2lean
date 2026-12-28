@@ -1,4 +1,4 @@
-=== RUN   TestCountersignExternalParity
-COUNTERSIGN_PARITY_RESULT matched=2000 mismatched=0 panics=0
---- PASS: TestCountersignExternalParity (0.00s)
+=== RUN   TestLeanHunterExternalParity
+LEANHUNTER_PARITY_RESULT matched=2000 mismatched=0 panics=0
+--- PASS: TestLeanHunterExternalParity (0.00s)
 PASS

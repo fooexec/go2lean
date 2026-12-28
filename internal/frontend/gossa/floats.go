@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/fooexec/countersign/internal/ir"
+	"github.com/fooexec/leanhunter/internal/ir"
 	"golang.org/x/tools/go/ssa"
 )
 

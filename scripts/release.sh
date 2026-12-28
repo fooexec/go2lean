@@ -29,7 +29,7 @@ check)
   echo "last tag:  $last ($(git log -1 --format=%cd --date=short "$last"))"
   echo "next:      $next, on $(git rev-parse --short "$head") (origin/main)"
   # CI on that commit (REST: GitHub's GraphQL is not available here).
-  if conclusion=$(gh api "repos/fooexec/countersign/commits/$head/check-runs" \
+  if conclusion=$(gh api "repos/fooexec/leanhunter/commits/$head/check-runs" \
       --jq '[.check_runs[] | select(.name != "changes")] | if length == 0 then "none" elif any(.status != "completed") then "pending" elif all(.conclusion == "success" or .conclusion == "skipped") then "green" else "red" end' 2>/dev/null); then
     echo "ci:        $conclusion"
     [ "$conclusion" = green ] || note "CI on origin/main is $conclusion (wait for green; a red run blocks the release)"
@@ -48,17 +48,17 @@ check)
   if [ "$fail" = 0 ]; then echo "release: ready for $next"; else exit 1; fi
   ;;
 notes)
-  echo "# countersign $next"
+  echo "# leanhunter $next"
   echo
   echo "<!-- One paragraph: what this week's release is about. -->"
   echo
   echo "## Install"
   echo
-  echo "    go install github.com/fooexec/countersign/cmd/countersign@$next"
-  echo "    cd your/module && countersign run ./..."
+  echo "    go install github.com/fooexec/leanhunter/cmd/leanhunter@$next"
+  echo "    cd your/module && leanhunter run ./..."
   echo
   echo "The LLVM line (C) needs LLVM's development files and a build"
-  echo "with the tag: go build -tags llvm18 ./cmd/countersign (docs/usage.md)."
+  echo "with the tag: go build -tags llvm18 ./cmd/leanhunter (docs/usage.md)."
   echo
   echo "## Merged since $last"
   echo

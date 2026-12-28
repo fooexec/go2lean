@@ -1,6 +1,6 @@
-# Related work: translating programs into Lean, and what countersign reuses
+# Related work: translating programs into Lean, and what leanhunter reuses
 
-Surveyed 2026-10-23 (academic and open source), to decide what countersign
+Surveyed 2026-10-23 (academic and open source), to decide what leanhunter
 builds itself and what it takes from others. Status notes come from the
 projects' own pages and papers; check them before depending on a detail.
 
@@ -32,7 +32,7 @@ target other provers:
 - For concurrency bugs without proofs: `go test -race`, goleak, GCatch,
   Gomela (Go to Promela, checked by SPIN).
 
-countersign's Go frontend (go/ssa to a deep embedding with a Lean interpreter)
+leanhunter's Go frontend (go/ssa to a deep embedding with a Lean interpreter)
 fills that gap; it is closest in style to Goose (a deep embedding with a
 heap), not to Aeneas (Go has no ownership discipline to make a shallow
 translation sound).
@@ -40,7 +40,7 @@ translation sound).
 ## Proof infrastructure in Lean
 
 - **`vcgen` and `Std.WP`** (Lean core; `vcgen` succeeds `mvcgen` in 4.35,
-  the version countersign uses, still marked experimental). A verification
+  the version leanhunter uses, still marked experimental). A verification
   condition generator for Hoare triples over any program type with a
   weakest-precondition interpretation: `do` programs in any monad, and
   *deeply embedded languages once their weakest precondition is defined
@@ -72,14 +72,14 @@ translation sound).
   (arXiv 2607.06341: all 4,257 lemmas of Iris's core modules in Coq, and
   lemmas of iris-lean); proofs are trusted because the kernel checks them.
 
-## What this changes for countersign
+## What this changes for leanhunter
 
 1. **Keep**: the Go frontend, the deep embedding and its interpreter, the
    search engines, the mutation check and the replay stage. Nothing else turns Go into
    Lean, and nothing else hunts bugs in a model with real-run
    confirmation.
 2. **Functional proofs (the sort example, task 55): do not write a program
-   logic.** Give countersign's IR a weakest-precondition interpretation from
+   logic.** Give leanhunter's IR a weakest-precondition interpretation from
    the interpreter (the route `vcgen` documents for deep embeddings), then
    prove with `vcgen`, loop invariants and `grind`. Invariants and the
    remaining obligations are an agent's job, under the kernel. Loom is the
@@ -91,7 +91,7 @@ translation sound).
    applies it once and hands back the rest as a single condition. What
    worked is smaller: a weakest precondition over blocks, an unfolding
    lemma per block, and a cut-point rule for loop headers proved once by
-   induction on fuel (`lean/Countersign/Proof/WP.lean`), with the existing
+   induction on fuel (`lean/LeanHunter/Proof/WP.lean`), with the existing
    `simp` lemmas and `grind`/`omega` for the conditions. `vcgen` would pay
    off only with a structured form of the program (the frontend could emit
    one: Go source is structured). The same route carried the sort: nested
@@ -106,13 +106,13 @@ translation sound).
    a loop-free function, calls included, is proved by `wp_auto` alone,
    and what a loop proof still needs is its invariant and the
    arithmetic and list facts that keep it, which an agent now writes
-   under the kernel's check (`countersign prove -llm`, docs/eval/proof-agent.md):
-   the statement is countersign's, never the agent's, and its postcondition can
+   under the kernel's check (`leanhunter prove -llm`, docs/eval/proof-agent.md):
+   the statement is leanhunter's, never the agent's, and its postcondition can
    be a Go spec run in the model. From a survey of the tools (#22), two
    are in: the paths from each loop header, from the CFG, in the prompt,
    and lean-lsp-mcp, through which the agent checks its own answers (every
    goal then proved by the first answer). Next: one obligation per path
-   stated by countersign (as LORIS and AutoVerus localise feedback), and
+   stated by leanhunter (as LORIS and AutoVerus localise feedback), and
    candidate invariants filtered by running the model before Lean sees
    them (Houdini over traces, as Loopy and LaM4Inv filter with a bounded
    model checker).
@@ -132,11 +132,11 @@ translation sound).
 
 ## Software model checkers
 
-[cpachecker.md](cpachecker.md) studies what countersign can take from
+[cpachecker.md](cpachecker.md) studies what leanhunter can take from
 CPAchecker against its two bottlenecks, an incomplete model and scarce
 specs: replay-driven refinement of havoc sites, havoc relevance by
 re-execution, hang detection by revisited states and setup snapshots fit
-countersign's own IR; running CPAchecker on exported C does not.
+leanhunter's own IR; running CPAchecker on exported C does not.
 
 ## Sources
 

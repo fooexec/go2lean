@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-// A child of the test binary that holds COUNTERSIGN_MEMGOV_HOG megabytes for
-// COUNTERSIGN_MEMGOV_HOLD milliseconds, then exits 0.
+// A child of the test binary that holds LEANHUNTER_MEMGOV_HOG megabytes for
+// LEANHUNTER_MEMGOV_HOLD milliseconds, then exits 0.
 func TestMain(m *testing.M) {
-	if mb := os.Getenv("COUNTERSIGN_MEMGOV_HOG"); mb != "" {
+	if mb := os.Getenv("LEANHUNTER_MEMGOV_HOG"); mb != "" {
 		n, _ := strconv.Atoi(mb)
-		ms, _ := strconv.Atoi(os.Getenv("COUNTERSIGN_MEMGOV_HOLD"))
+		ms, _ := strconv.Atoi(os.Getenv("LEANHUNTER_MEMGOV_HOLD"))
 		buf := make([]byte, n<<20)
 		for i := 0; i < len(buf); i += 4096 {
 			buf[i] = 1
@@ -27,7 +27,7 @@ func TestMain(m *testing.M) {
 
 func hog(mb, ms int) *exec.Cmd {
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
-	cmd.Env = append(os.Environ(), "COUNTERSIGN_MEMGOV_HOG="+strconv.Itoa(mb), "COUNTERSIGN_MEMGOV_HOLD="+strconv.Itoa(ms))
+	cmd.Env = append(os.Environ(), "LEANHUNTER_MEMGOV_HOG="+strconv.Itoa(mb), "LEANHUNTER_MEMGOV_HOLD="+strconv.Itoa(ms))
 	return cmd
 }
 
@@ -37,7 +37,7 @@ func needProc(t *testing.T) {
 	}
 }
 
-// withLimit runs f with the limit set to countersign's own memory plus mb.
+// withLimit runs f with the limit set to leanhunter's own memory plus mb.
 func withLimit(t *testing.T, mb int, f func()) {
 	needProc(t)
 	self := int(procRSS(os.Getpid()) >> 20)

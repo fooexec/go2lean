@@ -2,7 +2,7 @@ package js
 
 import parse "github.com/tdewolff/parse/v2"
 
-// countersign:sequence AST.JSString
+// leanhunter:sequence AST.JSString
 // SeqJSStringReparses: JSString "returns a string of JavaScript" for the
 // AST, "the full ECMAScript abstract syntax tree". Reference: the ECMAScript
 // specification, under which printed JavaScript must be a program that

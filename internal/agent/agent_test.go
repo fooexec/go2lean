@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/fuzzexport"
-	"github.com/fooexec/countersign/internal/pipeline"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/fuzzexport"
+	"github.com/fooexec/leanhunter/internal/pipeline"
 )
 
 func TestExtractGo(t *testing.T) {
@@ -24,20 +24,20 @@ func TestExtractGo(t *testing.T) {
 	if extractGo("no code here") != "" {
 		t.Fatal("expected empty result without a block")
 	}
-	// A block without a countersign:spec marker is a fix snippet and stays in the report.
+	// A block without a leanhunter:spec marker is a fix snippet and stays in the report.
 	if strings.Contains(stripGo(resp), "(revised spec file") || !strings.Contains(stripGo(resp), "func F() {}") {
 		t.Fatalf("stripGo removed a non-spec block: %q", stripGo(resp))
 	}
-	spec := "```go\npackage p\n// countersign:spec F\nfunc SpecF(ret int) bool { return true }\n```\n"
+	spec := "```go\npackage p\n// leanhunter:spec F\nfunc SpecF(ret int) bool { return true }\n```\n"
 	if got := stripGo(spec); !strings.Contains(got, "(revised spec file") || strings.Contains(got, "SpecF") {
 		t.Fatalf("stripGo kept the spec block: %q", got)
 	}
 }
 
 func TestExtractGoPrefersSpecBlock(t *testing.T) {
-	resp := "fix:\n```go\nfunc Last(xs []int) int { return xs[len(xs)-1] }\n```\nspecs:\n```go\npackage p\n\n// countersign:spec Last\nfunc SpecLast(xs []int, ret int) bool { return true }\n```\n"
+	resp := "fix:\n```go\nfunc Last(xs []int) int { return xs[len(xs)-1] }\n```\nspecs:\n```go\npackage p\n\n// leanhunter:spec Last\nfunc SpecLast(xs []int, ret int) bool { return true }\n```\n"
 	got := extractGo(resp)
-	if !strings.Contains(got, "countersign:spec") || strings.Contains(got, "func Last(") {
+	if !strings.Contains(got, "leanhunter:spec") || strings.Contains(got, "func Last(") {
 		t.Fatalf("picked the wrong block: %q", got)
 	}
 	if !hasSpecBlock(resp) || hasSpecBlock("```go\nfunc F() {}\n```") {
@@ -46,7 +46,7 @@ func TestExtractGoPrefersSpecBlock(t *testing.T) {
 }
 
 func TestExtractGoIndentedFence(t *testing.T) {
-	resp := "- fix:\n  ```go\n  func Last(xs []int) int { return xs[len(xs)-1] }\n  ```\n\n```go\npackage p\n\n// countersign:spec Last\nfunc SpecLast(xs []int, ret int) bool { return true }\n```\n"
+	resp := "- fix:\n  ```go\n  func Last(xs []int) int { return xs[len(xs)-1] }\n  ```\n\n```go\npackage p\n\n// leanhunter:spec Last\nfunc SpecLast(xs []int, ret int) bool { return true }\n```\n"
 	got := extractGo(resp)
 	if !strings.HasPrefix(got, "package p") || strings.Contains(got, "func Last(") {
 		t.Fatalf("indented fence swallowed the spec block: %q", got)
@@ -54,12 +54,12 @@ func TestExtractGoIndentedFence(t *testing.T) {
 }
 
 func TestExtractGoTruncated(t *testing.T) {
-	resp := "fix:\n```go\nfunc Last() {}\n```\nspecs:\n```go\npackage p\n\n// countersign:spec F\nfunc SpecF(ret int) bool {\n\treturn true\n}\n\n// countersign:spec G\nfunc SpecG(ret int) bool {\n\tif ret"
+	resp := "fix:\n```go\nfunc Last() {}\n```\nspecs:\n```go\npackage p\n\n// leanhunter:spec F\nfunc SpecF(ret int) bool {\n\treturn true\n}\n\n// leanhunter:spec G\nfunc SpecG(ret int) bool {\n\tif ret"
 	got := extractGo(resp)
 	if !strings.HasSuffix(got, "func SpecF(ret int) bool {\n\treturn true\n}\n") || strings.Contains(got, "SpecG") {
 		t.Fatalf("truncated block not cut at the last declaration: %q", got)
 	}
-	closed := "```go\npackage p\n\n// countersign:spec F\nfunc SpecF(ret int) bool { return true }\n```\n"
+	closed := "```go\npackage p\n\n// leanhunter:spec F\nfunc SpecF(ret int) bool { return true }\n```\n"
 	if got := extractGo(closed); !strings.Contains(got, "SpecF") {
 		t.Fatalf("closed block lost: %q", got)
 	}
@@ -91,8 +91,8 @@ func TestEntryPoints(t *testing.T) {
 }
 
 func TestExtractGoSequenceOnly(t *testing.T) {
-	resp := "```go\npackage p\n\n// countersign:sequence C.Process\nfunc SeqC(xs []int) bool { return true }\n```\n"
-	if got := extractGo(resp); !strings.Contains(got, "countersign:sequence") {
+	resp := "```go\npackage p\n\n// leanhunter:sequence C.Process\nfunc SeqC(xs []int) bool { return true }\n```\n"
+	if got := extractGo(resp); !strings.Contains(got, "leanhunter:sequence") {
 		t.Errorf("a file of sequence specs only is the spec file, got %q", got)
 	}
 }
@@ -152,7 +152,7 @@ func TestGoTestBuildReportsBadSpec(t *testing.T) {
 	if errs := goTestBuild(dir, "."); errs != nil {
 		t.Fatalf("a package with no spec: %v", errs)
 	}
-	write("countersign_specs_test.go", "package m\n\nfunc SpecF(xs ...int, ret int) bool { return ret == len(xs) }\n")
+	write("leanhunter_specs_test.go", "package m\n\nfunc SpecF(xs ...int, ret int) bool { return ret == len(xs) }\n")
 	errs := goTestBuild(dir, ".")
 	if len(errs) == 0 || !strings.Contains(strings.Join(errs, "\n"), "final parameter") {
 		t.Fatalf("want the compiler's error, got %v", errs)
@@ -190,18 +190,18 @@ func TestSeedFailures(t *testing.T) {
 	// Only the all-zero seed makes a spec suspect; a boundary or random
 	// seed's failure (seed#11) is a finding, as one the fuzzer mutates to.
 	rs := []fuzzexport.Result{
-		{Fuzz: "FuzzCountersign_A", Status: "violated", Seed: "seed#0", Message: "countersign: A is false"},
-		{Fuzz: "FuzzCountersign_B", Status: "violated", Execs: "154"},
-		{Fuzz: "FuzzCountersign_C", Status: "held"},
-		{Fuzz: "FuzzCountersign_D", Status: "violated", Seed: "seed#0"},
-		{Fuzz: "FuzzCountersign_E", Status: "violated", Seed: "seed#11"},
+		{Fuzz: "FuzzLeanHunter_A", Status: "violated", Seed: "seed#0", Message: "leanhunter: A is false"},
+		{Fuzz: "FuzzLeanHunter_B", Status: "violated", Execs: "154"},
+		{Fuzz: "FuzzLeanHunter_C", Status: "held"},
+		{Fuzz: "FuzzLeanHunter_D", Status: "violated", Seed: "seed#0"},
+		{Fuzz: "FuzzLeanHunter_E", Status: "violated", Seed: "seed#11"},
 	}
 	bad := seedFailures(rs)
-	if len(bad) != 2 || bad[0].Fuzz != "FuzzCountersign_A" || bad[1].Fuzz != "FuzzCountersign_D" {
+	if len(bad) != 2 || bad[0].Fuzz != "FuzzLeanHunter_A" || bad[1].Fuzz != "FuzzLeanHunter_D" {
 		t.Fatalf("seed failures %+v", bad)
 	}
 	p := seedRepairPrompt(bad[:1], "package x\n")
-	if !strings.Contains(p, "FuzzCountersign_A") || !strings.Contains(p, "Do not weaken the property") {
+	if !strings.Contains(p, "FuzzLeanHunter_A") || !strings.Contains(p, "Do not weaken the property") {
 		t.Fatalf("prompt %q", p)
 	}
 }

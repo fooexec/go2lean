@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/leanhunter/internal/contract"
 )
 
 func TestResourceVerdict(t *testing.T) {

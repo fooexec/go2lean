@@ -2,1109 +2,1109 @@
 
 package semantics
 
-// Each test of the suite as a countersign sequence spec: the model must find
+// Each test of the suite as a leanhunter sequence spec: the model must find
 // it true, as Go does (zz_goose_test.go).
 
-// countersign:sequence testAcceptAddressInterface
+// leanhunter:sequence testAcceptAddressInterface
 func SeqTestAcceptAddressInterface() bool { return testAcceptAddressInterface() }
 
-// countersign:sequence testAdd64Equals
+// leanhunter:sequence testAdd64Equals
 func SeqTestAdd64Equals() bool { return testAdd64Equals() }
 
-// countersign:sequence testAddressOfLocal
+// leanhunter:sequence testAddressOfLocal
 func SeqTestAddressOfLocal() bool { return testAddressOfLocal() }
 
-// countersign:sequence testAllocateDistinct
+// leanhunter:sequence testAllocateDistinct
 func SeqTestAllocateDistinct() bool { return testAllocateDistinct() }
 
-// countersign:sequence testAllocateFull
+// leanhunter:sequence testAllocateFull
 func SeqTestAllocateFull() bool { return testAllocateFull() }
 
-// countersign:sequence testAndCompare
+// leanhunter:sequence testAndCompare
 func SeqTestAndCompare() bool { return testAndCompare() }
 
-// countersign:sequence testAnonymousAssign
+// leanhunter:sequence testAnonymousAssign
 func SeqTestAnonymousAssign() bool { return testAnonymousAssign() }
 
-// countersign:sequence testAnonymousBinding
+// leanhunter:sequence testAnonymousBinding
 func SeqTestAnonymousBinding() bool { return testAnonymousBinding() }
 
-// countersign:sequence testAppendFloat
+// leanhunter:sequence testAppendFloat
 func SeqTestAppendFloat() bool { return testAppendFloat() }
 
-// countersign:sequence testArithmeticShifts
+// leanhunter:sequence testArithmeticShifts
 func SeqTestArithmeticShifts() bool { return testArithmeticShifts() }
 
-// countersign:sequence testAssignInterface
+// leanhunter:sequence testAssignInterface
 func SeqTestAssignInterface() bool { return testAssignInterface() }
 
-// countersign:sequence testAssignThree
+// leanhunter:sequence testAssignThree
 func SeqTestAssignThree() bool { return testAssignThree() }
 
-// countersign:sequence testAssignTwo
+// leanhunter:sequence testAssignTwo
 func SeqTestAssignTwo() bool { return testAssignTwo() }
 
-// countersign:sequence testAtomicBoolSwap
+// leanhunter:sequence testAtomicBoolSwap
 func SeqTestAtomicBoolSwap() bool { return testAtomicBoolSwap() }
 
-// countersign:sequence testAtomicInt32Swap
+// leanhunter:sequence testAtomicInt32Swap
 func SeqTestAtomicInt32Swap() bool { return testAtomicInt32Swap() }
 
-// countersign:sequence testAtomicInt64AndOr
+// leanhunter:sequence testAtomicInt64AndOr
 func SeqTestAtomicInt64AndOr() bool { return testAtomicInt64AndOr() }
 
-// countersign:sequence testAtomicPointerStoreLoad
+// leanhunter:sequence testAtomicPointerStoreLoad
 func SeqTestAtomicPointerStoreLoad() bool { return testAtomicPointerStoreLoad() }
 
-// countersign:sequence testAtomicPointerSwapCAS
+// leanhunter:sequence testAtomicPointerSwapCAS
 func SeqTestAtomicPointerSwapCAS() bool { return testAtomicPointerSwapCAS() }
 
-// countersign:sequence testAtomicPointerZero
+// leanhunter:sequence testAtomicPointerZero
 func SeqTestAtomicPointerZero() bool { return testAtomicPointerZero() }
 
-// countersign:sequence testAtomicUint32CompareAndSwap
+// leanhunter:sequence testAtomicUint32CompareAndSwap
 func SeqTestAtomicUint32CompareAndSwap() bool { return testAtomicUint32CompareAndSwap() }
 
-// countersign:sequence testBase32NoPadding
+// leanhunter:sequence testBase32NoPadding
 func SeqTestBase32NoPadding() bool { return testBase32NoPadding() }
 
-// countersign:sequence testBase32RoundTrip
+// leanhunter:sequence testBase32RoundTrip
 func SeqTestBase32RoundTrip() bool { return testBase32RoundTrip() }
 
-// countersign:sequence testBase64RoundTrip
+// leanhunter:sequence testBase64RoundTrip
 func SeqTestBase64RoundTrip() bool { return testBase64RoundTrip() }
 
-// countersign:sequence testBasicInterface
+// leanhunter:sequence testBasicInterface
 func SeqTestBasicInterface() bool { return testBasicInterface() }
 
-// countersign:sequence testBigAddSubCmp
+// leanhunter:sequence testBigAddSubCmp
 func SeqTestBigAddSubCmp() bool { return testBigAddSubCmp() }
 
-// countersign:sequence testBigArrayConstLen
+// leanhunter:sequence testBigArrayConstLen
 func SeqTestBigArrayConstLen() bool { return testBigArrayConstLen() }
 
-// countersign:sequence testBigArrayEqual
+// leanhunter:sequence testBigArrayEqual
 func SeqTestBigArrayEqual() bool { return testBigArrayEqual() }
 
-// countersign:sequence testBigBytesString
+// leanhunter:sequence testBigBytesString
 func SeqTestBigBytesString() bool { return testBigBytesString() }
 
-// countersign:sequence testBigExpAbsNeg
+// leanhunter:sequence testBigExpAbsNeg
 func SeqTestBigExpAbsNeg() bool { return testBigExpAbsNeg() }
 
-// countersign:sequence testBigMulString
+// leanhunter:sequence testBigMulString
 func SeqTestBigMulString() bool { return testBigMulString() }
 
-// countersign:sequence testBigQuoRemDivMod
+// leanhunter:sequence testBigQuoRemDivMod
 func SeqTestBigQuoRemDivMod() bool { return testBigQuoRemDivMod() }
 
-// countersign:sequence testBigSetString
+// leanhunter:sequence testBigSetString
 func SeqTestBigSetString() bool { return testBigSetString() }
 
-// countersign:sequence testBigSliceAppendCopy
+// leanhunter:sequence testBigSliceAppendCopy
 func SeqTestBigSliceAppendCopy() bool { return testBigSliceAppendCopy() }
 
-// countersign:sequence testBigSliceFillRead
+// leanhunter:sequence testBigSliceFillRead
 func SeqTestBigSliceFillRead() bool { return testBigSliceFillRead() }
 
-// countersign:sequence testBigSliceJSON
+// leanhunter:sequence testBigSliceJSON
 func SeqTestBigSliceJSON() bool { return testBigSliceJSON() }
 
-// countersign:sequence testBigSliceOfStructs
+// leanhunter:sequence testBigSliceOfStructs
 func SeqTestBigSliceOfStructs() bool { return testBigSliceOfStructs() }
 
-// countersign:sequence testBigSliceReverse
+// leanhunter:sequence testBigSliceReverse
 func SeqTestBigSliceReverse() bool { return testBigSliceReverse() }
 
-// countersign:sequence testBinaryExprInterface
+// leanhunter:sequence testBinaryExprInterface
 func SeqTestBinaryExprInterface() bool { return testBinaryExprInterface() }
 
-// countersign:sequence testBitAddAnd
+// leanhunter:sequence testBitAddAnd
 func SeqTestBitAddAnd() bool { return testBitAddAnd() }
 
-// countersign:sequence testBitwiseOpsPrecedence
+// leanhunter:sequence testBitwiseOpsPrecedence
 func SeqTestBitwiseOpsPrecedence() bool { return testBitwiseOpsPrecedence() }
 
-// countersign:sequence testBreakFromLoopAssignAndContinue
+// leanhunter:sequence testBreakFromLoopAssignAndContinue
 func SeqTestBreakFromLoopAssignAndContinue() bool { return testBreakFromLoopAssignAndContinue() }
 
-// countersign:sequence testBreakFromLoopForOnly
+// leanhunter:sequence testBreakFromLoopForOnly
 func SeqTestBreakFromLoopForOnly() bool { return testBreakFromLoopForOnly() }
 
-// countersign:sequence testBreakFromLoopNoContinue
+// leanhunter:sequence testBreakFromLoopNoContinue
 func SeqTestBreakFromLoopNoContinue() bool { return testBreakFromLoopNoContinue() }
 
-// countersign:sequence testBreakFromLoopNoContinueDouble
+// leanhunter:sequence testBreakFromLoopNoContinueDouble
 func SeqTestBreakFromLoopNoContinueDouble() bool { return testBreakFromLoopNoContinueDouble() }
 
-// countersign:sequence testBreakFromLoopWithContinue
+// leanhunter:sequence testBreakFromLoopWithContinue
 func SeqTestBreakFromLoopWithContinue() bool { return testBreakFromLoopWithContinue() }
 
-// countersign:sequence testBufferGrowRecover
+// leanhunter:sequence testBufferGrowRecover
 func SeqTestBufferGrowRecover() bool { return testBufferGrowRecover() }
 
-// countersign:sequence testBufioReaderReadString
+// leanhunter:sequence testBufioReaderReadString
 func SeqTestBufioReaderReadString() bool { return testBufioReaderReadString() }
 
-// countersign:sequence testBufioWriterFlush
+// leanhunter:sequence testBufioWriterFlush
 func SeqTestBufioWriterFlush() bool { return testBufioWriterFlush() }
 
-// countersign:sequence testByteSliceToString
+// leanhunter:sequence testByteSliceToString
 func SeqTestByteSliceToString() bool { return testByteSliceToString() }
 
-// countersign:sequence testChanBufferedFIFO
+// leanhunter:sequence testChanBufferedFIFO
 func SeqTestChanBufferedFIFO() bool { return testChanBufferedFIFO() }
 
-// countersign:sequence testChanCloseWakesAll
+// leanhunter:sequence testChanCloseWakesAll
 func SeqTestChanCloseWakesAll() bool { return testChanCloseWakesAll() }
 
-// countersign:sequence testChanClosedRecv
+// leanhunter:sequence testChanClosedRecv
 func SeqTestChanClosedRecv() bool { return testChanClosedRecv() }
 
-// countersign:sequence testChanLenCapZero
+// leanhunter:sequence testChanLenCapZero
 func SeqTestChanLenCapZero() bool { return testChanLenCapZero() }
 
-// countersign:sequence testChanPingPong
+// leanhunter:sequence testChanPingPong
 func SeqTestChanPingPong() bool { return testChanPingPong() }
 
-// countersign:sequence testChanRangeClosed
+// leanhunter:sequence testChanRangeClosed
 func SeqTestChanRangeClosed() bool { return testChanRangeClosed() }
 
-// countersign:sequence testChanUnbufferedHandoff
+// leanhunter:sequence testChanUnbufferedHandoff
 func SeqTestChanUnbufferedHandoff() bool { return testChanUnbufferedHandoff() }
 
-// countersign:sequence testClearMap
+// leanhunter:sequence testClearMap
 func SeqTestClearMap() bool { return testClearMap() }
 
-// countersign:sequence testClearNilMap
+// leanhunter:sequence testClearNilMap
 func SeqTestClearNilMap() bool { return testClearNilMap() }
 
-// countersign:sequence testClearSlice
+// leanhunter:sequence testClearSlice
 func SeqTestClearSlice() bool { return testClearSlice() }
 
-// countersign:sequence testClosureBasic
+// leanhunter:sequence testClosureBasic
 func SeqTestClosureBasic() bool { return testClosureBasic() }
 
-// countersign:sequence testCompareAll
+// leanhunter:sequence testCompareAll
 func SeqTestCompareAll() bool { return testCompareAll() }
 
-// countersign:sequence testCompareGE
+// leanhunter:sequence testCompareGE
 func SeqTestCompareGE() bool { return testCompareGE() }
 
-// countersign:sequence testCompareGT
+// leanhunter:sequence testCompareGT
 func SeqTestCompareGT() bool { return testCompareGT() }
 
-// countersign:sequence testCompareLE
+// leanhunter:sequence testCompareLE
 func SeqTestCompareLE() bool { return testCompareLE() }
 
-// countersign:sequence testCompareLT
+// leanhunter:sequence testCompareLT
 func SeqTestCompareLT() bool { return testCompareLT() }
 
-// countersign:sequence testCompareNilToNil
+// leanhunter:sequence testCompareNilToNil
 func SeqTestCompareNilToNil() bool { return testCompareNilToNil() }
 
-// countersign:sequence testComparePointerToNil
+// leanhunter:sequence testComparePointerToNil
 func SeqTestComparePointerToNil() bool { return testComparePointerToNil() }
 
-// countersign:sequence testComparePointerWrappedDefaultToNil
+// leanhunter:sequence testComparePointerWrappedDefaultToNil
 func SeqTestComparePointerWrappedDefaultToNil() bool { return testComparePointerWrappedDefaultToNil() }
 
-// countersign:sequence testComparePointerWrappedToNil
+// leanhunter:sequence testComparePointerWrappedToNil
 func SeqTestComparePointerWrappedToNil() bool { return testComparePointerWrappedToNil() }
 
-// countersign:sequence testCompareSliceToNil
+// leanhunter:sequence testCompareSliceToNil
 func SeqTestCompareSliceToNil() bool { return testCompareSliceToNil() }
 
-// countersign:sequence testComplex64
+// leanhunter:sequence testComplex64
 func SeqTestComplex64() bool { return testComplex64() }
 
-// countersign:sequence testComplexArith
+// leanhunter:sequence testComplexArith
 func SeqTestComplexArith() bool { return testComplexArith() }
 
-// countersign:sequence testComplexDivEdges
+// leanhunter:sequence testComplexDivEdges
 func SeqTestComplexDivEdges() bool { return testComplexDivEdges() }
 
-// countersign:sequence testContextCancelUnderValue
+// leanhunter:sequence testContextCancelUnderValue
 func SeqTestContextCancelUnderValue() bool { return testContextCancelUnderValue() }
 
-// countersign:sequence testContextCause
+// leanhunter:sequence testContextCause
 func SeqTestContextCause() bool { return testContextCause() }
 
-// countersign:sequence testContextErrSentinels
+// leanhunter:sequence testContextErrSentinels
 func SeqTestContextErrSentinels() bool { return testContextErrSentinels() }
 
-// countersign:sequence testContextValueFound
+// leanhunter:sequence testContextValueFound
 func SeqTestContextValueFound() bool { return testContextValueFound() }
 
-// countersign:sequence testContextValueMissing
+// leanhunter:sequence testContextValueMissing
 func SeqTestContextValueMissing() bool { return testContextValueMissing() }
 
-// countersign:sequence testContextValueNearest
+// leanhunter:sequence testContextValueNearest
 func SeqTestContextValueNearest() bool { return testContextValueNearest() }
 
-// countersign:sequence testContextValueThroughCancel
+// leanhunter:sequence testContextValueThroughCancel
 func SeqTestContextValueThroughCancel() bool { return testContextValueThroughCancel() }
 
-// countersign:sequence testCopyShorterDst
+// leanhunter:sequence testCopyShorterDst
 func SeqTestCopyShorterDst() bool { return testCopyShorterDst() }
 
-// countersign:sequence testCopyShorterSrc
+// leanhunter:sequence testCopyShorterSrc
 func SeqTestCopyShorterSrc() bool { return testCopyShorterSrc() }
 
-// countersign:sequence testCopySimple
+// leanhunter:sequence testCopySimple
 func SeqTestCopySimple() bool { return testCopySimple() }
 
-// countersign:sequence testDeepEqualJSONLargeNumbers
+// leanhunter:sequence testDeepEqualJSONLargeNumbers
 func SeqTestDeepEqualJSONLargeNumbers() bool { return testDeepEqualJSONLargeNumbers() }
 
-// countersign:sequence testDeepEqualJSONMap
+// leanhunter:sequence testDeepEqualJSONMap
 func SeqTestDeepEqualJSONMap() bool { return testDeepEqualJSONMap() }
 
-// countersign:sequence testDeepEqualJSONNumbers
+// leanhunter:sequence testDeepEqualJSONNumbers
 func SeqTestDeepEqualJSONNumbers() bool { return testDeepEqualJSONNumbers() }
 
-// countersign:sequence testDeepEqualMaps
+// leanhunter:sequence testDeepEqualMaps
 func SeqTestDeepEqualMaps() bool { return testDeepEqualMaps() }
 
-// countersign:sequence testDeepEqualNilEmpty
+// leanhunter:sequence testDeepEqualNilEmpty
 func SeqTestDeepEqualNilEmpty() bool { return testDeepEqualNilEmpty() }
 
-// countersign:sequence testDeepEqualPointers
+// leanhunter:sequence testDeepEqualPointers
 func SeqTestDeepEqualPointers() bool { return testDeepEqualPointers() }
 
-// countersign:sequence testDeepEqualSlices
+// leanhunter:sequence testDeepEqualSlices
 func SeqTestDeepEqualSlices() bool { return testDeepEqualSlices() }
 
-// countersign:sequence testDeepEqualTypes
+// leanhunter:sequence testDeepEqualTypes
 func SeqTestDeepEqualTypes() bool { return testDeepEqualTypes() }
 
-// countersign:sequence testDefer
+// leanhunter:sequence testDefer
 func SeqTestDefer() bool { return testDefer() }
 
-// countersign:sequence testDeferFuncLit
+// leanhunter:sequence testDeferFuncLit
 func SeqTestDeferFuncLit() bool { return testDeferFuncLit() }
 
-// countersign:sequence testDeferInvoke
+// leanhunter:sequence testDeferInvoke
 func SeqTestDeferInvoke() bool { return testDeferInvoke() }
 
-// countersign:sequence testDeferLoopEarlyReturn
+// leanhunter:sequence testDeferLoopEarlyReturn
 func SeqTestDeferLoopEarlyReturn() bool { return testDeferLoopEarlyReturn() }
 
-// countersign:sequence testDeferLoopNone
+// leanhunter:sequence testDeferLoopNone
 func SeqTestDeferLoopNone() bool { return testDeferLoopNone() }
 
-// countersign:sequence testDeferLoopOrder
+// leanhunter:sequence testDeferLoopOrder
 func SeqTestDeferLoopOrder() bool { return testDeferLoopOrder() }
 
-// countersign:sequence testDeferLoopUnlock
+// leanhunter:sequence testDeferLoopUnlock
 func SeqTestDeferLoopUnlock() bool { return testDeferLoopUnlock() }
 
-// countersign:sequence testDeferRecoverNil
+// leanhunter:sequence testDeferRecoverNil
 func SeqTestDeferRecoverNil() bool { return testDeferRecoverNil() }
 
-// countersign:sequence testDefinedStrTypesEqual
+// leanhunter:sequence testDefinedStrTypesEqual
 func SeqTestDefinedStrTypesEqual() bool { return testDefinedStrTypesEqual() }
 
-// countersign:sequence testDivisionPrecedence
+// leanhunter:sequence testDivisionPrecedence
 func SeqTestDivisionPrecedence() bool { return testDivisionPrecedence() }
 
-// countersign:sequence testDoublePointerInterface
+// leanhunter:sequence testDoublePointerInterface
 func SeqTestDoublePointerInterface() bool { return testDoublePointerInterface() }
 
-// countersign:sequence testDowncastInterface
+// leanhunter:sequence testDowncastInterface
 func SeqTestDowncastInterface() bool { return testDowncastInterface() }
 
-// countersign:sequence testEmbeddingInterface
+// leanhunter:sequence testEmbeddingInterface
 func SeqTestEmbeddingInterface() bool { return testEmbeddingInterface() }
 
-// countersign:sequence testEmptyInterface
+// leanhunter:sequence testEmptyInterface
 func SeqTestEmptyInterface() bool { return testEmptyInterface() }
 
-// countersign:sequence testErrorsAsInterface
+// leanhunter:sequence testErrorsAsInterface
 func SeqTestErrorsAsInterface() bool { return testErrorsAsInterface() }
 
-// countersign:sequence testErrorsAsPointer
+// leanhunter:sequence testErrorsAsPointer
 func SeqTestErrorsAsPointer() bool { return testErrorsAsPointer() }
 
-// countersign:sequence testErrorsAsValue
+// leanhunter:sequence testErrorsAsValue
 func SeqTestErrorsAsValue() bool { return testErrorsAsValue() }
 
-// countersign:sequence testErrorsIsConst
+// leanhunter:sequence testErrorsIsConst
 func SeqTestErrorsIsConst() bool { return testErrorsIsConst() }
 
-// countersign:sequence testErrorsIsMethod
+// leanhunter:sequence testErrorsIsMethod
 func SeqTestErrorsIsMethod() bool { return testErrorsIsMethod() }
 
-// countersign:sequence testErrorsIsNil
+// leanhunter:sequence testErrorsIsNil
 func SeqTestErrorsIsNil() bool { return testErrorsIsNil() }
 
-// countersign:sequence testErrorsIsWrapped
+// leanhunter:sequence testErrorsIsWrapped
 func SeqTestErrorsIsWrapped() bool { return testErrorsIsWrapped() }
 
-// countersign:sequence testExplicitBlockStmt
+// leanhunter:sequence testExplicitBlockStmt
 func SeqTestExplicitBlockStmt() bool { return testExplicitBlockStmt() }
 
-// countersign:sequence testFSMissing
+// leanhunter:sequence testFSMissing
 func SeqTestFSMissing() bool { return testFSMissing() }
 
-// countersign:sequence testFSMkdirAllStat
+// leanhunter:sequence testFSMkdirAllStat
 func SeqTestFSMkdirAllStat() bool { return testFSMkdirAllStat() }
 
-// countersign:sequence testFSMkdirExists
+// leanhunter:sequence testFSMkdirExists
 func SeqTestFSMkdirExists() bool { return testFSMkdirExists() }
 
-// countersign:sequence testFSOverwrite
+// leanhunter:sequence testFSOverwrite
 func SeqTestFSOverwrite() bool { return testFSOverwrite() }
 
-// countersign:sequence testFSRemove
+// leanhunter:sequence testFSRemove
 func SeqTestFSRemove() bool { return testFSRemove() }
 
-// countersign:sequence testFSRemoveAll
+// leanhunter:sequence testFSRemoveAll
 func SeqTestFSRemoveAll() bool { return testFSRemoveAll() }
 
-// countersign:sequence testFSRemoveNonEmpty
+// leanhunter:sequence testFSRemoveNonEmpty
 func SeqTestFSRemoveNonEmpty() bool { return testFSRemoveNonEmpty() }
 
-// countersign:sequence testFSWriteRead
+// leanhunter:sequence testFSWriteRead
 func SeqTestFSWriteRead() bool { return testFSWriteRead() }
 
-// countersign:sequence testFieldSliceAlias
+// leanhunter:sequence testFieldSliceAlias
 func SeqTestFieldSliceAlias() bool { return testFieldSliceAlias() }
 
-// countersign:sequence testFieldSliceAppend
+// leanhunter:sequence testFieldSliceAppend
 func SeqTestFieldSliceAppend() bool { return testFieldSliceAppend() }
 
-// countersign:sequence testFieldSliceSeesField
+// leanhunter:sequence testFieldSliceSeesField
 func SeqTestFieldSliceSeesField() bool { return testFieldSliceSeesField() }
 
-// countersign:sequence testFieldSliceStructCopy
+// leanhunter:sequence testFieldSliceStructCopy
 func SeqTestFieldSliceStructCopy() bool { return testFieldSliceStructCopy() }
 
-// countersign:sequence testFieldSliceThreeIndex
+// leanhunter:sequence testFieldSliceThreeIndex
 func SeqTestFieldSliceThreeIndex() bool { return testFieldSliceThreeIndex() }
 
-// countersign:sequence testFirstClassFunction
+// leanhunter:sequence testFirstClassFunction
 func SeqTestFirstClassFunction() bool { return testFirstClassFunction() }
 
-// countersign:sequence testFloat32Arith
+// leanhunter:sequence testFloat32Arith
 func SeqTestFloat32Arith() bool { return testFloat32Arith() }
 
-// countersign:sequence testFloat32Rounds
+// leanhunter:sequence testFloat32Rounds
 func SeqTestFloat32Rounds() bool { return testFloat32Rounds() }
 
-// countersign:sequence testFloatAddRounds
+// leanhunter:sequence testFloatAddRounds
 func SeqTestFloatAddRounds() bool { return testFloatAddRounds() }
 
-// countersign:sequence testFloatArith
+// leanhunter:sequence testFloatArith
 func SeqTestFloatArith() bool { return testFloatArith() }
 
-// countersign:sequence testFloatCompareMixed
+// leanhunter:sequence testFloatCompareMixed
 func SeqTestFloatCompareMixed() bool { return testFloatCompareMixed() }
 
-// countersign:sequence testFloatInf
+// leanhunter:sequence testFloatInf
 func SeqTestFloatInf() bool { return testFloatInf() }
 
-// countersign:sequence testFloatNaN
+// leanhunter:sequence testFloatNaN
 func SeqTestFloatNaN() bool { return testFloatNaN() }
 
-// countersign:sequence testFloatSignedZero
+// leanhunter:sequence testFloatSignedZero
 func SeqTestFloatSignedZero() bool { return testFloatSignedZero() }
 
-// countersign:sequence testFloatToInt
+// leanhunter:sequence testFloatToInt
 func SeqTestFloatToInt() bool { return testFloatToInt() }
 
-// countersign:sequence testFmtDurationRawVerb
+// leanhunter:sequence testFmtDurationRawVerb
 func SeqTestFmtDurationRawVerb() bool { return testFmtDurationRawVerb() }
 
-// countersign:sequence testFmtDurationSeconds
+// leanhunter:sequence testFmtDurationSeconds
 func SeqTestFmtDurationSeconds() bool { return testFmtDurationSeconds() }
 
-// countersign:sequence testFmtDurationSub
+// leanhunter:sequence testFmtDurationSub
 func SeqTestFmtDurationSub() bool { return testFmtDurationSub() }
 
-// countersign:sequence testFmtHexByte
+// leanhunter:sequence testFmtHexByte
 func SeqTestFmtHexByte() bool { return testFmtHexByte() }
 
-// countersign:sequence testFmtSprint
+// leanhunter:sequence testFmtSprint
 func SeqTestFmtSprint() bool { return testFmtSprint() }
 
-// countersign:sequence testFmtSprintSpread
+// leanhunter:sequence testFmtSprintSpread
 func SeqTestFmtSprintSpread() bool { return testFmtSprintSpread() }
 
-// countersign:sequence testFmtSprintln
+// leanhunter:sequence testFmtSprintln
 func SeqTestFmtSprintln() bool { return testFmtSprintln() }
 
-// countersign:sequence testFmtSprintlnSpread
+// leanhunter:sequence testFmtSprintlnSpread
 func SeqTestFmtSprintlnSpread() bool { return testFmtSprintlnSpread() }
 
-// countersign:sequence testFmtWidthNarrow
+// leanhunter:sequence testFmtWidthNarrow
 func SeqTestFmtWidthNarrow() bool { return testFmtWidthNarrow() }
 
-// countersign:sequence testFmtWidthSpaces
+// leanhunter:sequence testFmtWidthSpaces
 func SeqTestFmtWidthSpaces() bool { return testFmtWidthSpaces() }
 
-// countersign:sequence testFmtWidthZeroHex
+// leanhunter:sequence testFmtWidthZeroHex
 func SeqTestFmtWidthZeroHex() bool { return testFmtWidthZeroHex() }
 
-// countersign:sequence testFmtZeroNegative
+// leanhunter:sequence testFmtZeroNegative
 func SeqTestFmtZeroNegative() bool { return testFmtZeroNegative() }
 
-// countersign:sequence testFooBarMutation
+// leanhunter:sequence testFooBarMutation
 func SeqTestFooBarMutation() bool { return testFooBarMutation() }
 
-// countersign:sequence testForLoopWait
+// leanhunter:sequence testForLoopWait
 func SeqTestForLoopWait() bool { return testForLoopWait() }
 
-// countersign:sequence testFormatFloatPrecision
+// leanhunter:sequence testFormatFloatPrecision
 func SeqTestFormatFloatPrecision() bool { return testFormatFloatPrecision() }
 
-// countersign:sequence testFormatFloatShortest
+// leanhunter:sequence testFormatFloatShortest
 func SeqTestFormatFloatShortest() bool { return testFormatFloatShortest() }
 
-// countersign:sequence testFormatFloatSpecial
+// leanhunter:sequence testFormatFloatSpecial
 func SeqTestFormatFloatSpecial() bool { return testFormatFloatSpecial() }
 
-// countersign:sequence testFtoiInRange
+// leanhunter:sequence testFtoiInRange
 func SeqTestFtoiInRange() bool { return testFtoiInRange() }
 
-// countersign:sequence testFtoiOutOfRange
+// leanhunter:sequence testFtoiOutOfRange
 func SeqTestFtoiOutOfRange() bool { return testFtoiOutOfRange() }
 
-// countersign:sequence testHTTPNewRequestBadURL
+// leanhunter:sequence testHTTPNewRequestBadURL
 func SeqTestHTTPNewRequestBadURL() bool { return testHTTPNewRequestBadURL() }
 
-// countersign:sequence testHTTPNewRequestBody
+// leanhunter:sequence testHTTPNewRequestBody
 func SeqTestHTTPNewRequestBody() bool { return testHTTPNewRequestBody() }
 
-// countersign:sequence testHTTPNewRequestDefaultsToGET
+// leanhunter:sequence testHTTPNewRequestDefaultsToGET
 func SeqTestHTTPNewRequestDefaultsToGET() bool { return testHTTPNewRequestDefaultsToGET() }
 
-// countersign:sequence testHTTPNewRequestRejectsBadMethod
+// leanhunter:sequence testHTTPNewRequestRejectsBadMethod
 func SeqTestHTTPNewRequestRejectsBadMethod() bool { return testHTTPNewRequestRejectsBadMethod() }
 
-// countersign:sequence testHexRoundTrip
+// leanhunter:sequence testHexRoundTrip
 func SeqTestHexRoundTrip() bool { return testHexRoundTrip() }
 
-// countersign:sequence testIOReadAllChunks
+// leanhunter:sequence testIOReadAllChunks
 func SeqTestIOReadAllChunks() bool { return testIOReadAllChunks() }
 
-// countersign:sequence testIOReadAllStrings
+// leanhunter:sequence testIOReadAllStrings
 func SeqTestIOReadAllStrings() bool { return testIOReadAllStrings() }
 
-// countersign:sequence testIOReadFullChunks
+// leanhunter:sequence testIOReadFullChunks
 func SeqTestIOReadFullChunks() bool { return testIOReadFullChunks() }
 
-// countersign:sequence testIOReadFullEmpty
+// leanhunter:sequence testIOReadFullEmpty
 func SeqTestIOReadFullEmpty() bool { return testIOReadFullEmpty() }
 
-// countersign:sequence testIOReadFullShort
+// leanhunter:sequence testIOReadFullShort
 func SeqTestIOReadFullShort() bool { return testIOReadFullShort() }
 
-// countersign:sequence testIOReadFullStrings
+// leanhunter:sequence testIOReadFullStrings
 func SeqTestIOReadFullStrings() bool { return testIOReadFullStrings() }
 
-// countersign:sequence testIfStmtInterface
+// leanhunter:sequence testIfStmtInterface
 func SeqTestIfStmtInterface() bool { return testIfStmtInterface() }
 
-// countersign:sequence testIncompleteStruct
+// leanhunter:sequence testIncompleteStruct
 func SeqTestIncompleteStruct() bool { return testIncompleteStruct() }
 
-// countersign:sequence testInitCallVersions
+// leanhunter:sequence testInitCallVersions
 func SeqTestInitCallVersions() bool { return testInitCallVersions() }
 
-// countersign:sequence testInitCellShared
+// leanhunter:sequence testInitCellShared
 func SeqTestInitCellShared() bool { return testInitCellShared() }
 
-// countersign:sequence testInitFuncCellShared
+// leanhunter:sequence testInitFuncCellShared
 func SeqTestInitFuncCellShared() bool { return testInitFuncCellShared() }
 
-// countersign:sequence testInitSentinelArray
+// leanhunter:sequence testInitSentinelArray
 func SeqTestInitSentinelArray() bool { return testInitSentinelArray() }
 
-// countersign:sequence testInitStructCellShared
+// leanhunter:sequence testInitStructCellShared
 func SeqTestInitStructCellShared() bool { return testInitStructCellShared() }
 
-// countersign:sequence testInitTickerDaemon
+// leanhunter:sequence testInitTickerDaemon
 func SeqTestInitTickerDaemon() bool { return testInitTickerDaemon() }
 
-// countersign:sequence testIntToFloat
+// leanhunter:sequence testIntToFloat
 func SeqTestIntToFloat() bool { return testIntToFloat() }
 
-// countersign:sequence testInterfaceNilWithType
+// leanhunter:sequence testInterfaceNilWithType
 func SeqTestInterfaceNilWithType() bool { return testInterfaceNilWithType() }
 
-// countersign:sequence testIterateMap
+// leanhunter:sequence testIterateMap
 func SeqTestIterateMap() bool { return testIterateMap() }
 
-// countersign:sequence testListMoveToFront
+// leanhunter:sequence testListMoveToFront
 func SeqTestListMoveToFront() bool { return testListMoveToFront() }
 
-// countersign:sequence testListPushRemove
+// leanhunter:sequence testListPushRemove
 func SeqTestListPushRemove() bool { return testListPushRemove() }
 
-// countersign:sequence testListTypesEqual
+// leanhunter:sequence testListTypesEqual
 func SeqTestListTypesEqual() bool { return testListTypesEqual() }
 
-// countersign:sequence testManyParentheses
+// leanhunter:sequence testManyParentheses
 func SeqTestManyParentheses() bool { return testManyParentheses() }
 
-// countersign:sequence testMapArrayKeyTable
+// leanhunter:sequence testMapArrayKeyTable
 func SeqTestMapArrayKeyTable() bool { return testMapArrayKeyTable() }
 
-// countersign:sequence testMapSize
+// leanhunter:sequence testMapSize
 func SeqTestMapSize() bool { return testMapSize() }
 
-// countersign:sequence testMapStructKeyTable
+// leanhunter:sequence testMapStructKeyTable
 func SeqTestMapStructKeyTable() bool { return testMapStructKeyTable() }
 
-// countersign:sequence testMathFrexpLdexp
+// leanhunter:sequence testMathFrexpLdexp
 func SeqTestMathFrexpLdexp() bool { return testMathFrexpLdexp() }
 
-// countersign:sequence testMathMaxMin
+// leanhunter:sequence testMathMaxMin
 func SeqTestMathMaxMin() bool { return testMathMaxMin() }
 
-// countersign:sequence testMathModFloor
+// leanhunter:sequence testMathModFloor
 func SeqTestMathModFloor() bool { return testMathModFloor() }
 
-// countersign:sequence testMathModf
+// leanhunter:sequence testMathModf
 func SeqTestMathModf() bool { return testMathModf() }
 
-// countersign:sequence testMathRandJitter
+// leanhunter:sequence testMathRandJitter
 func SeqTestMathRandJitter() bool { return testMathRandJitter() }
 
-// countersign:sequence testMathRandRanges
+// leanhunter:sequence testMathRandRanges
 func SeqTestMathRandRanges() bool { return testMathRandRanges() }
 
-// countersign:sequence testMathRandV2Ranges
+// leanhunter:sequence testMathRandV2Ranges
 func SeqTestMathRandV2Ranges() bool { return testMathRandV2Ranges() }
 
-// countersign:sequence testMathSqrtPow
+// leanhunter:sequence testMathSqrtPow
 func SeqTestMathSqrtPow() bool { return testMathSqrtPow() }
 
-// countersign:sequence testMathTrig
+// leanhunter:sequence testMathTrig
 func SeqTestMathTrig() bool { return testMathTrig() }
 
-// countersign:sequence testMaxUint64
+// leanhunter:sequence testMaxUint64
 func SeqTestMaxUint64() bool { return testMaxUint64() }
 
-// countersign:sequence testMethodExprPointer
+// leanhunter:sequence testMethodExprPointer
 func SeqTestMethodExprPointer() bool { return testMethodExprPointer() }
 
-// countersign:sequence testMethodExprValue
+// leanhunter:sequence testMethodExprValue
 func SeqTestMethodExprValue() bool { return testMethodExprValue() }
 
-// countersign:sequence testMethodExprValueViaPointer
+// leanhunter:sequence testMethodExprValueViaPointer
 func SeqTestMethodExprValueViaPointer() bool { return testMethodExprValueViaPointer() }
 
-// countersign:sequence testMinUint64
+// leanhunter:sequence testMinUint64
 func SeqTestMinUint64() bool { return testMinUint64() }
 
-// countersign:sequence testMkdirTempBadPattern
+// leanhunter:sequence testMkdirTempBadPattern
 func SeqTestMkdirTempBadPattern() bool { return testMkdirTempBadPattern() }
 
-// countersign:sequence testMkdirTempFresh
+// leanhunter:sequence testMkdirTempFresh
 func SeqTestMkdirTempFresh() bool { return testMkdirTempFresh() }
 
-// countersign:sequence testModPrecedence
+// leanhunter:sequence testModPrecedence
 func SeqTestModPrecedence() bool { return testModPrecedence() }
 
-// countersign:sequence testMultipleAssignToMap
+// leanhunter:sequence testMultipleAssignToMap
 func SeqTestMultipleAssignToMap() bool { return testMultipleAssignToMap() }
 
-// countersign:sequence testMultipleFieldsInterface
+// leanhunter:sequence testMultipleFieldsInterface
 func SeqTestMultipleFieldsInterface() bool { return testMultipleFieldsInterface() }
 
-// countersign:sequence testMultipleInterface
+// leanhunter:sequence testMultipleInterface
 func SeqTestMultipleInterface() bool { return testMultipleInterface() }
 
-// countersign:sequence testMutexExclusion
+// leanhunter:sequence testMutexExclusion
 func SeqTestMutexExclusion() bool { return testMutexExclusion() }
 
-// countersign:sequence testNestedGoStyleLoops
+// leanhunter:sequence testNestedGoStyleLoops
 func SeqTestNestedGoStyleLoops() bool { return testNestedGoStyleLoops() }
 
-// countersign:sequence testNestedGoStyleLoopsNoComparison
+// leanhunter:sequence testNestedGoStyleLoopsNoComparison
 func SeqTestNestedGoStyleLoopsNoComparison() bool { return testNestedGoStyleLoopsNoComparison() }
 
-// countersign:sequence testNestedLoops
+// leanhunter:sequence testNestedLoops
 func SeqTestNestedLoops() bool { return testNestedLoops() }
 
-// countersign:sequence testNestedStructUpdates
+// leanhunter:sequence testNestedStructUpdates
 func SeqTestNestedStructUpdates() bool { return testNestedStructUpdates() }
 
-// countersign:sequence testNetAcceptAfterClose
+// leanhunter:sequence testNetAcceptAfterClose
 func SeqTestNetAcceptAfterClose() bool { return testNetAcceptAfterClose() }
 
-// countersign:sequence testNetDialRefused
+// leanhunter:sequence testNetDialRefused
 func SeqTestNetDialRefused() bool { return testNetDialRefused() }
 
-// countersign:sequence testNetJoinHostPort
+// leanhunter:sequence testNetJoinHostPort
 func SeqTestNetJoinHostPort() bool { return testNetJoinHostPort() }
 
-// countersign:sequence testNetListenDialEcho
+// leanhunter:sequence testNetListenDialEcho
 func SeqTestNetListenDialEcho() bool { return testNetListenDialEcho() }
 
-// countersign:sequence testNetListenFreshPorts
+// leanhunter:sequence testNetListenFreshPorts
 func SeqTestNetListenFreshPorts() bool { return testNetListenFreshPorts() }
 
-// countersign:sequence testNetPipeAddr
+// leanhunter:sequence testNetPipeAddr
 func SeqTestNetPipeAddr() bool { return testNetPipeAddr() }
 
-// countersign:sequence testNetPipeClose
+// leanhunter:sequence testNetPipeClose
 func SeqTestNetPipeClose() bool { return testNetPipeClose() }
 
-// countersign:sequence testNetPipeDeadline
+// leanhunter:sequence testNetPipeDeadline
 func SeqTestNetPipeDeadline() bool { return testNetPipeDeadline() }
 
-// countersign:sequence testNetPipeDeferClose
+// leanhunter:sequence testNetPipeDeferClose
 func SeqTestNetPipeDeferClose() bool { return testNetPipeDeferClose() }
 
-// countersign:sequence testNetPipeWriteRead
+// leanhunter:sequence testNetPipeWriteRead
 func SeqTestNetPipeWriteRead() bool { return testNetPipeWriteRead() }
 
-// countersign:sequence testNetSplitHostPort
+// leanhunter:sequence testNetSplitHostPort
 func SeqTestNetSplitHostPort() bool { return testNetSplitHostPort() }
 
-// countersign:sequence testNetUDPAddrType
+// leanhunter:sequence testNetUDPAddrType
 func SeqTestNetUDPAddrType() bool { return testNetUDPAddrType() }
 
-// countersign:sequence testNetUDPBoundaries
+// leanhunter:sequence testNetUDPBoundaries
 func SeqTestNetUDPBoundaries() bool { return testNetUDPBoundaries() }
 
-// countersign:sequence testNetUDPCloseWakes
+// leanhunter:sequence testNetUDPCloseWakes
 func SeqTestNetUDPCloseWakes() bool { return testNetUDPCloseWakes() }
 
-// countersign:sequence testNetUDPClosed
+// leanhunter:sequence testNetUDPClosed
 func SeqTestNetUDPClosed() bool { return testNetUDPClosed() }
 
-// countersign:sequence testNetUDPDeadline
+// leanhunter:sequence testNetUDPDeadline
 func SeqTestNetUDPDeadline() bool { return testNetUDPDeadline() }
 
-// countersign:sequence testNetUDPDeadlineWakes
+// leanhunter:sequence testNetUDPDeadlineWakes
 func SeqTestNetUDPDeadlineWakes() bool { return testNetUDPDeadlineWakes() }
 
-// countersign:sequence testNetUDPEcho
+// leanhunter:sequence testNetUDPEcho
 func SeqTestNetUDPEcho() bool { return testNetUDPEcho() }
 
-// countersign:sequence testNetUDPPorts
+// leanhunter:sequence testNetUDPPorts
 func SeqTestNetUDPPorts() bool { return testNetUDPPorts() }
 
-// countersign:sequence testNetUDPTruncate
+// leanhunter:sequence testNetUDPTruncate
 func SeqTestNetUDPTruncate() bool { return testNetUDPTruncate() }
 
-// countersign:sequence testNetUDPWriteToNowhere
+// leanhunter:sequence testNetUDPWriteToNowhere
 func SeqTestNetUDPWriteToNowhere() bool { return testNetUDPWriteToNowhere() }
 
-// countersign:sequence testNetipAddrPort
+// leanhunter:sequence testNetipAddrPort
 func SeqTestNetipAddrPort() bool { return testNetipAddrPort() }
 
-// countersign:sequence testNetipCompare
+// leanhunter:sequence testNetipCompare
 func SeqTestNetipCompare() bool { return testNetipCompare() }
 
-// countersign:sequence testNetipInvalid
+// leanhunter:sequence testNetipInvalid
 func SeqTestNetipInvalid() bool { return testNetipInvalid() }
 
-// countersign:sequence testNetipMapped
+// leanhunter:sequence testNetipMapped
 func SeqTestNetipMapped() bool { return testNetipMapped() }
 
-// countersign:sequence testNetipParseV4
+// leanhunter:sequence testNetipParseV4
 func SeqTestNetipParseV4() bool { return testNetipParseV4() }
 
-// countersign:sequence testNetipParseV6
+// leanhunter:sequence testNetipParseV6
 func SeqTestNetipParseV6() bool { return testNetipParseV6() }
 
-// countersign:sequence testNetipPrefix
+// leanhunter:sequence testNetipPrefix
 func SeqTestNetipPrefix() bool { return testNetipPrefix() }
 
-// countersign:sequence testNetipZone
+// leanhunter:sequence testNetipZone
 func SeqTestNetipZone() bool { return testNetipZone() }
 
-// countersign:sequence testNilDefault
+// leanhunter:sequence testNilDefault
 func SeqTestNilDefault() bool { return testNilDefault() }
 
-// countersign:sequence testNilVal
+// leanhunter:sequence testNilVal
 func SeqTestNilVal() bool { return testNilVal() }
 
-// countersign:sequence testOnceLazyTable
+// leanhunter:sequence testOnceLazyTable
 func SeqTestOnceLazyTable() bool { return testOnceLazyTable() }
 
-// countersign:sequence testOnceRunsOnce
+// leanhunter:sequence testOnceRunsOnce
 func SeqTestOnceRunsOnce() bool { return testOnceRunsOnce() }
 
-// countersign:sequence testOrCompare
+// leanhunter:sequence testOrCompare
 func SeqTestOrCompare() bool { return testOrCompare() }
 
-// countersign:sequence testOrCompareSimple
+// leanhunter:sequence testOrCompareSimple
 func SeqTestOrCompareSimple() bool { return testOrCompareSimple() }
 
-// countersign:sequence testOverwriteArray
+// leanhunter:sequence testOverwriteArray
 func SeqTestOverwriteArray() bool { return testOverwriteArray() }
 
-// countersign:sequence testParamsInterface
+// leanhunter:sequence testParamsInterface
 func SeqTestParamsInterface() bool { return testParamsInterface() }
 
-// countersign:sequence testPlusTimes
+// leanhunter:sequence testPlusTimes
 func SeqTestPlusTimes() bool { return testPlusTimes() }
 
-// countersign:sequence testPointerAssignment
+// leanhunter:sequence testPointerAssignment
 func SeqTestPointerAssignment() bool { return testPointerAssignment() }
 
-// countersign:sequence testPolymorphismInterface
+// leanhunter:sequence testPolymorphismInterface
 func SeqTestPolymorphismInterface() bool { return testPolymorphismInterface() }
 
-// countersign:sequence testPoolFieldNew
+// leanhunter:sequence testPoolFieldNew
 func SeqTestPoolFieldNew() bool { return testPoolFieldNew() }
 
-// countersign:sequence testPoolFieldNoNew
+// leanhunter:sequence testPoolFieldNoNew
 func SeqTestPoolFieldNoNew() bool { return testPoolFieldNoNew() }
 
-// countersign:sequence testPoolGetFromNew
+// leanhunter:sequence testPoolGetFromNew
 func SeqTestPoolGetFromNew() bool { return testPoolGetFromNew() }
 
-// countersign:sequence testPrimitiveTypesEqual
+// leanhunter:sequence testPrimitiveTypesEqual
 func SeqTestPrimitiveTypesEqual() bool { return testPrimitiveTypesEqual() }
 
-// countersign:sequence testPrintIgnored
+// leanhunter:sequence testPrintIgnored
 func SeqTestPrintIgnored() bool { return testPrintIgnored() }
 
-// countersign:sequence testPromotedEmbeddedPointer
+// leanhunter:sequence testPromotedEmbeddedPointer
 func SeqTestPromotedEmbeddedPointer() bool { return testPromotedEmbeddedPointer() }
 
-// countersign:sequence testPromotedNilEmbeddedPanics
+// leanhunter:sequence testPromotedNilEmbeddedPanics
 func SeqTestPromotedNilEmbeddedPanics() bool { return testPromotedNilEmbeddedPanics() }
 
-// countersign:sequence testPromotedPointerMethod
+// leanhunter:sequence testPromotedPointerMethod
 func SeqTestPromotedPointerMethod() bool { return testPromotedPointerMethod() }
 
-// countersign:sequence testPromotedTwoLevels
+// leanhunter:sequence testPromotedTwoLevels
 func SeqTestPromotedTwoLevels() bool { return testPromotedTwoLevels() }
 
-// countersign:sequence testPromotedValueMethod
+// leanhunter:sequence testPromotedValueMethod
 func SeqTestPromotedValueMethod() bool { return testPromotedValueMethod() }
 
-// countersign:sequence testRandReadDiffers
+// leanhunter:sequence testRandReadDiffers
 func SeqTestRandReadDiffers() bool { return testRandReadDiffers() }
 
-// countersign:sequence testRandReaderReadFull
+// leanhunter:sequence testRandReaderReadFull
 func SeqTestRandReaderReadFull() bool { return testRandReaderReadFull() }
 
-// countersign:sequence testRecoverErrorsNew
+// leanhunter:sequence testRecoverErrorsNew
 func SeqTestRecoverErrorsNew() bool { return testRecoverErrorsNew() }
 
-// countersign:sequence testRecoverExplicitPanic
+// leanhunter:sequence testRecoverExplicitPanic
 func SeqTestRecoverExplicitPanic() bool { return testRecoverExplicitPanic() }
 
-// countersign:sequence testRecoverFmtErrorf
+// leanhunter:sequence testRecoverFmtErrorf
 func SeqTestRecoverFmtErrorf() bool { return testRecoverFmtErrorf() }
 
-// countersign:sequence testRecoverNilAndCallee
+// leanhunter:sequence testRecoverNilAndCallee
 func SeqTestRecoverNilAndCallee() bool { return testRecoverNilAndCallee() }
 
-// countersign:sequence testRecoverNilWithoutPanic
+// leanhunter:sequence testRecoverNilWithoutPanic
 func SeqTestRecoverNilWithoutPanic() bool { return testRecoverNilWithoutPanic() }
 
-// countersign:sequence testRecoverValueNoPanic
+// leanhunter:sequence testRecoverValueNoPanic
 func SeqTestRecoverValueNoPanic() bool { return testRecoverValueNoPanic() }
 
-// countersign:sequence testRecoverValueOwnPanic
+// leanhunter:sequence testRecoverValueOwnPanic
 func SeqTestRecoverValueOwnPanic() bool { return testRecoverValueOwnPanic() }
 
-// countersign:sequence testRecoverValueRuntimeError
+// leanhunter:sequence testRecoverValueRuntimeError
 func SeqTestRecoverValueRuntimeError() bool { return testRecoverValueRuntimeError() }
 
-// countersign:sequence testRecoverValueString
+// leanhunter:sequence testRecoverValueString
 func SeqTestRecoverValueString() bool { return testRecoverValueString() }
 
-// countersign:sequence testReflectCallIfaceResult
+// leanhunter:sequence testReflectCallIfaceResult
 func SeqTestReflectCallIfaceResult() bool { return testReflectCallIfaceResult() }
 
-// countersign:sequence testReflectCallNoArgs
+// leanhunter:sequence testReflectCallNoArgs
 func SeqTestReflectCallNoArgs() bool { return testReflectCallNoArgs() }
 
-// countersign:sequence testReflectTypeEqual
+// leanhunter:sequence testReflectTypeEqual
 func SeqTestReflectTypeEqual() bool { return testReflectTypeEqual() }
 
-// countersign:sequence testReflectTypeImplements
+// leanhunter:sequence testReflectTypeImplements
 func SeqTestReflectTypeImplements() bool { return testReflectTypeImplements() }
 
-// countersign:sequence testReflectTypeKey
+// leanhunter:sequence testReflectTypeKey
 func SeqTestReflectTypeKey() bool { return testReflectTypeKey() }
 
-// countersign:sequence testReflectTypeKind
+// leanhunter:sequence testReflectTypeKind
 func SeqTestReflectTypeKind() bool { return testReflectTypeKind() }
 
-// countersign:sequence testReflectValueElem
+// leanhunter:sequence testReflectValueElem
 func SeqTestReflectValueElem() bool { return testReflectValueElem() }
 
-// countersign:sequence testReflectValueLenInterface
+// leanhunter:sequence testReflectValueLenInterface
 func SeqTestReflectValueLenInterface() bool { return testReflectValueLenInterface() }
 
-// countersign:sequence testReflectValueScalars
+// leanhunter:sequence testReflectValueScalars
 func SeqTestReflectValueScalars() bool { return testReflectValueScalars() }
 
-// countersign:sequence testReflectValueValid
+// leanhunter:sequence testReflectValueValid
 func SeqTestReflectValueValid() bool { return testReflectValueValid() }
 
-// countersign:sequence testRegexpBuiltWithQuoteMeta
+// leanhunter:sequence testRegexpBuiltWithQuoteMeta
 func SeqTestRegexpBuiltWithQuoteMeta() bool { return testRegexpBuiltWithQuoteMeta() }
 
-// countersign:sequence testRegexpBytesIndex
+// leanhunter:sequence testRegexpBytesIndex
 func SeqTestRegexpBytesIndex() bool { return testRegexpBytesIndex() }
 
-// countersign:sequence testRegexpCompileError
+// leanhunter:sequence testRegexpCompileError
 func SeqTestRegexpCompileError() bool { return testRegexpCompileError() }
 
-// countersign:sequence testRegexpCompileNamed
+// leanhunter:sequence testRegexpCompileNamed
 func SeqTestRegexpCompileNamed() bool { return testRegexpCompileNamed() }
 
-// countersign:sequence testRegexpPackageVarPattern
+// leanhunter:sequence testRegexpPackageVarPattern
 func SeqTestRegexpPackageVarPattern() bool { return testRegexpPackageVarPattern() }
 
-// countersign:sequence testRegexpQuoteMeta
+// leanhunter:sequence testRegexpQuoteMeta
 func SeqTestRegexpQuoteMeta() bool { return testRegexpQuoteMeta() }
 
-// countersign:sequence testRegexpRuntimeAltLazy
+// leanhunter:sequence testRegexpRuntimeAltLazy
 func SeqTestRegexpRuntimeAltLazy() bool { return testRegexpRuntimeAltLazy() }
 
-// countersign:sequence testRegexpRuntimeClass
+// leanhunter:sequence testRegexpRuntimeClass
 func SeqTestRegexpRuntimeClass() bool { return testRegexpRuntimeClass() }
 
-// countersign:sequence testRegexpRuntimeEscapes
+// leanhunter:sequence testRegexpRuntimeEscapes
 func SeqTestRegexpRuntimeEscapes() bool { return testRegexpRuntimeEscapes() }
 
-// countersign:sequence testRegexpRuntimeGroups
+// leanhunter:sequence testRegexpRuntimeGroups
 func SeqTestRegexpRuntimeGroups() bool { return testRegexpRuntimeGroups() }
 
-// countersign:sequence testRegexpRuntimeRepeat
+// leanhunter:sequence testRegexpRuntimeRepeat
 func SeqTestRegexpRuntimeRepeat() bool { return testRegexpRuntimeRepeat() }
 
-// countersign:sequence testReturnFour
+// leanhunter:sequence testReturnFour
 func SeqTestReturnFour() bool { return testReturnFour() }
 
-// countersign:sequence testReturnThree
+// leanhunter:sequence testReturnThree
 func SeqTestReturnThree() bool { return testReturnThree() }
 
-// countersign:sequence testReturnTwo
+// leanhunter:sequence testReturnTwo
 func SeqTestReturnTwo() bool { return testReturnTwo() }
 
-// countersign:sequence testReverseAssignOps64
+// leanhunter:sequence testReverseAssignOps64
 func SeqTestReverseAssignOps64() bool { return testReverseAssignOps64() }
 
-// countersign:sequence testSelectDefault
+// leanhunter:sequence testSelectDefault
 func SeqTestSelectDefault() bool { return testSelectDefault() }
 
-// countersign:sequence testSelectNilChan
+// leanhunter:sequence testSelectNilChan
 func SeqTestSelectNilChan() bool { return testSelectNilChan() }
 
-// countersign:sequence testSelectOneOfReady
+// leanhunter:sequence testSelectOneOfReady
 func SeqTestSelectOneOfReady() bool { return testSelectOneOfReady() }
 
-// countersign:sequence testSelectReady
+// leanhunter:sequence testSelectReady
 func SeqTestSelectReady() bool { return testSelectReady() }
 
-// countersign:sequence testSelectSelf
+// leanhunter:sequence testSelectSelf
 func SeqTestSelectSelf() bool { return testSelectSelf() }
 
-// countersign:sequence testSetenvGetenv
+// leanhunter:sequence testSetenvGetenv
 func SeqTestSetenvGetenv() bool { return testSetenvGetenv() }
 
-// countersign:sequence testSetenvInvalid
+// leanhunter:sequence testSetenvInvalid
 func SeqTestSetenvInvalid() bool { return testSetenvInvalid() }
 
-// countersign:sequence testSetenvOverwrite
+// leanhunter:sequence testSetenvOverwrite
 func SeqTestSetenvOverwrite() bool { return testSetenvOverwrite() }
 
-// countersign:sequence testSharedFunctionsInterface
+// leanhunter:sequence testSharedFunctionsInterface
 func SeqTestSharedFunctionsInterface() bool { return testSharedFunctionsInterface() }
 
-// countersign:sequence testShiftMod
+// leanhunter:sequence testShiftMod
 func SeqTestShiftMod() bool { return testShiftMod() }
 
-// countersign:sequence testShortcircuitAndFT
+// leanhunter:sequence testShortcircuitAndFT
 func SeqTestShortcircuitAndFT() bool { return testShortcircuitAndFT() }
 
-// countersign:sequence testShortcircuitAndTF
+// leanhunter:sequence testShortcircuitAndTF
 func SeqTestShortcircuitAndTF() bool { return testShortcircuitAndTF() }
 
-// countersign:sequence testShortcircuitOrFT
+// leanhunter:sequence testShortcircuitOrFT
 func SeqTestShortcircuitOrFT() bool { return testShortcircuitOrFT() }
 
-// countersign:sequence testShortcircuitOrTF
+// leanhunter:sequence testShortcircuitOrTF
 func SeqTestShortcircuitOrTF() bool { return testShortcircuitOrTF() }
 
-// countersign:sequence testSliceAppend
+// leanhunter:sequence testSliceAppend
 func SeqTestSliceAppend() bool { return testSliceAppend() }
 
-// countersign:sequence testSliceCapacityOps
+// leanhunter:sequence testSliceCapacityOps
 func SeqTestSliceCapacityOps() bool { return testSliceCapacityOps() }
 
-// countersign:sequence testSliceLiteral
+// leanhunter:sequence testSliceLiteral
 func SeqTestSliceLiteral() bool { return testSliceLiteral() }
 
-// countersign:sequence testSliceOps
+// leanhunter:sequence testSliceOps
 func SeqTestSliceOps() bool { return testSliceOps() }
 
-// countersign:sequence testSliceRef
+// leanhunter:sequence testSliceRef
 func SeqTestSliceRef() bool { return testSliceRef() }
 
-// countersign:sequence testSliceToArrayCopies
+// leanhunter:sequence testSliceToArrayCopies
 func SeqTestSliceToArrayCopies() bool { return testSliceToArrayCopies() }
 
-// countersign:sequence testSliceToArrayEmpty
+// leanhunter:sequence testSliceToArrayEmpty
 func SeqTestSliceToArrayEmpty() bool { return testSliceToArrayEmpty() }
 
-// countersign:sequence testSliceToArrayShortPanics
+// leanhunter:sequence testSliceToArrayShortPanics
 func SeqTestSliceToArrayShortPanics() bool { return testSliceToArrayShortPanics() }
 
-// countersign:sequence testSlicesInsertAliased
+// leanhunter:sequence testSlicesInsertAliased
 func SeqTestSlicesInsertAliased() bool { return testSlicesInsertAliased() }
 
-// countersign:sequence testSlicesInsertAliasedTail
+// leanhunter:sequence testSlicesInsertAliasedTail
 func SeqTestSlicesInsertAliasedTail() bool { return testSlicesInsertAliasedTail() }
 
-// countersign:sequence testSlicesInsertEmptyStruct
+// leanhunter:sequence testSlicesInsertEmptyStruct
 func SeqTestSlicesInsertEmptyStruct() bool { return testSlicesInsertEmptyStruct() }
 
-// countersign:sequence testSlicesInsertFresh
+// leanhunter:sequence testSlicesInsertFresh
 func SeqTestSlicesInsertFresh() bool { return testSlicesInsertFresh() }
 
-// countersign:sequence testSlicesReplaceAliased
+// leanhunter:sequence testSlicesReplaceAliased
 func SeqTestSlicesReplaceAliased() bool { return testSlicesReplaceAliased() }
 
-// countersign:sequence testSlicesReplaceFresh
+// leanhunter:sequence testSlicesReplaceFresh
 func SeqTestSlicesReplaceFresh() bool { return testSlicesReplaceFresh() }
 
-// countersign:sequence testSlicesSortFunc
+// leanhunter:sequence testSlicesSortFunc
 func SeqTestSlicesSortFunc() bool { return testSlicesSortFunc() }
 
-// countersign:sequence testSlicesSortInts
+// leanhunter:sequence testSlicesSortInts
 func SeqTestSlicesSortInts() bool { return testSlicesSortInts() }
 
-// countersign:sequence testSlicesSortStableFunc
+// leanhunter:sequence testSlicesSortStableFunc
 func SeqTestSlicesSortStableFunc() bool { return testSlicesSortStableFunc() }
 
-// countersign:sequence testSortInts
+// leanhunter:sequence testSortInts
 func SeqTestSortInts() bool { return testSortInts() }
 
-// countersign:sequence testSortSearch
+// leanhunter:sequence testSortSearch
 func SeqTestSortSearch() bool { return testSortSearch() }
 
-// countersign:sequence testStandardForLoop
+// leanhunter:sequence testStandardForLoop
 func SeqTestStandardForLoop() bool { return testStandardForLoop() }
 
-// countersign:sequence testStoreComposite
+// leanhunter:sequence testStoreComposite
 func SeqTestStoreComposite() bool { return testStoreComposite() }
 
-// countersign:sequence testStoreInStructPointerVar
+// leanhunter:sequence testStoreInStructPointerVar
 func SeqTestStoreInStructPointerVar() bool { return testStoreInStructPointerVar() }
 
-// countersign:sequence testStoreInStructVar
+// leanhunter:sequence testStoreInStructVar
 func SeqTestStoreInStructVar() bool { return testStoreInStructVar() }
 
-// countersign:sequence testStoreSlice
+// leanhunter:sequence testStoreSlice
 func SeqTestStoreSlice() bool { return testStoreSlice() }
 
-// countersign:sequence testStringInterface
+// leanhunter:sequence testStringInterface
 func SeqTestStringInterface() bool { return testStringInterface() }
 
-// countersign:sequence testStructConstructions
+// leanhunter:sequence testStructConstructions
 func SeqTestStructConstructions() bool { return testStructConstructions() }
 
-// countersign:sequence testStructFieldFunc
+// leanhunter:sequence testStructFieldFunc
 func SeqTestStructFieldFunc() bool { return testStructFieldFunc() }
 
-// countersign:sequence testStructUpdates
+// leanhunter:sequence testStructUpdates
 func SeqTestStructUpdates() bool { return testStructUpdates() }
 
-// countersign:sequence testSub64Equals
+// leanhunter:sequence testSub64Equals
 func SeqTestSub64Equals() bool { return testSub64Equals() }
 
-// countersign:sequence testSwitchConversion
+// leanhunter:sequence testSwitchConversion
 func SeqTestSwitchConversion() bool { return testSwitchConversion() }
 
-// countersign:sequence testSwitchDefaultTrue
+// leanhunter:sequence testSwitchDefaultTrue
 func SeqTestSwitchDefaultTrue() bool { return testSwitchDefaultTrue() }
 
-// countersign:sequence testSwitchMultiple
+// leanhunter:sequence testSwitchMultiple
 func SeqTestSwitchMultiple() bool { return testSwitchMultiple() }
 
-// countersign:sequence testSwitchVal
+// leanhunter:sequence testSwitchVal
 func SeqTestSwitchVal() bool { return testSwitchVal() }
 
-// countersign:sequence testSyncMapDeleteSwap
+// leanhunter:sequence testSyncMapDeleteSwap
 func SeqTestSyncMapDeleteSwap() bool { return testSyncMapDeleteSwap() }
 
-// countersign:sequence testSyncMapEmpty
+// leanhunter:sequence testSyncMapEmpty
 func SeqTestSyncMapEmpty() bool { return testSyncMapEmpty() }
 
-// countersign:sequence testSyncMapGlobal
+// leanhunter:sequence testSyncMapGlobal
 func SeqTestSyncMapGlobal() bool { return testSyncMapGlobal() }
 
-// countersign:sequence testSyncMapLoadOrStore
+// leanhunter:sequence testSyncMapLoadOrStore
 func SeqTestSyncMapLoadOrStore() bool { return testSyncMapLoadOrStore() }
 
-// countersign:sequence testSyncMapStoreLoad
+// leanhunter:sequence testSyncMapStoreLoad
 func SeqTestSyncMapStoreLoad() bool { return testSyncMapStoreLoad() }
 
-// countersign:sequence testTimeAddSub
+// leanhunter:sequence testTimeAddSub
 func SeqTestTimeAddSub() bool { return testTimeAddSub() }
 
-// countersign:sequence testTimeFormatLayouts
+// leanhunter:sequence testTimeFormatLayouts
 func SeqTestTimeFormatLayouts() bool { return testTimeFormatLayouts() }
 
-// countersign:sequence testTimeFormatNowLength
+// leanhunter:sequence testTimeFormatNowLength
 func SeqTestTimeFormatNowLength() bool { return testTimeFormatNowLength() }
 
-// countersign:sequence testTimeFormatRFC1123
+// leanhunter:sequence testTimeFormatRFC1123
 func SeqTestTimeFormatRFC1123() bool { return testTimeFormatRFC1123() }
 
-// countersign:sequence testTimeNowMonotone
+// leanhunter:sequence testTimeNowMonotone
 func SeqTestTimeNowMonotone() bool { return testTimeNowMonotone() }
 
-// countersign:sequence testTimeUntil
+// leanhunter:sequence testTimeUntil
 func SeqTestTimeUntil() bool { return testTimeUntil() }
 
-// countersign:sequence testTypeAssertionInterface
+// leanhunter:sequence testTypeAssertionInterface
 func SeqTestTypeAssertionInterface() bool { return testTypeAssertionInterface() }
 
-// countersign:sequence testU32Len
+// leanhunter:sequence testU32Len
 func SeqTestU32Len() bool { return testU32Len() }
 
-// countersign:sequence testU32NewtypeLen
+// leanhunter:sequence testU32NewtypeLen
 func SeqTestU32NewtypeLen() bool { return testU32NewtypeLen() }
 
-// countersign:sequence testU32ToU64
+// leanhunter:sequence testU32ToU64
 func SeqTestU32ToU64() bool { return testU32ToU64() }
 
-// countersign:sequence testU64ToU32
+// leanhunter:sequence testU64ToU32
 func SeqTestU64ToU32() bool { return testU64ToU32() }
 
-// countersign:sequence testUint32Untyped
+// leanhunter:sequence testUint32Untyped
 func SeqTestUint32Untyped() bool { return testUint32Untyped() }
 
-// countersign:sequence testUnicodeLetterTables
+// leanhunter:sequence testUnicodeLetterTables
 func SeqTestUnicodeLetterTables() bool { return testUnicodeLetterTables() }
 
-// countersign:sequence testUnicodeUpperLower
+// leanhunter:sequence testUnicodeUpperLower
 func SeqTestUnicodeUpperLower() bool { return testUnicodeUpperLower() }
 
-// countersign:sequence testUnsafeBytesToString
+// leanhunter:sequence testUnsafeBytesToString
 func SeqTestUnsafeBytesToString() bool { return testUnsafeBytesToString() }
 
-// countersign:sequence testUnsafeHeaderFields
+// leanhunter:sequence testUnsafeHeaderFields
 func SeqTestUnsafeHeaderFields() bool { return testUnsafeHeaderFields() }
 
-// countersign:sequence testUnsafeReflectHeader
+// leanhunter:sequence testUnsafeReflectHeader
 func SeqTestUnsafeReflectHeader() bool { return testUnsafeReflectHeader() }
 
-// countersign:sequence testUnsafeStringHeaderToBytes
+// leanhunter:sequence testUnsafeStringHeaderToBytes
 func SeqTestUnsafeStringHeaderToBytes() bool { return testUnsafeStringHeaderToBytes() }
 
-// countersign:sequence testUnsetenv
+// leanhunter:sequence testUnsetenv
 func SeqTestUnsetenv() bool { return testUnsetenv() }
 
-// countersign:sequence testWaitGroupWaits
+// leanhunter:sequence testWaitGroupWaits
 func SeqTestWaitGroupWaits() bool { return testWaitGroupWaits() }
 
-// countersign:sequence testsUseLocks
+// leanhunter:sequence testsUseLocks
 func SeqTestsUseLocks() bool { return testsUseLocks() }

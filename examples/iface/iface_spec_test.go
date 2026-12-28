@@ -1,6 +1,6 @@
 package iface
 
-// countersign:spec Queue.Push
+// leanhunter:spec Queue.Push
 // SpecQueuePushLast: after Push(v) the last item is the int v.
 func SpecQueuePushLast(q *Queue, v int) bool {
 	if q == nil {
@@ -14,13 +14,13 @@ func SpecQueuePushLast(q *Queue, v int) bool {
 	return ok && x == v
 }
 
-// countersign:spec Count
+// leanhunter:spec Count
 // SpecCountOne: exactly one int is counted.
 func SpecCountOne(n int, name string, ret int) bool {
 	return ret == 1
 }
 
-// countersign:spec Pipe.Keep
+// leanhunter:spec Pipe.Keep
 // SpecPipeKeepUnfiltered: without a filter, Keep appends s.
 func SpecPipeKeepUnfiltered(p *Pipe, s string) bool {
 	if p == nil || (p.hooks != nil && p.hooks.Filter != nil) {
@@ -30,7 +30,7 @@ func SpecPipeKeepUnfiltered(p *Pipe, s string) bool {
 	return n > 0 && p.kept[n-1] == s
 }
 
-// countersign:spec Area
+// leanhunter:spec Area
 // SpecAreaDispatch: a square for small sides, a 2-high rectangle above 10.
 func SpecAreaDispatch(n int, ret int) bool {
 	if n > 10 {
@@ -39,7 +39,7 @@ func SpecAreaDispatch(n int, ret int) bool {
 	return ret == n*n
 }
 
-// countersign:spec Name
+// leanhunter:spec Name
 // SpecNameOmitted: "none" exactly for the zero option, else its value.
 func SpecNameOmitted(o Opt, ret string) bool {
 	if o.V == "" && !o.Set {
@@ -48,6 +48,6 @@ func SpecNameOmitted(o Opt, ret string) bool {
 	return ret == o.V
 }
 
-// countersign:spec Set
+// leanhunter:spec Set
 // SpecSetNonNil: a message is set exactly when the pointer is not nil.
 func SpecSetNonNil(m *Msg, ret bool) bool { return ret == (m != nil) }

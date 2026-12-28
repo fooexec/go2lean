@@ -11,9 +11,9 @@ import (
 // source and sink in the FFmpeg binding. This is the gate that keeps the
 // catalog, the binding and the evidence from drifting apart.
 func TestCommittedRecords(t *testing.T) {
-	root := os.Getenv("COUNTERSIGN_CHAINS")
+	root := os.Getenv("LEANHUNTER_CHAINS")
 	if root == "" {
-		t.Skip("set COUNTERSIGN_CHAINS to the attack-chains/media checkout to validate its records")
+		t.Skip("set LEANHUNTER_CHAINS to the attack-chains/media checkout to validate its records")
 	}
 	cat, err := LoadCatalog(filepath.Join(root, "catalog.json"))
 	if err != nil {

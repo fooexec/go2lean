@@ -61,7 +61,7 @@ a handful of segments; the bug is at the boundary where one decode leaves a
 
 ## Source
 
-- Found by countersign on valyala/fasthttp (`URI.Path()` is not idempotent;
+- Found by leanhunter on valyala/fasthttp (`URI.Path()` is not idempotent;
   `/%252e%252e/secret` normalizes to `/%2e%2e/secret`, which re-parses to
   `/secret`). See [fasthttp](../eval/fasthttp.md). No prior advisory; the
   property is the general path-traversal class.

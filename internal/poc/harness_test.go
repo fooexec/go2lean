@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/leanhunter/internal/contract"
 )
 
 func intParam(name string) contract.ABIParam {
@@ -72,7 +72,7 @@ func TestHarnessMethodCallAndImports(t *testing.T) {
 }
 
 func TestParseResultsMapsByTestName(t *testing.T) {
-	out := "=== RUN   TestCountersignPoC_a\nCOUNTERSIGN_RESULT {\"panicked\":false,\"ret\":\"1\"}\n--- PASS: TestCountersignPoC_a (0.00s)\n=== RUN   TestCountersignPoC_b\nCOUNTERSIGN_RESULT {\"panicked\":true,\"panic\":\"runtime error: index out of range [2] with length 2\"}\n"
+	out := "=== RUN   TestLeanHunterPoC_a\nLEANHUNTER_RESULT {\"panicked\":false,\"ret\":\"1\"}\n--- PASS: TestLeanHunterPoC_a (0.00s)\n=== RUN   TestLeanHunterPoC_b\nLEANHUNTER_RESULT {\"panicked\":true,\"panic\":\"runtime error: index out of range [2] with length 2\"}\n"
 	rs := parseResults(out)
 	if len(rs) != 2 || rs["a"].Ret != "1" || !rs["b"].Panicked {
 		t.Fatalf("unexpected %+v", rs)
@@ -120,7 +120,7 @@ func TestUsesPackage(t *testing.T) {
 }
 
 func TestCompileErrWithoutColumn(t *testing.T) {
-	line := "internal/protocol/stream/zz_countersign_poc_6421_test.go:19: cannot use struct{raw string}{} (value of type struct{raw string}) as struct{raw string} value in struct literal"
+	line := "internal/protocol/stream/zz_leanhunter_poc_6421_test.go:19: cannot use struct{raw string}{} (value of type struct{raw string}) as struct{raw string} value in struct literal"
 	if compileErr.FindString(line) == "" {
 		t.Fatal("a compile error without a column is not recognised")
 	}
@@ -194,7 +194,7 @@ func TestLiteralRawJSONValueIsDecoded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `func() *sdk.Chunk { v := func() sdk.Chunk { var countersignV sdk.Chunk; _ = json.Unmarshal([]byte("{\"delta\":{\"n\":1,\"x\":null}}"), &countersignV); return countersignV }(); return &v }()`
+	want := `func() *sdk.Chunk { v := func() sdk.Chunk { var leanhunterV sdk.Chunk; _ = json.Unmarshal([]byte("{\"delta\":{\"n\":1,\"x\":null}}"), &leanhunterV); return leanhunterV }(); return &v }()`
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
@@ -236,7 +236,7 @@ func TestProgramStructHoldingSDKValueIsALiteral(t *testing.T) {
 // the harness compiles in a module older than Go 1.18 (no `any`).
 func TestHarnessTestEntryConc(t *testing.T) {
 	abi := &contract.ABI{Params: []contract.ABIParam{
-		{Go: "t", GoType: "*testing.T", Kind: contract.ABIOpaque, Model: []string{"t"}, Zero: "countersignT"},
+		{Go: "t", GoType: "*testing.T", Kind: contract.ABIOpaque, Model: []string{"t"}, Zero: "leanhunterT"},
 	}}
 	cx := &contract.Counterexample{ID: "cx1", Objects: map[string]json.RawMessage{"t": json.RawMessage(`null`)},
 		ModelOutput: &contract.ModelOutput{Res: "panic", Panic: contract.PanicDeadlock}}
@@ -244,7 +244,7 @@ func TestHarnessTestEntryConc(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"t := countersignT", "TestKernel(t)", "time.After(", `"runtime"`} {
+	for _, want := range []string{"t := leanhunterT", "TestKernel(t)", "time.After(", `"runtime"`} {
 		if !strings.Contains(src, want) {
 			t.Fatalf("harness lacks %q:\n%s", want, src)
 		}
@@ -263,9 +263,9 @@ func TestHarnessTestEntryConc(t *testing.T) {
 func TestVerdictReasonsForBuildFailures(t *testing.T) {
 	p := &prepared{cx: &contract.Counterexample{ID: "cx1"}}
 	for _, c := range []struct{ stdout, stderr, want string }{
-		{"", "./zz_countersign_poc_12_test.go:3:2: undefined: x", "harness_compile_error"},
+		{"", "./zz_leanhunter_poc_12_test.go:3:2: undefined: x", "harness_compile_error"},
 		{"", "# example.com/p\n./p_test.go:114:11: Errorf call has arguments but no formatting directives", "package_build_error"},
-		{"=== RUN   TestCountersignPoC_cx1\n", "exit status 3", "target_exited"},
+		{"=== RUN   TestLeanHunterPoC_cx1\n", "exit status 3", "target_exited"},
 		{"", "panic: tls.LoadX509KeyPair failed: open testdata/x509/server1_cert.pem: no such file or directory\n\ngoroutine 1 [running]:\nexample.com/p.init.0()\n", "package_init_failed"},
 		{"", "# example.com/p.test\n/go/pkg/tool/linux_amd64/link: mapping output file failed: no space left on device", "package_build_error"},
 	} {
@@ -281,19 +281,19 @@ func TestVerdictReasonsForBuildFailures(t *testing.T) {
 // PoC gets the short timeout.
 func TestVerdictTestTimeout(t *testing.T) {
 	p := &prepared{cx: &contract.Counterexample{ID: "cx1"}, prop: &contract.Property{Kind: contract.KindNoPanic}}
-	stderr := "panic: test timed out after 30s\n\trunning tests:\n\t\tTestCountersignPoC_cx1 (30s)\n\ngoroutine 7 [running]:\nexample.com/p.Slow(...)\n"
-	v := verdictOf(p, nil, "go test", 2, "=== RUN   TestCountersignPoC_cx1\n", stderr, "")
+	stderr := "panic: test timed out after 30s\n\trunning tests:\n\t\tTestLeanHunterPoC_cx1 (30s)\n\ngoroutine 7 [running]:\nexample.com/p.Slow(...)\n"
+	v := verdictOf(p, nil, "go test", 2, "=== RUN   TestLeanHunterPoC_cx1\n", stderr, "")
 	if v.Status != contract.VerdictInconclusive || v.Diagnosis == nil || v.Diagnosis.Reason != "real_run_timeout" || v.Observed["timeout"] != "30s" {
 		t.Fatalf("verdict %+v, diagnosis %+v", v, v.Diagnosis)
 	}
 	oom := "runtime: out of memory: cannot allocate 4194304-byte block (8589934592 in use)\nfatal error: out of memory\n\ngoroutine 6 [running]:\n"
-	if v := verdictOf(p, nil, "go test", 2, "=== RUN   TestCountersignPoC_cx1\n", oom, ""); v.Status != contract.VerdictInconclusive || v.Diagnosis == nil || v.Diagnosis.Reason != "real_run_out_of_memory" {
+	if v := verdictOf(p, nil, "go test", 2, "=== RUN   TestLeanHunterPoC_cx1\n", oom, ""); v.Status != contract.VerdictInconclusive || v.Diagnosis == nil || v.Diagnosis.Reason != "real_run_out_of_memory" {
 		t.Fatalf("out of memory: verdict %+v, diagnosis %+v", v, v.Diagnosis)
 	}
 	if got := testArgs([]*prepared{p}, "^X$"); !slices.Contains(got, "-test.timeout=10s") {
 		t.Fatalf("sequential PoC args %v", got)
 	}
-	c := &prepared{fn: "countersignDone := make(chan struct{})"}
+	c := &prepared{fn: "leanhunterDone := make(chan struct{})"}
 	if got := testArgs([]*prepared{p, c}, "^X$"); !slices.Contains(got, "-test.timeout=3m0s") {
 		t.Fatalf("concurrent PoC args %v", got)
 	}

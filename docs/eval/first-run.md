@@ -1,8 +1,8 @@
 # First run on unseen projects (2026-11-06)
 
-countersign run as a new user runs it, following the README's quick start:
-`countersign doctor`, then `countersign run ./...` with the default flags, Go
-1.26.6, in a clone of a project countersign had not been tried on. Four
+leanhunter run as a new user runs it, following the README's quick start:
+`leanhunter doctor`, then `leanhunter run ./...` with the default flags, Go
+1.26.6, in a clone of a project leanhunter had not been tried on. Four
 projects, chosen for different kinds of code. The tool was `fb8d042` (#168).
 
 | project | kind | time | result |
@@ -18,7 +18,7 @@ projects, chosen for different kinds of code. The tool was `fb8d042` (#168).
 - **`run` does not translate dependencies by default.** Without `-deps`, the standard-library models translated from source (`math`'s portable code, `strconv`, `slices`, the encodings) and the shims (the environment, `crypto/rand`, loopback networking) are off. 6 of go-humanize's 8 spurious counterexamples rest on `math.Log`, `math.Pow` and `math.Floor`, the other 2 on `math/big` and `time`. With `-deps` the run took 61 s instead of 130 s and kept the same 4 confirmed findings. Its spurious set changed rather than shrank (8 to 10): the `math` ones went away. New ones came from `strconv.FormatFloat`, which `-deps` translates and whose `genericFtoa` the model gets stuck in. `math/big` and `time` are still unmodelled.
 - **The last line was "nothing to verify".** A run over `./...` prints a section per package, and go-humanize's last package had no counterexample. The 4 confirmed findings were above, in the first package's section.
 - **Generic packages were skipped silently.** golang-lru's API is generic (`LRU[K, V]`), and generic functions get no properties: the run compiled four packages and ended with "nothing to verify".
-- **Most confirmed findings were not where to start.** Of gjson's 28 confirmed panics, 2 are at tier 1 (plain inputs to the package's API: `Result.Path` and `Result.Paths` on a `Result` whose `Index` field is arbitrary). 22 are at tier 2 (unexported functions called with inputs their callers may never pass). The ranking was there, in `countersign summary`, but not in `run`'s output.
+- **Most confirmed findings were not where to start.** Of gjson's 28 confirmed panics, 2 are at tier 1 (plain inputs to the package's API: `Result.Path` and `Result.Paths` on a `Result` whose `Index` field is arbitrary). 22 are at tier 2 (unexported functions called with inputs their callers may never pass). The ranking was there, in `leanhunter summary`, but not in `run`'s output.
 
 go-humanize's confirmed findings are real panics on unusual inputs:
 - `FormatFloat` and `FormatInteger` panic on an invalid format string ("invalid positive sign directive");

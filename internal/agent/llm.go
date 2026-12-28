@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/fooexec/countersign/internal/sandbox"
+	"github.com/fooexec/leanhunter/internal/sandbox"
 )
 
 // LLM is the one call the agent makes. Implementations: Claude (the

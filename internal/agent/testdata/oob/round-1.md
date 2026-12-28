@@ -3,7 +3,7 @@ Rationale: `Last` documents "last element or 0 for empty", so I state both halve
 ```go
 package oob
 
-// countersign:spec Last
+// leanhunter:spec Last
 // SpecLastEmpty: an empty slice yields 0.
 func SpecLastEmpty(xs []int, ret int) bool {
 	if len(xs) != 0 {
@@ -12,7 +12,7 @@ func SpecLastEmpty(xs []int, ret int) bool {
 	return ret == 0
 }
 
-// countersign:spec Last
+// leanhunter:spec Last
 // SpecLastIsLast: for a non-empty slice the result is its last element.
 func SpecLastIsLast(xs []int, ret int) bool {
 	if len(xs) == 0 {
@@ -21,7 +21,7 @@ func SpecLastIsLast(xs []int, ret int) bool {
 	return ret == xs[len(xs)-1]
 }
 
-// countersign:spec Clamp
+// leanhunter:spec Clamp
 // SpecClampIdempotent: clamping a clamped value changes nothing.
 func SpecClampIdempotent(v, lo, hi int, ret int) bool {
 	if lo > hi {
@@ -30,7 +30,7 @@ func SpecClampIdempotent(v, lo, hi int, ret int) bool {
 	return Clamp(ret, lo, hi) == ret
 }
 
-// countersign:spec Clamp
+// leanhunter:spec Clamp
 // SpecClampIdentity: a value already inside [lo, hi] is returned unchanged.
 func SpecClampIdentity(v, lo, hi int, ret int) bool {
 	if lo > hi || v < lo || v > hi {

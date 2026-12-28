@@ -1,8 +1,8 @@
 # Blind evaluation 1: Masterminds/semver
 
-The first run of countersign on a codebase it was not built on
+The first run of leanhunter on a codebase it was not built on
 (docs/limitations.md §4). This page is the protocol, written and
-committed before countersign was run on the target; the results section is
+committed before leanhunter was run on the target; the results section is
 added afterwards and the protocol is not edited after the run starts.
 
 ## Target
@@ -12,7 +12,7 @@ at `dd2b995c61c39ddd668b23ac919b04d607be35ab` (2026-08-14): semantic
 version parsing, comparison and constraint checking, about 1,700 lines in
 one package, used by Helm and many Go tools. Chosen because it differs from
 tingly-box in kind (a parser library, not a gateway), its code is plain
-functions over strings and integers (countersign's strong case: almost no
+functions over strings and integers (leanhunter's strong case: almost no
 `reflect` or `unsafe`), and it has three Go fuzz targets
 (`FuzzNewVersion`, `FuzzStrictNewVersion`, `FuzzNewConstraint`) to compare
 against. It is mature and fuzzed already, so a low yield is a possible and
@@ -23,8 +23,8 @@ Its source was read only to choose it (size, imports, fuzz targets).
 
 ## Tool
 
-countersign frozen at the commit that adds this page (Go 1.24.7, Lean
-v4.35.0). No change to countersign between the start of the run and the
+leanhunter frozen at the commit that adds this page (Go 1.24.7, Lean
+v4.35.0). No change to leanhunter between the start of the run and the
 recording of the results. Model gaps, crashes and wrong verdicts found
 during the run are logged in the results as tool issues; they are fixed
 afterwards, and a re-run after fixes is reported separately, never merged
@@ -32,17 +32,17 @@ with the frozen run's numbers.
 
 ## Arms
 
-A. **Templates.** `countersign run -deps` on the package with the default
+A. **Templates.** `leanhunter run -deps` on the package with the default
    search options (2,000 random trials, exhaustive up to 300,000 inputs,
-   10 s per engine and property). No specs: the properties countersign
+   10 s per engine and property). No specs: the properties leanhunter
    proposes by itself (no panic, and the templates it applies).
 
-B. **Agent.** `countersign agent` on the package (dependencies modelled by
+B. **Agent.** `leanhunter agent` on the package (dependencies modelled by
    default), with a Claude model as the spec writer through `-llm mock`:
-   each prompt countersign writes is answered by a fresh subagent that sees
+   each prompt leanhunter writes is answered by a fresh subagent that sees
    only that prompt (which includes the package source), with no web
    access and no other files. The proposal round and the report round as
-   countersign runs them; repair rounds as countersign asks for them. One run.
+   leanhunter runs them; repair rounds as leanhunter asks for them. One run.
 
 C. **Native fuzzing baseline.** `go test -fuzz` on the same machine:
    1. each of the three existing fuzz targets for 10 minutes;
@@ -82,9 +82,9 @@ decided after the run, not by this protocol.
 
 ## Results
 
-Run on 2026-10-22 with countersign `9dcbc8b`, as the protocol above says,
+Run on 2026-10-22 with leanhunter `9dcbc8b`, as the protocol above says,
 on a 4-core machine. Arms ran one after the other (no two searches at
-once), except that countersign wrote the agent's first prompt (one compile,
+once), except that leanhunter wrote the agent's first prompt (one compile,
 no search) while C.1 was fuzzing.
 
 ### Summary
@@ -119,7 +119,7 @@ and a Go probe shows both fail. The report round judged it a real bug.
 Also real, found by no arm: numeric prerelease identifiers too large for
 `uint64` are compared as text (`1.0.0-100000000000000000000` <
 `1.0.0-99999999999999999999`). The agent predicted it from the source;
-its spec (`SpecVersionComparePrecedence`) ran vacuously in countersign (78
+its spec (`SpecVersionComparePrecedence`) ran vacuously in leanhunter (78
 of 2,000 runs checked) and takes `*Version`, which Go's fuzzer cannot.
 **Known**: pull requests #315, #323.
 
@@ -163,7 +163,7 @@ report prompt does not contain the spec file (tool issue 4).
 
 C.1: `FuzzNewVersion` 30.4 M executions, `FuzzStrictNewVersion` 35.1 M,
 `FuzzNewConstraint` 19.7 M, 10 minutes each: no failure. The targets only
-check that parsing does not panic; countersign's three matching `no_panic`
+check that parsing does not panic; leanhunter's three matching `no_panic`
 properties found nothing either (`StrictNewVersion`: none in 2,000
 trials, exhaustive on 171 inputs) or stopped at a spurious result.
 
@@ -182,11 +182,11 @@ The other 3 held for 5 minutes.
 
 ### Reading
 
-- **The agent's specs carried the result, not countersign's search.** Once
-  the specs existed, Go's own fuzzer found everything countersign confirmed
-  and one more bug, in seconds. countersign's model, blocked by tool issue 1,
+- **The agent's specs carried the result, not leanhunter's search.** Once
+  the specs existed, Go's own fuzzer found everything leanhunter confirmed
+  and one more bug, in seconds. leanhunter's model, blocked by tool issue 1,
   confirmed 1 of the 4 violated specs. On this package the value was in
-  writing the specs, and countersign's prompt and agent loop did that well:
+  writing the specs, and leanhunter's prompt and agent loop did that well:
   blind, two LLM calls, 21 specs, three real behaviours found.
 - **One model gap decided the run.** Regexps compiled in `init()` are a
   common Go idiom; the model does not run `init()`, so 44 of the 53
@@ -194,7 +194,7 @@ The other 3 held for 5 minutes.
 - **Templates alone found nothing**, here as on tingly-box: the confirmed
   `no_panic` results are contract violations by the test, and the ranking
   did not see that.
-- **Go fuzzing and countersign should be one tool, not rivals**: countersign
+- **Go fuzzing and leanhunter should be one tool, not rivals**: leanhunter
   writes and checks the specs, and handing every spec to `go test -fuzz`
   as well costs little and would have found bug 3.
 
@@ -224,7 +224,7 @@ The agent's specs, its report and the fuzz wrappers are in
 
 ## Rerun after the fixes (not part of the frozen run)
 
-The tool issues above, fixed one at a time afterwards (countersign `26c79f7`
+The tool issues above, fixed one at a time afterwards (leanhunter `26c79f7`
 to the commit that adds this section), then the same target and the
 agent's same round-1 specs run again (no report round). Numbers are not
 comparable to the frozen run's as a measurement: the tool was changed
@@ -251,7 +251,7 @@ signed: a wrong value, not a havoc one).
 The two new template results are no bugs (`IncMajor` panics on overflow,
 as documented; `constraint.check` on a receiver built field by field).
 The two new agent results are bug 3 (`!=*`), which only Go's fuzzer had
-found in the frozen run: with the model complete, countersign's own search
+found in the frozen run: with the model complete, leanhunter's own search
 finds every violation the fuzzer found on the same specs except the
 by-design `~0.0.0` one (`SeqTildeMatchesDocumentedRange` held, and the
 mutation check scores it 0 of 24, so it checked nothing in the model: a

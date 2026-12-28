@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/frontend/gossa"
-	"github.com/fooexec/countersign/internal/ir"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/frontend/gossa"
+	"github.com/fooexec/leanhunter/internal/ir"
 )
 
 func testBinding(t *testing.T) *Binding {

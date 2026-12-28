@@ -13,7 +13,7 @@ rm -f results15/finished
   done ) &
 for r in repos/*; do git -C $r worktree prune 2>/dev/null; done
 ./run15.sh k009 k016 k042 > results15/driver.log 2>&1
-G=$H/tool-f627/countersign ./score9.sh results15 > results15/score-driver.log 2>&1
+G=$H/tool-f627/leanhunter ./score9.sh results15 > results15/score-driver.log 2>&1
 touch results15/finished
 cat results15/run8.log results15/score8.log
 for k in k009 k016 k042; do echo "== $k"; grep "_sequence random:" results15/$k/A.log | cut -c1-400; done

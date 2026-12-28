@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/lockspec"
+	"github.com/fooexec/leanhunter/internal/lockspec"
 )
 
 func held(id string) HeldLock {

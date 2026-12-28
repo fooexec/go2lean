@@ -31,7 +31,7 @@ func (t *Tally) Add(v int) {
 	t.mu.Unlock()
 }
 
-// countersign:sequence Tally.AddRacy
+// leanhunter:sequence Tally.AddRacy
 // SeqConcTallyRacy: two concurrent AddRacy calls must sum. The tally is
 // made before anything reads a or b, so the search runs that setup once
 // (#87).
@@ -45,7 +45,7 @@ func SeqConcTallyRacy(a int, b int) bool {
 	return t.total == a+b
 }
 
-// countersign:sequence Tally.Add
+// leanhunter:sequence Tally.Add
 // SeqConcTally: two concurrent Add calls sum.
 func SeqConcTally(a int, b int) bool {
 	t := NewTally(32)

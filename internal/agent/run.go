@@ -14,15 +14,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fooexec/countersign/internal/constraint"
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/fuzzexport"
-	"github.com/fooexec/countersign/internal/pipeline"
+	"github.com/fooexec/leanhunter/internal/constraint"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/fuzzexport"
+	"github.com/fooexec/leanhunter/internal/pipeline"
 )
 
 // SpecFile is the file the agent owns inside the target package, unless
 // Options.SpecFile names another (to sit next to hand-written specs).
-const SpecFile = "countersign_specs_test.go"
+const SpecFile = "leanhunter_specs_test.go"
 
 // Options tune a run.
 type Options struct {
@@ -418,12 +418,12 @@ func readProof(ws contract.Workspace, propID string) (*contract.ProofResult, err
 	return &pr, unmarshal(b, &pr)
 }
 
-// stripGo replaces the spec-file block (recognised by its countersign:spec or
-// countersign:sequence comments) with a note, leaving fix snippets and other code in the report.
+// stripGo replaces the spec-file block (recognised by its leanhunter:spec or
+// leanhunter:sequence comments) with a note, leaving fix snippets and other code in the report.
 func stripGo(resp string) string {
 	out := goBlock.ReplaceAllStringFunc(resp, func(block string) string {
 		if hasMarker(block) {
-			return "(revised spec file written to countersign_specs_test.go)"
+			return "(revised spec file written to leanhunter_specs_test.go)"
 		}
 		return block
 	})

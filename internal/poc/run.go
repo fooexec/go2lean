@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fooexec/countersign/internal/builtin"
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/replay"
-	"github.com/fooexec/countersign/internal/sandbox"
+	"github.com/fooexec/leanhunter/internal/builtin"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/replay"
+	"github.com/fooexec/leanhunter/internal/sandbox"
 )
 
 // result is what the harness prints.
@@ -41,7 +41,7 @@ type result struct {
 	// of n"), ReplayDiverged why it left the schedule (a replay harness).
 	Replay         string `json:"replay"`
 	ReplayDiverged string `json:"replay_diverged"`
-	// probes are the COUNTERSIGN_PROBE lines the test printed.
+	// probes are the LEANHUNTER_PROBE lines the test printed.
 	probes []contract.Probe
 }
 
@@ -53,7 +53,7 @@ var goCrash = regexp.MustCompile(`(?m)^(panic|fatal error): (.*)$`)
 
 // compileErr matches a Go compile error line of the harness file.
 // The column is missing when the compiler reports a long type mismatch.
-var compileErr = regexp.MustCompile(`zz_countersign_poc_\d+_test\.go:\d+(:\d+)?: .*`)
+var compileErr = regexp.MustCompile(`zz_leanhunter_poc_\d+_test\.go:\d+(:\d+)?: .*`)
 
 // buildErr matches a compiler error in any file: the package (or its own
 // test files) did not build with the harness.
@@ -385,13 +385,13 @@ func raceOne(root, pkgDir, pkgName, pkg string, p *prepared, overlay map[string]
 
 // raceReport is the first data race report in a -race run's output whose
 // accesses are both in the program: not in the replay controller
-// (countersign*) or the harness. An access is placed by the first frame of its
+// (leanhunter*) or the harness. An access is placed by the first frame of its
 // stack, from the top, outside the standard library (a map access starts
 // in the runtime's map code, a context's cancel in package context): a
-// countersign helper there (countersignGate, countersignDeadline running a cancel, the
+// leanhunter helper there (leanhunterGate, leanhunterDeadline running a cancel, the
 // PoC test) makes it the harness's, since the controller orders it and the
 // detector does not see that; any other frame makes it the program's. The
-// helpers below that frame (countersignGoAny and countersignInvoke, which start
+// helpers below that frame (leanhunterGoAny and leanhunterInvoke, which start
 // every goroutine the controller runs) do not count.
 func raceReport(out string) string {
 	for _, block := range strings.Split(out, "==================") {
@@ -414,7 +414,7 @@ func raceReport(out string) string {
 				if strings.HasPrefix(f, "/") || stdFrame(f) {
 					continue // a file:line line, or a frame of the standard library
 				}
-				if strings.Contains(f, ".countersign") || strings.Contains(f, "TestCountersignPoC_") {
+				if strings.Contains(f, ".leanhunter") || strings.Contains(f, "TestLeanHunterPoC_") {
 					ours = true
 				}
 				break
@@ -536,7 +536,7 @@ func runEach(root, pkgDir, pkgName, pkg string, batch []*prepared, overlay map[s
 
 // testRun is the -test.run pattern of a batch's PoC tests.
 func testRun(batch []*prepared) string {
-	run := "^TestCountersignPoC_"
+	run := "^TestLeanHunterPoC_"
 	if len(batch) == 1 {
 		run += batch[0].cx.ID + "$"
 	}
@@ -561,7 +561,7 @@ const (
 func testArgs(batch []*prepared, run string) []string {
 	t := pocTimeout
 	for _, p := range batch {
-		if strings.Contains(p.fn, "countersignDone := make(chan struct{})") {
+		if strings.Contains(p.fn, "leanhunterDone := make(chan struct{})") {
 			t = pocConcTimeout
 		}
 	}
@@ -626,19 +626,19 @@ func withBatchBinary(root, pkgDir, pkgName, pkg string, batch []*prepared, overl
 	src := File(pkgName, imps, funcs)
 	// Copied/legacy harnesses may redeclare this test. Never delete source
 	// files to make a build pass, even files carrying our naming prefix.
-	if stale, _ := filepath.Glob(filepath.Join(pkgDir, "zz_countersign_poc_*_test.go")); len(stale) > 0 {
+	if stale, _ := filepath.Glob(filepath.Join(pkgDir, "zz_leanhunter_poc_*_test.go")); len(stale) > 0 {
 		return fmt.Errorf("replay refused: package contains copied/generated observation tests; move them out of the scratch clone before retrying (no files were removed): %s", strings.Join(stale, ", "))
 	}
 	// The harness joins the package through an overlay and runs in the
 	// sandbox: nothing is written to the package, and a target that writes
 	// files, dials out or eats memory meets the sandbox's limits.
-	tmp, err := os.MkdirTemp("", "countersign-poc-")
+	tmp, err := os.MkdirTemp("", "leanhunter-poc-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp)
 	bin := filepath.Join(tmp, "poc.test")
-	name := fmt.Sprintf("zz_countersign_poc_%d_test.go", os.Getpid())
+	name := fmt.Sprintf("zz_leanhunter_poc_%d_test.go", os.Getpid())
 	files := map[string][]byte{name: []byte(src)}
 	helpers, err := packageOverlayFiles(pkgDir, overlay)
 	if err != nil {
@@ -686,12 +686,12 @@ func verdictOf(p *prepared, results map[string]result, cmd string, exit int, std
 		return v
 	}
 	if m := goCrash.FindStringSubmatch(stderr); m != nil && exit != 0 && harnessCrash(stderr) {
-		// The goroutine that panicked stopped in countersign's own code (the
+		// The goroutine that panicked stopped in leanhunter's own code (the
 		// replay controller): the harness failed, which says nothing about
 		// the program.
 		v.Status, v.Observed = contract.VerdictInconclusive, map[string]string{}
 		v.Diagnosis = &contract.Diagnosis{Reason: "harness_failed", Notes: []string{
-			"countersign's replay harness panicked (" + strings.TrimSpace(m[2]) + "); see stderr"}}
+			"leanhunter's replay harness panicked (" + strings.TrimSpace(m[2]) + "); see stderr"}}
 		return v
 	} else if !ok && exit != 0 && m != nil && compileErr.FindString(stderr) == "" && lastRun(stdout) == p.cx.ID {
 		// No result line, and Go's own report of an uncaught panic or a
@@ -710,7 +710,7 @@ func verdictOf(p *prepared, results map[string]result, cmd string, exit int, std
 		// Tell a harness that did not compile (ours to fix) from a target
 		// that ended the process (log.Fatal, os.Exit): the latter is a
 		// finding of its own kind that M3 cannot judge.
-		reason, note := "harness_failed", "no COUNTERSIGN_RESULT line; see stdout/stderr"
+		reason, note := "harness_failed", "no LEANHUNTER_RESULT line; see stdout/stderr"
 		if m := compileErr.FindString(stderr); m != "" {
 			reason, note = "harness_compile_error", m
 		} else if m := buildErr.FindString(stderr); m != "" && stdout == "" {
@@ -772,7 +772,7 @@ func verdictOf(p *prepared, results map[string]result, cmd string, exit int, std
 			return !strings.HasPrefix(c, "(") || !strings.Contains(c, ").") || strings.HasPrefix(c, "(*")
 		}) {
 			// A function or a concrete method: a user model can stand for it.
-			note += ". A user model in .countersign/models can stand for a function or method (docs/usage.md#user-models)"
+			note += ". A user model in .leanhunter/models can stand for a function or method (docs/usage.md#user-models)"
 		}
 		v.Diagnosis.Notes = append(v.Diagnosis.Notes, note)
 	} else if (v.Status == contract.VerdictSpurious || v.Status == contract.VerdictInconclusive) && v.Diagnosis != nil && len(p.cx.Assumptions) > 0 {
@@ -945,7 +945,7 @@ func havocSites(ws contract.Workspace, cx *contract.Counterexample) []contract.A
 func deliver(ws contract.Workspace, root string, p *prepared, overlay map[string][]byte) error {
 	v := p.v
 	if p.fn != "" {
-		if p.cx.ID == "" || !token.IsIdentifier("TestCountersignPoC_"+p.cx.ID) {
+		if p.cx.ID == "" || !token.IsIdentifier("TestLeanHunterPoC_"+p.cx.ID) {
 			return fmt.Errorf("invalid reproduction test identifier for %q", p.cx.ID)
 		}
 		pocDir := ws.PocDir(p.cx.ID)
@@ -963,12 +963,12 @@ func deliver(ws contract.Workspace, root string, p *prepared, overlay map[string
 		if err != nil {
 			return err
 		}
-		testName := "zz_countersign_poc_" + p.cx.ID + "_test.go"
+		testName := "zz_leanhunter_poc_" + p.cx.ID + "_test.go"
 		harness := []byte(File(pkgName, p.imps, []string{p.fn}))
 		if err := writeArtifactFile(pocDir, testName, harness); err != nil {
 			return err
 		}
-		cmd := "go test -count=1 -v -run '^TestCountersignPoC_" + p.cx.ID + "$' " + testPath(p.target.Package)
+		cmd := "go test -count=1 -v -run '^TestLeanHunterPoC_" + p.cx.ID + "$' " + testPath(p.target.Package)
 		if p.race {
 			cmd = strings.Replace(cmd, "go test ", "go test -race ", 1)
 		}
@@ -995,7 +995,7 @@ func deliver(ws contract.Workspace, root string, p *prepared, overlay map[string
 		readme := fmt.Sprintf("# PoC %s\n\nProperty: %s (%s)\n\n%s\n\nVerdict: **%s**\n\nReproduce: copy `%s` into `%s` and run\n\n    %s\n",
 			p.cx.ID, p.prop.ID, p.prop.Kind, p.prop.NL, v.Status, testName, pkgDir, cmd)
 		if p.replayed != nil {
-			readme += "\nThe run replays the model's schedule: `replay/` holds the package's files rewritten so that every synchronisation operation waits for its turn (countersign's replay controller), built through the overlay; the package itself is not changed.\n"
+			readme += "\nThe run replays the model's schedule: `replay/` holds the package's files rewritten so that every synchronisation operation waits for its turn (leanhunter's replay controller), built through the overlay; the package itself is not changed.\n"
 		}
 		helpers, err := packageOverlayFiles(pkgDir, overlay)
 		if err != nil {
@@ -1024,11 +1024,11 @@ func deliver(ws contract.Workspace, root string, p *prepared, overlay map[string
 				"From this bundle directory, prepare a NEW overlay for the clone (no target code is built or executed by this preparation):\n\n"+
 				"    GOWORK=off go run prepare.go -bundle . -module /absolute/scratch-clone -output /absolute/new-replay-overlay.json\n\n"+
 				"Then, from the scratch clone's module directory:\n\n"+
-				"    go test %s-count=1 -v -overlay /absolute/new-replay-overlay.json -run '^TestCountersignPoC_%s$' %s\n\n"+
+				"    go test %s-count=1 -v -overlay /absolute/new-replay-overlay.json -run '^TestLeanHunterPoC_%s$' %s\n\n"+
 				"Preparation checks source SHA-256 hashes and rejects unsafe paths, symlinks, missing files and overwriting an existing output. "+
 				"Hashes detect inconsistent artifacts; they do not authenticate an untrusted producer. "+
 				"The manual go test command is NOT sandboxed: trust the sources and dependencies, and use an isolated disposable environment. "+
-				"These observation tests print COUNTERSIGN_RESULT; go test exiting zero alone does not confirm a finding.\n",
+				"These observation tests print LEANHUNTER_RESULT; go test exiting zero alone does not confirm a finding.\n",
 				p.cx.ID, p.prop.ID, p.prop.Kind, p.prop.NL, v.Status, race, p.cx.ID, "'"+strings.ReplaceAll(localPkg, "'", "'\\''")+"'")
 			if len(p.replayed) > 0 {
 				readme += "\nThe bundle includes schedule-rewritten package sources; these take precedence over general overlays, matching the confirmed replay. This is an instrumented schedule reproduction, not a claim that the unmodified Go scheduler must reproduce it.\n"
@@ -1249,10 +1249,10 @@ func ClassifyPanic(msg string) contract.PanicKind {
 }
 
 // parseResults maps each test's result line to its counterexample id,
-// using the "=== RUN TestCountersignPoC_<id>" line that precedes it.
+// using the "=== RUN TestLeanHunterPoC_<id>" line that precedes it.
 // harnessCrash says whether Go's crash report on stderr is from a
-// goroutine that stopped in countersign's own code: its innermost frame
-// outside the runtime is a countersign helper (countersignGate, the controller).
+// goroutine that stopped in leanhunter's own code: its innermost frame
+// outside the runtime is a leanhunter helper (leanhunterGate, the controller).
 func harnessCrash(stderr string) bool {
 	_, rest, ok := strings.Cut(stderr, "[running]:\n")
 	if !ok {
@@ -1266,7 +1266,7 @@ func harnessCrash(stderr string) bool {
 		if strings.HasPrefix(l, "/") || strings.HasPrefix(l, "runtime.") || strings.HasPrefix(l, "panic(") {
 			continue
 		}
-		return strings.Contains(l, ".countersign")
+		return strings.Contains(l, ".leanhunter")
 	}
 	return false
 }
@@ -1286,7 +1286,7 @@ func needsSlowCode(cx *contract.Counterexample) bool {
 func lastRun(stdout string) string {
 	last := ""
 	for _, line := range strings.Split(stdout, "\n") {
-		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "=== RUN   TestCountersignPoC_"); ok {
+		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "=== RUN   TestLeanHunterPoC_"); ok {
 			last = name
 		}
 	}
@@ -1299,15 +1299,15 @@ func parseResults(stdout string) map[string]result {
 	var probes []contract.Probe
 	for _, line := range strings.Split(stdout, "\n") {
 		line = strings.TrimSpace(line)
-		if name, ok := strings.CutPrefix(line, "=== RUN   TestCountersignPoC_"); ok {
+		if name, ok := strings.CutPrefix(line, "=== RUN   TestLeanHunterPoC_"); ok {
 			if !strings.Contains(name, "/") { // a subtest of a test target's: still its PoC
 				current, probes = name, nil
 			}
 			continue
 		}
-		// "COUNTERSIGN_PROBE <label> <value as a Go quoted string>", printed by
-		// a spec's countersignProbe helper in the real run.
-		if rest, ok := strings.CutPrefix(line, "COUNTERSIGN_PROBE "); ok && current != "" {
+		// "LEANHUNTER_PROBE <label> <value as a Go quoted string>", printed by
+		// a spec's leanhunterProbe helper in the real run.
+		if rest, ok := strings.CutPrefix(line, "LEANHUNTER_PROBE "); ok && current != "" {
 			label, val, _ := strings.Cut(rest, " ")
 			if s, err := strconv.Unquote(val); err == nil {
 				b, _ := json.Marshal(s)
@@ -1315,7 +1315,7 @@ func parseResults(stdout string) map[string]result {
 			}
 			continue
 		}
-		if rest, ok := strings.CutPrefix(line, "COUNTERSIGN_RESULT "); ok && current != "" {
+		if rest, ok := strings.CutPrefix(line, "LEANHUNTER_RESULT "); ok && current != "" {
 			var r result
 			if json.Unmarshal([]byte(rest), &r) == nil {
 				r.probes = probes
@@ -1373,7 +1373,7 @@ func testPath(pkg string) string {
 var frameRe = regexp.MustCompile(`(?m)^\t(\S+\.go):(\d+)`)
 
 // panicSite is the innermost frame of the stack inside the module (under
-// root), outside countersign's harness: the line of the code that panicked,
+// root), outside leanhunter's harness: the line of the code that panicked,
 // which may be in another package of the module than the target's, or ""
 // when the stack has none.
 func panicSite(stack, root string) string {
@@ -1381,7 +1381,7 @@ func panicSite(stack, root string) string {
 		return ""
 	}
 	for _, m := range frameRe.FindAllStringSubmatch(stack, -1) {
-		if strings.HasPrefix(m[1], root+string(filepath.Separator)) && !strings.Contains(filepath.Base(m[1]), "zz_countersign") {
+		if strings.HasPrefix(m[1], root+string(filepath.Separator)) && !strings.Contains(filepath.Base(m[1]), "zz_leanhunter") {
 			return m[1] + ":" + m[2]
 		}
 	}

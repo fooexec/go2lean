@@ -1,4 +1,4 @@
-// countersign-llvm-flags: -memory -fuzz 10s
+// leanhunter-llvm-flags: -memory -fuzz 10s
 // Ground truth for glibc's ctype functions (#271): isdigit/isspace/tolower
 // via __ctype_b_loc / __ctype_tolower_loc, which the model holds as
 // synthetic tables so a parser that uses them is not stuck.

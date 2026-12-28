@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/leanhunter/internal/contract"
 )
 
 // A false result the model found under a concurrent schedule: the harness
@@ -20,7 +20,7 @@ func TestScheduleDependentResultIsRepeated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"countersignI < 200", `fmt.Sprint(ret) == "false"`, "_ = countersignLeaked"} {
+	for _, want := range []string{"leanhunterI < 200", `fmt.Sprint(ret) == "false"`, "_ = leanhunterLeaked"} {
 		if !strings.Contains(src, want) {
 			t.Fatalf("harness lacks %q:\n%s", want, src)
 		}
@@ -46,7 +46,7 @@ func TestScheduleDependentResultIsRepeated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(src, "countersignI <") {
+	if strings.Contains(src, "leanhunterI <") {
 		t.Fatalf("sequential counterexample repeated:\n%s", src)
 	}
 	v = &contract.Verdict{}
@@ -65,7 +65,7 @@ func TestScheduleLitMarksOtherPackagesExternal(t *testing.T) {
 		{G: 1, Op: "send"},
 	}
 	got := scheduleLit(sched, "example.com/m")
-	want := `[]countersignStep{{0, "spawn", []int{}, false}, {1, "lock", []int{}, true}, {1, "send", []int{}, false}}`
+	want := `[]leanhunterStep{{0, "spawn", []int{}, false}, {1, "lock", []int{}, true}, {1, "send", []int{}, false}}`
 	if got != want {
 		t.Fatalf("scheduleLit:\n got %s\nwant %s", got, want)
 	}

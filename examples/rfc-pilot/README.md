@@ -7,7 +7,7 @@ the reference written in Lean from the RFC's prose, not from its pseudocode.
   congruent to the truncated one modulo `win`, inside the half window around
   the expected one (except where the range forbids it), is the closest such
   number, a tie going to the larger. Checked by Lean (`lake env lean`).
-- `goals-packet-number.json`: the two model-side goals for `countersign prove`
+- `goals-packet-number.json`: the two model-side goals for `leanhunter prove`
   (range and congruence; the half window). Together with `Closest.lean` they
   give the closest-value property. They are **not proved**: the automatic
   prover times out on this function, see `docs/eval/rfc-pilot.md`.
@@ -21,8 +21,8 @@ the reference written in Lean from the RFC's prose, not from its pseudocode.
 
 ```bash
 cd quic-go                       # a checkout of quic-go (a02d451)
-countersign compile -workspace ws ./internal/protocol
-cd ws/lean && lake build CountersignModels
+leanhunter compile -workspace ws ./internal/protocol
+cd ws/lean && lake build LeanHunterModels
 lake lean <path to>/PacketNumberAgainstModel.lean
 ```
 

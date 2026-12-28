@@ -4,7 +4,7 @@
 // by the operating system.
 //
 // Run starts a process and samples the resident memory of every process
-// started this way (and of countersign itself) from /proc. While the total is
+// started this way (and of leanhunter itself) from /proc. While the total is
 // over the limit, the largest of them is killed and its Run returns an
 // *OutOfMemory error. A new process waits to start while the total is
 // over the admission mark (three quarters of the limit) and another one
@@ -146,7 +146,7 @@ func Run(cmd *exec.Cmd) error {
 	return err
 }
 
-// total is countersign's resident memory and its live processes'; the caller
+// total is leanhunter's resident memory and its live processes'; the caller
 // holds mu. A process already killed no longer counts: its memory is on
 // its way out.
 func total() uint64 {

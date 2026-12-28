@@ -10,7 +10,7 @@ import (
 // constant. The bound checked is 1<<15 frames, after 1<<15+1 are queued
 // without a send; kind picks the frame.
 //
-// countersign:sequence framerI.QueueControlFrame
+// leanhunter:sequence framerI.QueueControlFrame
 func SeqControlFrameQueueBounded(kind uint8) bool {
 	f := newFramer(nil).(*framerI)
 	const bound = 1 << 15

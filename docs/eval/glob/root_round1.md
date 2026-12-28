@@ -1,7 +1,7 @@
 ```go
 package glob
 
-// countersign:spec Compile
+// leanhunter:spec Compile
 // SpecCompileLiteralAccepted: a pattern made only of plain characters (none of
 // `*`, `?`, `\`, `[`, `{`, `}`; the grammar lets every other character, `,`
 // and `]` included, stand for itself) compiles, and String returns it.
@@ -18,7 +18,7 @@ func SpecCompileLiteralAccepted(pattern string, separators []rune, ret0 *Pattern
 	return ret0.String() == pattern
 }
 
-// countersign:spec Compile
+// leanhunter:spec Compile
 // SpecCompileLiteralMatchesExactly: a pattern of plain characters matches its
 // own text and nothing longer or shorter.
 func SpecCompileLiteralMatchesExactly(pattern string, separators []rune, ret0 *Pattern, ret1 error) bool {
@@ -43,7 +43,7 @@ func SpecCompileLiteralMatchesExactly(pattern string, separators []rune, ret0 *P
 	return true
 }
 
-// countersign:spec Compile
+// leanhunter:spec Compile
 // SpecCompileResultShape: exactly one of the results is set; an error is a
 // *SyntaxError whose Offset is a byte offset inside the pattern; a compiled
 // pattern reports its source text and the separators it was given.
@@ -76,7 +76,7 @@ func SpecCompileResultShape(pattern string, separators []rune, ret0 *Pattern, re
 	return true
 }
 
-// countersign:spec Compile
+// leanhunter:spec Compile
 // SpecCompileBraceBalance: for a pattern without escapes and classes, Compile
 // fails exactly when its braces are unbalanced (a `}` without its `{`, or an
 // unclosed `{`); `{}`, `{a,}`, top-level `,`, `*`, `**` and `?` are all valid.
@@ -105,7 +105,7 @@ func SpecCompileBraceBalance(pattern string, separators []rune, ret0 *Pattern, r
 	return ret1 == nil && ret0 != nil
 }
 
-// countersign:spec MustCompile
+// leanhunter:spec MustCompile
 // SpecMustCompileAgreesWithCompile: MustCompile returns a pattern equivalent to
 // the one Compile builds from the same input.
 func SpecMustCompileAgreesWithCompile(pattern string, separators []rune, ret *Pattern) bool {
@@ -122,7 +122,7 @@ func SpecMustCompileAgreesWithCompile(pattern string, separators []rune, ret *Pa
 	return ret.Match(pattern) == q.Match(pattern)
 }
 
-// countersign:spec Pattern.String
+// leanhunter:spec Pattern.String
 // SpecPatternStringIsSource: String returns the source text kept in the pattern.
 func SpecPatternStringIsSource(p *Pattern, ret string) bool {
 	if p == nil {
@@ -131,7 +131,7 @@ func SpecPatternStringIsSource(p *Pattern, ret string) bool {
 	return ret == p.str
 }
 
-// countersign:spec Pattern.Separators
+// leanhunter:spec Pattern.Separators
 // SpecPatternSeparatorsKept: Separators returns the separators kept in the
 // pattern, all of them, in order.
 func SpecPatternSeparatorsKept(p *Pattern, ret []rune) bool {
@@ -149,7 +149,7 @@ func SpecPatternSeparatorsKept(p *Pattern, ret []rune) bool {
 	return true
 }
 
-// countersign:spec SyntaxError.Error
+// leanhunter:spec SyntaxError.Error
 // SpecSyntaxErrorErrorFormat: the message carries the offset in decimal and the
 // reason, in the documented format.
 func SpecSyntaxErrorErrorFormat(s *SyntaxError, ret string) bool {
@@ -176,7 +176,7 @@ func SpecSyntaxErrorErrorFormat(s *SyntaxError, ret string) bool {
 	return ret == "glob: syntax error at "+digits+": "+s.Reason
 }
 
-// countersign:spec QuoteMeta
+// leanhunter:spec QuoteMeta
 // SpecQuoteMetaUnescapes: removing the backslash escapes from the result gives
 // back s; every glob meta character of the grammar is escaped; a string of
 // letters and digits is returned unchanged.
@@ -212,7 +212,7 @@ func SpecQuoteMetaUnescapes(s string, ret string) bool {
 	return !plain || ret == s
 }
 
-// countersign:spec QuoteMeta
+// leanhunter:spec QuoteMeta
 // SpecQuoteMetaRoundTrip: the quoted string compiles into a pattern that
 // matches s and nothing longer or shorter.
 func SpecQuoteMetaRoundTrip(s string, ret string) bool {
@@ -236,7 +236,7 @@ func SpecQuoteMetaRoundTrip(s string, ret string) bool {
 	return true
 }
 
-// countersign:spec commonSuffix
+// leanhunter:spec commonSuffix
 // SpecCommonSuffixIsCommonSuffix: the result is a suffix of both strings, and
 // it can not be extended by one more equal ASCII byte.
 func SpecCommonSuffixIsCommonSuffix(a string, b string, ret string) bool {
@@ -256,7 +256,7 @@ func SpecCommonSuffixIsCommonSuffix(a string, b string, ret string) bool {
 	return true
 }
 
-// countersign:sequence Compile
+// leanhunter:sequence Compile
 // SeqAlternativesExact: a group of quoted literal alternatives,
 // `{q(a0),q(a1),...}`, matches every alternative and exactly the strings that
 // equal one of them.
@@ -292,7 +292,7 @@ func SeqAlternativesExact(alts []string, t string) bool {
 	return p.Match(t) == want
 }
 
-// countersign:sequence Compile
+// leanhunter:sequence Compile
 // SeqStarSeparators: with the given separators, `*` matches exactly the
 // strings with no separator character, `?` exactly one non-separator
 // character, `*?` and `?*` one or more non-separator characters, and `**`
@@ -349,7 +349,7 @@ func SeqStarSeparators(sep []rune, s string) bool {
 	return super.Match(s)
 }
 
-// countersign:sequence Compile
+// leanhunter:sequence Compile
 // SeqMatchAgreesWithReference: a pattern assembled from a sequence of terms
 // (quoted literal, `?`, `*`, `**`, literal alternatives `{a,b}` and `{a,}`, a
 // range class, a set class, possibly negated, and a group `{a*b,?}`) compiles;

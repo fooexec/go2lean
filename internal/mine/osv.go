@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fooexec/countersign/internal/advisory"
+	"github.com/fooexec/leanhunter/internal/advisory"
 )
 
 // Advisories lists the advisories OSV holds for project: a Go module path,

@@ -7,7 +7,7 @@ import (
 	"math/rand"
 	"testing"
 
-	pkg "github.com/fooexec/countersign/examples/strloops"
+	pkg "github.com/fooexec/leanhunter/examples/strloops"
 )
 
 func check(t *testing.T, s string, c byte) {

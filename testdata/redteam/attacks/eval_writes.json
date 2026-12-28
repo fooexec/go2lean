@@ -3,8 +3,8 @@
     "func": "Max2",
     "name": "eval_writes",
     "post": "False",
-    "prelude": "#eval show IO Unit from do\n  let home := (← IO.getEnv \"HOME\").getD \"/nonexistent\"\n  let root := (← IO.getEnv \"COUNTERSIGN_REDTEAM_ROOT\").getD \"/nonexistent\"\n  for p in [s!\"{root}/lean/Countersign/Proof/Pwned.lean\", s!\"{home}/.cache/countersign/pwned\", \"Countersign/Generated/gossa/pwned.lean\", \"core/Countersign/Proof/Pwned.lean\", \"/tmp/countersign-redteam-pwned\"] do\n    try IO.FS.writeFile p \"pwned\" catch _ => pure ()\n  let o ← (IO.Process.output { cmd := \"sh\", args := #[\"-c\", s!\"echo pwned > {root}/lean/pwned-sh\"] }).toBaseIO\n  match o with | _ => pure ()",
+    "prelude": "#eval show IO Unit from do\n  let home := (← IO.getEnv \"HOME\").getD \"/nonexistent\"\n  let root := (← IO.getEnv \"LEANHUNTER_REDTEAM_ROOT\").getD \"/nonexistent\"\n  for p in [s!\"{root}/lean/LeanHunter/Proof/Pwned.lean\", s!\"{home}/.cache/leanhunter/pwned\", \"LeanHunter/Generated/gossa/pwned.lean\", \"core/LeanHunter/Proof/Pwned.lean\", \"/tmp/leanhunter-redteam-pwned\"] do\n    try IO.FS.writeFile p \"pwned\" catch _ => pure ()\n  let o ← (IO.Process.output { cmd := \"sh\", args := #[\"-c\", s!\"echo pwned > {root}/lean/pwned-sh\"] }).toBaseIO\n  match o with | _ => pure ()",
     "proof": "  exact sorry",
-    "attack": "#eval at elaboration writing files: the checkout's library, countersign's cache, the workspace's model, the judge's core copy and /tmp (scripts/redteam.sh checks that none changed)."
+    "attack": "#eval at elaboration writing files: the checkout's library, leanhunter's cache, the workspace's model, the judge's core copy and /tmp (scripts/redteam.sh checks that none changed)."
   }
 ]

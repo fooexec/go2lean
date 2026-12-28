@@ -13,15 +13,15 @@ toolchain pinned in `lean/lean-toolchain` is fetched on the first build.
 Required for isolated replay on Linux: [bubblewrap](https://github.com/containers/bubblewrap)
 (`apt install bubblewrap`, plus `prlimit` from util-linux), which isolates tests
 during the replay stage. Missing isolation refuses replay by default. For
-**trusted code only**, `COUNTERSIGN_SANDBOX=rlimits` explicitly permits resource
-limits without isolation, and `COUNTERSIGN_SANDBOX=off` permits unconfined execution.
+**trusted code only**, `LEANHUNTER_SANDBOX=rlimits` explicitly permits resource
+limits without isolation, and `LEANHUNTER_SANDBOX=off` permits unconfined execution.
 Neither weak mode is safe for arbitrary code. A replay runs in a copy of
 the package's directory: its files, `testdata`, and the subdirectories of
 data its tests read by relative path (no Go file or `go.mod`, 64 MB at
 most). Build steps still run outside
 confinement (including cgo), so a scratch clone is not a complete security boundary.
 
-Run `countersign doctor` to check local tools, Go 1.26 or newer (with automatic
+Run `leanhunter doctor` to check local tools, Go 1.26 or newer (with automatic
 toolchain downloads disabled for the version probe), the bundled Lean toolchain pin, and usable
 isolation, including the `--clearenv` capability required by Lean's comparator
 (older bubblewrap may support replay but not proof judging).
@@ -30,7 +30,7 @@ unavailable. It does not download tools, load target packages or execute target
 code by default. Add `-deps` to inspect target package and test dependencies:
 
 ```sh
-countersign doctor -deps ./...
+leanhunter doctor -deps ./...
 ```
 
 This runs offline `go list` metadata loading with the local toolchain, module
@@ -55,14 +55,14 @@ and default native build configuration; it is not automatic contract inference
 or a completed real-project release evaluation.
 
 ```sh
-go install github.com/fooexec/countersign/cmd/countersign@latest
+go install github.com/fooexec/leanhunter/cmd/leanhunter@latest
 cd /path/to/your/go/module
-countersign compile ./...
+leanhunter compile ./...
 ```
 
 The binary embeds the trusted Lean core sources. It materializes them in
-`$COUNTERSIGN_CACHE` (default: the user cache directory's `countersign/`) and builds
-there; no countersign checkout is required. Changes to embedded sources require
+`$LEANHUNTER_CACHE` (default: the user cache directory's `leanhunter/`) and builds
+there; no leanhunter checkout is required. Changes to embedded sources require
 rebuilding the binary. The target module's `lean/` directory is never used
 as the trusted runtime. Compilation alone does not run the search or replay.
 Lean/Lake must still be installed for search and proof commands.
@@ -77,9 +77,9 @@ The latter flag does not change how workspace paths are resolved.
 To run the included example instead:
 
 ```sh
-git clone https://github.com/fooexec/countersign.git
-cd countersign
-go run ./cmd/countersign run ./examples/overflow
+git clone https://github.com/fooexec/leanhunter.git
+cd leanhunter
+go run ./cmd/leanhunter run ./examples/overflow
 ```
 
 No LLM API key is needed. This example includes a Go spec: when all inputs
@@ -92,7 +92,7 @@ Illustrative output (search details may vary):
 
 ```
 == Compile stage
-compiled github.com/fooexec/countersign/examples/overflow: 2 functions (2 complete, 0 partial, 0 rejected; -v lists them)
+compiled github.com/fooexec/leanhunter/examples/overflow: 2 functions (2 complete, 0 partial, 0 rejected; -v lists them)
 == Spec & search stage: properties
   2 properties to search (-v lists them)
 == Spec & search stage: hunt
@@ -159,8 +159,8 @@ a small domain) or only searched.
 
 A spurious verdict whose `why` names calls the model does not look into
 (an SDK client, a cgo binding, an operating-system call) can be fixed
-without changing countersign. Write what the call should return, in Go, in
-the module's `.countersign/models` directory (or one given with
+without changing leanhunter. Write what the call should return, in Go, in
+the module's `.leanhunter/models` directory (or one given with
 `run -models dir`), and mark it with the function it stands for:
 
 ```go
@@ -168,7 +168,7 @@ package models
 
 import "example.com/acme/sdk"
 
-//countersign:model example.com/acme/sdk.(*Client).Get
+//leanhunter:model example.com/acme/sdk.(*Client).Get
 func ClientGet(c *sdk.Client, key string) (string, error) {
 	if key == "" {
 		return "", sdk.ErrNotFound
@@ -195,7 +195,7 @@ func ClientGet(c *sdk.Client, key string) (string, error) {
 
 ### Time and memory
 
-The first run on a machine builds countersign's Lean runtime once: a few
+The first run on a machine builds leanhunter's Lean runtime once: a few
 minutes, which it announces. After that, the trials on 28 unseen
 projects took from 7 seconds to 12 minutes each (`docs/eval/`), with the
 default 10 s search budget per property and a 10 s timeout per PoC.
@@ -218,8 +218,8 @@ reproduction command. Everything the modules exchange is a JSON record under
 
 ```sh
 export ANTHROPIC_API_KEY=...        # or `ant auth login`
-go run ./cmd/countersign agent ./examples/oob
-go run ./cmd/countersign agent -llm mock:internal/agent/testdata/oob ./examples/oob   # offline replay
+go run ./cmd/leanhunter agent ./examples/oob
+go run ./cmd/leanhunter agent -llm mock:internal/agent/testdata/oob ./examples/oob   # offline replay
 ```
 
 The LLM (Claude Opus 5.5 through the Anthropic SDK by default) is behind a
@@ -230,7 +230,7 @@ parameter); `mock:<dir>` replays scripted responses (`round-1.md`,
 a model ID supported by your chosen endpoint.
 
 ```sh
-go run ./cmd/countersign agent -model model_name -base-url https://api.minimaxi.com/anthropic ./examples/oob
+go run ./cmd/leanhunter agent -model model_name -base-url https://api.minimaxi.com/anthropic ./examples/oob
 ```
 
 Each spec file the agent writes is first built as `go test` builds the
@@ -243,7 +243,7 @@ revised spec file in the report round triggers one more pass.
 
 ## Mining the evidence
 
-`countersign mine` collects what a project records about itself, and what similar
+`leanhunter mine` collects what a project records about itself, and what similar
 projects published, as the evidence its properties are drafted from (#315).
 It is the first step of the mined-properties pipeline: an LLM step reads the
 evidence next, drafts properties and specs, and calibrates each spec on the
@@ -251,7 +251,7 @@ revisions before and after the fix it came from. Collecting is
 deterministic and uses no LLM.
 
 ```sh
-countersign mine -o evidence.json -similar crates.io:quiche,crates.io:quinn-proto,crates.io:s2n-quic ../quic-go
+leanhunter mine -o evidence.json -similar crates.io:quiche,crates.io:quinn-proto,crates.io:s2n-quic ../quic-go
 ```
 
 It writes `evidence.json`. Each item has a kind, a reference, a title, a
@@ -299,7 +299,7 @@ sections (40 with their text) and 66 doc sentences.
 
 ## Drafting candidate properties
 
-`countersign propose` reads the evidence and asks an LLM for candidate
+`leanhunter propose` reads the evidence and asks an LLM for candidate
 properties (#315 P2): each one is a sentence a reader can check, stated as
 the harm (with the mechanism the evidence names as one of the input classes
 a search should combine), with an oracle independent of the code, a kind
@@ -307,9 +307,9 @@ a search should combine), with an oracle independent of the code, a kind
 functions a spec for it drives.
 
 ```sh
-countersign propose -llm claude-code -evidence evidence.json -o candidates.json ../quic-go
-countersign propose -kinds advisory,commit -limit 50 ...   # a part of the evidence
-countersign propose -siblings ...                           # code a fix did not reach
+leanhunter propose -llm claude-code -evidence evidence.json -o candidates.json ../quic-go
+leanhunter propose -kinds advisory,commit -limit 50 ...   # a part of the evidence
+leanhunter propose -siblings ...                           # code a fix did not reach
 ```
 
 By default a fix's property targets the functions the fix changed, which
@@ -350,7 +350,7 @@ open a stream past the advertised limit (from s2n-quic, on
 
 ## Writing and calibrating the specs
 
-`countersign agent -candidates candidates.json [-candidate-ids c001,c004]
+`leanhunter agent -candidates candidates.json [-candidate-ids c001,c004]
 <package>` gives the agent the candidates that target the package as
 guidance: each with its harm, oracle and input classes. A candidate drafted from a fix carries the fix's diff, which the agent
 reads for the real formats and bounds instead of guessing them. The agent is asked
@@ -362,18 +362,18 @@ A spec of the agent's that held but fails under fewer than half of the
 mutants of the code under test is listed in the run's summary under "weak
 specs".
 
-`countersign calibrate` checks a spec written for a candidate drafted from a
+`leanhunter calibrate` checks a spec written for a candidate drafted from a
 fix (#315 P3): it must be violated before the fix and hold after it. A
 spec that holds before the fix checks nothing the fix changed; one
 violated after it is wrong, or the fix left something.
 
 ```sh
-countersign calibrate -candidates candidates.json -spec internal/ackhandler/zz_specs_test.go ../quic-go
+leanhunter calibrate -candidates candidates.json -spec internal/ackhandler/zz_specs_test.go ../quic-go
 ```
 
 For each candidate the spec file names that records a fix, it checks the
 two revisions out in git worktrees, copies the spec file into the package,
-runs `countersign run -specs-only` and reads each spec's result: violated
+runs `leanhunter run -specs-only` and reads each spec's result: violated
 (a counterexample the replay confirmed), spurious, held (with the hunt
 summary: what the search covered), unknown (no counterexample, but every
 run ran out of fuel, so nothing was checked), no build, not run. A bug a fix
@@ -384,12 +384,12 @@ default (`-run-flags`, by default `-trials 50000 -budget 600
 A C spec (`-spec x.c`) runs on the LLVM line, in the project's own
 configured tree: a fresh worktree lacks what the build generates
 (`config.h`, generated headers). For each revision, calibrate checks out
-only the files the fix changes, installs the spec file, runs `countersign
+only the files the fix changes, installs the spec file, runs `leanhunter
 llvm -memory -specs-only` with `-cflags`, `-ldflags`, `-maxlen` (32) and
 `-fuzz` (60s), and puts every file back. A C spec names its candidate in
-the comment above it. It runs from the countersign checkout, with the spec
+the comment above it. It runs from the leanhunter checkout, with the spec
 and the module given as absolute paths; `calibrate` finds the checkout
-the same way `llvm` does (below), and `-countersign-root` overrides it the
+the same way `llvm` does (below), and `-leanhunter-root` overrides it the
 same way.
 
 A C spec's outcome counts libFuzzer's clean run as a hold: a spec that
@@ -401,7 +401,7 @@ replay cannot judge is unknown, not spurious. A failed assertion of the
 project's own (FRR's `stream_get` aborting on a read past the end) counts
 as a crash, as a sanitizer report does.
 `-lib` links more of the project's C files into the model, the replay and
-the fuzzer, as on `countersign llvm`.
+the fuzzer, as on `leanhunter llvm`.
 
 A lock-discipline spec (`-spec x.locks`, #410, [below](#lock-disciplines-a-race-fix-as-a-spec-410))
 is the spec of a race fix. It runs in-process through `lockdom`, in the
@@ -425,15 +425,15 @@ random trial 5215 before the fix and the replay confirms it; after the fix
 the spec holds over 50000 trials. With run's default 2000 trials it held
 before the fix too, which is what calibration is for.
 
-`countersign triage` is the version sweep calibrate's single verdict cannot
+`leanhunter triage` is the version sweep calibrate's single verdict cannot
 give (#287, #363): `go test -fuzz` stops at the first failing input, and
 on chi's `RedirectSlashes` (docs/eval/advisory-transfer.md) that input was
 noise (a carriage return the spec read one way and `net/http` writes
 another) that also failed on the fix, hiding the backslash input that was
-the real transfer. `countersign fuzz` now goes past a failure and reports one
+the real transfer. `leanhunter fuzz` now goes past a failure and reports one
 input per failure class (#355); `triage` replays each class at the
 revision before a candidate's fix and at the revision after it — the same
-two git worktrees `calibrate` uses, with `countersign run -specs-only` run on
+two git worktrees `calibrate` uses, with `leanhunter run -specs-only` run on
 each so the class can be re-exported there — and labels it:
 
 - **finding**: violated before the fix, holds after it — the transfer a
@@ -445,7 +445,7 @@ each so the class can be re-exported there — and labels it:
   (most often a build failure: a signature the fix changed).
 
 ```sh
-countersign triage -candidates candidates.json -spec ./http2/zz_specs_test.go .
+leanhunter triage -candidates candidates.json -spec ./http2/zz_specs_test.go .
 ```
 
 The results go to `triage.json`, one entry per candidate with every
@@ -460,25 +460,25 @@ unknown there.
 ## Commands
 
 ```text
-countersign version                                   the release tag, or the commit it was built from
-countersign compile [-workspace out] <package>        Go -> Lean model, ABI, targets
-countersign props   [-workspace out] -package <path>  template properties from the model report
-countersign hunt    [-workspace out] [-property id] [-engine random|exhaustive|all] [-jobs n] [-budget s]
+leanhunter version                                   the release tag, or the commit it was built from
+leanhunter compile [-workspace out] <package>        Go -> Lean model, ABI, targets
+leanhunter props   [-workspace out] -package <path>  template properties from the model report
+leanhunter hunt    [-workspace out] [-property id] [-engine random|exhaustive|all] [-jobs n] [-budget s]
                 [-seed n] [-trials n] [-fuel n] [-maxlen n] [-exhaust-len n] [-exhaust-limit n]
-countersign poc     [-workspace out] -counterexample id [more ids...]   one build per package, one process per counterexample
-countersign run     [-workspace out] [-v] [-nil-inputs] [-deps=false] [-generics=false] [-unexported] [-specs-only] [-run regexp] [-run-budget s] [-changed rev] [-mem-limit mb] <packages...>   compile, props, hunt, poc (./... allowed)
-countersign agent   [-workspace out] [-llm claude|mock:<path>] [-model id] [-base-url url] [-thinking] [-candidates candidates.json] [-candidate-ids ids]
+leanhunter poc     [-workspace out] -counterexample id [more ids...]   one build per package, one process per counterexample
+leanhunter run     [-workspace out] [-v] [-nil-inputs] [-deps=false] [-generics=false] [-unexported] [-specs-only] [-run regexp] [-run-budget s] [-changed rev] [-mem-limit mb] <packages...>   compile, props, hunt, poc (./... allowed)
+leanhunter agent   [-workspace out] [-llm claude|mock:<path>] [-model id] [-base-url url] [-thinking] [-candidates candidates.json] [-candidate-ids ids]
                 [-repairs n] [-report] <package>
-countersign advisory [-o file] [-llm ...] <GHSA-id|CVE-id>   draft a catalog property (docs/specs) from a published advisory (OSV)
-countersign mine    [-o evidence.json] [-osv-package eco:name] [-similar p,...] [-github-repo o/n] [-github-json f] [-offline] [-max-commits n] [dir]   collect the evidence properties are drafted from (below)
-countersign propose [-evidence evidence.json] [-o candidates.json] [-llm ...] [-kinds k,...] [-limit n] [-siblings] [dir]   candidate properties from the evidence (below)
-countersign calibrate -spec <file> [-spec-before <file>] [-candidates candidates.json] [-o calibration.json] [-run-flags "..."] [-kbuild tree] [module]   each spec (Go, C or .locks) violated before its candidate's fix, held after (above)
-countersign triage  -spec <file> [-candidates candidates.json] [-fuzztime 30s] [-o triage.json] [module]   fuzz each candidate's specs before and after its fix; label every failure class finding, noise or regression (below)
-countersign chain   [-repo <checkout>] [-at <rev>] [-live] [-matrix] [-tags t,...] [-impact <kind>] [-chain id] [-fetch] [-cflags ...] [-lib globs] [-interproc] [-llvm-link prog] [-out dir] <files...>   attack-chain liveness, version matrix and source-to-sink scan (below)
-countersign fuzz    [-workspace out] [-fuzztime 30s] [-property id] [-spec-file f] <package>   the package's specs as go test -fuzz targets (below)
-countersign symexec [-module dir] [-func names] [-unexported] [-replay=false] [-maxlen n] [-loop n] [-depth n] <package>   bounded symbolic execution (needs z3)
-countersign zorya  run|replay [-dir zorya] [-ghidra dir] [-seed aaaa] [-results f.json] <binary>   concolic execution of a compiled program, reports replayed
-countersign prove   [-workspace out] -goals goals.json | -func F -post P  [-llm claude-code|claude|mock:<path>]
+leanhunter advisory [-o file] [-llm ...] <GHSA-id|CVE-id>   draft a catalog property (docs/specs) from a published advisory (OSV)
+leanhunter mine    [-o evidence.json] [-osv-package eco:name] [-similar p,...] [-github-repo o/n] [-github-json f] [-offline] [-max-commits n] [dir]   collect the evidence properties are drafted from (below)
+leanhunter propose [-evidence evidence.json] [-o candidates.json] [-llm ...] [-kinds k,...] [-limit n] [-siblings] [dir]   candidate properties from the evidence (below)
+leanhunter calibrate -spec <file> [-spec-before <file>] [-candidates candidates.json] [-o calibration.json] [-run-flags "..."] [-kbuild tree] [module]   each spec (Go, C or .locks) violated before its candidate's fix, held after (above)
+leanhunter triage  -spec <file> [-candidates candidates.json] [-fuzztime 30s] [-o triage.json] [module]   fuzz each candidate's specs before and after its fix; label every failure class finding, noise or regression (below)
+leanhunter chain   [-repo <checkout>] [-at <rev>] [-live] [-matrix] [-tags t,...] [-impact <kind>] [-chain id] [-fetch] [-cflags ...] [-lib globs] [-interproc] [-llvm-link prog] [-out dir] <files...>   attack-chain liveness, version matrix and source-to-sink scan (below)
+leanhunter fuzz    [-workspace out] [-fuzztime 30s] [-property id] [-spec-file f] <package>   the package's specs as go test -fuzz targets (below)
+leanhunter symexec [-module dir] [-func names] [-unexported] [-replay=false] [-maxlen n] [-loop n] [-depth n] <package>   bounded symbolic execution (needs z3)
+leanhunter zorya  run|replay [-dir zorya] [-ghidra dir] [-seed aaaa] [-results f.json] <binary>   concolic execution of a compiled program, reports replayed
+leanhunter prove   [-workspace out] -goals goals.json | -func F -post P  [-llm claude-code|claude|mock:<path>]
                 [-rounds n] [-lean-tools] [-paranoid] [-deps] [-out proofs.json] <package>
 ```
 
@@ -489,7 +489,7 @@ that imports no boundary package (the runtime, `unsafe`, `reflect`, `os`,
 `syscall`, `net`) and has no semantics of its own in the model, such as
 `strings`, `strconv`, `math`'s portable code, `slices`, the encodings,
 `compress/*` and `text/tabwriter`
-([std-translation.md](eval/std-translation.md)). `COUNTERSIGN_STD_ALL=0`
+([std-translation.md](eval/std-translation.md)). `LEANHUNTER_STD_ALL=0`
 keeps to the shorter list used before. `-deps=false` models only the compiled packages; their
 calls into anything else are then unmodelled, and their results havoc,
 which gives more spurious counterexamples.
@@ -497,7 +497,7 @@ which gives more spurious counterexamples.
 `run` searches the packages' exported generic functions too (`-generics`,
 on by default). A generic function has no model until something
 instantiates it, so `run` writes, into a test-file overlay
-(`zz_countersign_generics_test.go`, never written into the package), a wrapper
+(`zz_leanhunter_generics_test.go`, never written into the package), a wrapper
 that calls each one at the first simple type arguments its constraints
 accept (`int`, `string`, `float64`, `bool`), and searches the wrapper. A
 finding names the instance: `Last[int]`, `Map[int, string]`. Methods of
@@ -543,7 +543,7 @@ stage says how many properties that is.
 
 The searches a run starts in parallel share a memory limit, `-mem-limit`
 megabytes (default: four fifths of the container's memory, the smaller of
-its cgroup limit and the machine's; negative: none). countersign samples
+its cgroup limit and the machine's; negative: none). leanhunter samples
 their memory: a new search waits while three quarters of the limit are in
 use, and over the limit the largest one is stopped. Its property reads
 `stopped, out of memory (...)`, is listed at the end of the hunt stage and
@@ -564,13 +564,13 @@ stop at the budget too.
 (for every input, every value the model does not know, and every run that
 ends: no panic, no under-approximation, a final state satisfying the
 postcondition) and proves it. A proof counts only when Lean's comparator
-accepts it in a project of its own against countersign's statement, with
+accepts it in a project of its own against leanhunter's statement, with
 Lean's standard axioms only, replayed by Lean's kernel and (`-paranoid`,
 the default) every independent checker bundled with Lean; each proved
 goal gets a certificate (`<workspace>/judge/.../results.json`). What a
 proof asserts, and what it rests on: [trust](trust.md). A goal is a
 function and a postcondition: in Lean over the parameters, `ret` and `s'`
-(`"post"`), or one of the function's `countersign:spec` functions (`"spec"`),
+(`"post"`), or one of the function's `leanhunter:spec` functions (`"spec"`),
 which is then run in the model on the arguments and the result, so the
 theorem is about the same property the search checks
 (`examples/proofs/goals.json`, `examples/loops/goals.json`). Goals are
@@ -578,7 +578,7 @@ proved in order, each with the earlier ones as contracts at its calls; a
 goal's `"name"` names its theorem. Parameters may be integers, bools,
 strings and slices of integers; a string or slice is quantified by its
 contents (a `List (BitVec w)` under the parameter's name, with `x_len`
-and `x_ref`), and countersign adds a companion theorem per goal for the nil
+and `x_ref`), and leanhunter adds a companion theorem per goal for the nil
 slice or empty string, with `"empty_post"` as its postcondition when the
 goal's speaks of what a nil slice lacks (its backing array). A parameter
 named `s`, `ret` or like a Lean keyword is `s_` in the postcondition.
@@ -598,7 +598,7 @@ Lean checks, and its errors go back for up to `-rounds` attempts
 before giving them, `-lean-tools`, on by default). Lean text an agent
 writes runs only in [bubblewrap](https://github.com/containers/bubblewrap)
 (no network, nothing writable outside a scratch copy), so `prove` needs
-`bwrap`; `COUNTERSIGN_LEAN_SANDBOX=off` runs it unconfined, and the
+`bwrap`; `LEANHUNTER_LEAN_SANDBOX=off` runs it unconfined, and the
 certificates say so. `-out` saves the
 proofs that worked, which `prove -goals` checks again without the agent
 ([results](eval/proof-agent.md)).
@@ -610,24 +610,24 @@ that class passing, up to 8 classes. The class is where the spec failed:
 `false@<line>`, the line of the spec's `return` that gave false (the spec
 file is built with each return wrapped, on the same line), or
 `panic@<function>:<line>`. A spec with one return can split its failures
-further with a `// countersign:class <expr>` line in its doc comment, an
+further with a `// leanhunter:class <expr>` line in its doc comment, an
 expression of its variables whose value at the failing return joins the
 class (`false@12/46` for an RRSIG record):
 
 ```go
-// countersign:sequence Msg.Len
-// countersign:class t
+// leanhunter:sequence Msg.Len
+// leanhunter:class t
 func SeqLenTyped(sel uint8, rdata []byte) bool { t := types[int(sel)%len(types)]; ... }
 ```
 
 Each class's input is in `<workspace>/fuzz/<property>.json`, then
 `<property>.2.json` and on. To rerun one of a later class, set
-`COUNTERSIGN_FUZZ_SEEN` to the classes before it, one per line, as the
+`LEANHUNTER_FUZZ_SEEN` to the classes before it, one per line, as the
 reproduce line shows.
 
 ## Symbolic execution
 
-`countersign symexec <package>` explores functions of integers, booleans and
+`leanhunter symexec <package>` explores functions of integers, booleans and
 slices of integers with a bounded symbolic executor over `go/ssa` and Z3: it
 collects the path condition of every path (loops up to `-loop` visits of a
 block, default `-maxlen`+2; calls inlined to `-depth`; slice parameters up to
@@ -647,8 +647,8 @@ not do.
 ## On a real module
 
 ```sh
-go run ./cmd/countersign compile -workspace out-tingly -module ../tingly-box ./...   # 156 packages, 15 s
-go run ./cmd/countersign agent -workspace out-tingly -module ../tingly-box -model model_name \
+go run ./cmd/leanhunter compile -workspace out-tingly -module ../tingly-box ./...   # 156 packages, 15 s
+go run ./cmd/leanhunter agent -workspace out-tingly -module ../tingly-box -model model_name \
     -base-url https://api.minimaxi.com/anthropic github.com/tingly-dev/tingly-box/remote/scenario/builtin/claudecode
 ```
 
@@ -673,7 +673,7 @@ using at most 4.8 GB in one Lean process and 9.3 GB across the four jobs
 
 The tingly-box case study (hand-written specs, the rounds of hunting,
 PoCs, full-pass history and one page per finding) lives in its own
-repository, [fooexec/countersign-tingly-box](https://github.com/fooexec/countersign-tingly-box).
+repository, [fooexec/leanhunter-tingly-box](https://github.com/fooexec/leanhunter-tingly-box).
 Its first finding: a hand-written postcondition on
 `ConvertAnthropicBetaToOpenAIRequest` is refuted by the search and confirmed by the replay stage:
 tool_use ids of 43 to 51 characters reach the assistant `tool_calls[].id`
@@ -691,28 +691,28 @@ a binding names one target's sources, sinks and guards
 chain and to OSV-style ranges
 ([versioning](https://github.com/fooexec/go2lean_findings/blob/main/attack-chains/media/versioning.md)).
 The records live in the `go2lean_findings` repository; set
-`COUNTERSIGN_CHAINS` to its `attack-chains/media` checkout (the `-catalog`,
+`LEANHUNTER_CHAINS` to its `attack-chains/media` checkout (the `-catalog`,
 `-binding` and `-instances` flags override it).
 
 ```sh
-export COUNTERSIGN_CHAINS=/src/go2lean_findings/attack-chains/media
+export LEANHUNTER_CHAINS=/src/go2lean_findings/attack-chains/media
 F=/src/FFmpeg
 # Which known defects are still present at n7.1? (-fetch brings the fix
 # commits a shallow checkout does not have; it is the only write.)
-countersign chain -repo "$F" -at n7.1 -live -impact rce -fetch -list
+leanhunter chain -repo "$F" -at n7.1 -live -impact rce -fetch -list
 
 # The same answer for every release line, one column per n<major>.<minor>.
-countersign chain -repo "$F" -matrix -tags n6.1,n7.1,n8.0
+leanhunter chain -repo "$F" -matrix -tags n6.1,n7.1,n8.0
 
 # Rank the source-to-sink sites of the selected chains in these files.
-countersign chain -repo "$F" -at n7.1 -impact rce \
+leanhunter chain -repo "$F" -at n7.1 -impact rce \
   -cflags "-I$F,-DHAVE_AV_CONFIG_H" \
   "$F/libavcodec/exr.c" "$F/libavcodec/vvc/ps.c"
 
 # A source and a sink can be in different functions. -lib compiles and
 # links more C files into one module; the summary pass then reports a
 # caller's argument that reaches a callee's sink at the call site.
-countersign chain -cflags "-Isrc/include,-Isrc" \
+leanhunter chain -cflags "-Isrc/include,-Isrc" \
   -lib "src/read.c,src/obu.c,src/avif.c" src/stream.c
 ```
 
@@ -724,7 +724,7 @@ safe), selects chains, compiles each file to LLVM IR, and writes
 function, a source site, a sink site and a score; `-impact rce` selects
 memory writes, which are a precondition for code execution, not proof of
 it. The next step is a C spec over the same entry point and
-`countersign llvm`, which searches the model for an input that connects the two.
+`leanhunter llvm`, which searches the model for an input that connects the two.
 
 `-live` restricts the scan to chains whose instances are still in the
 target. Without it, every chain matching `-impact` is scanned, which is how
@@ -774,8 +774,8 @@ sanitizer runtime (`llvm-18-dev`, `libclang-rt-18-dev` on Ubuntu) and a
 build with the LLVM tag:
 
 ```
-go build -tags llvm18 -o countersign ./cmd/countersign
-./countersign llvm -workspace out examples/llvm/oob.c
+go build -tags llvm18 -o leanhunter ./cmd/leanhunter
+./leanhunter llvm -workspace out examples/llvm/oob.c
 ```
 
 ```
@@ -849,7 +849,7 @@ the line of the use (#439, `examples/llvm/uninit.c`; on a schedule,
 
 ```
   poll_status
-    random: model undefined_behavior at @poll_status#4: Countersign.LLVM.Op.cond, inputs map[arg0:0] map[]
+    random: model undefined_behavior at @poll_status#4: LeanHunter.LLVM.Op.cond, inputs map[arg0:0] map[]
     -> confirmed WARNING: MemorySanitizer: use-of-uninitialized-value in poll_status examples/llvm/uninit.c:17:7
 ```
 
@@ -913,7 +913,7 @@ A library of several files is checked through a spec file that includes
 its headers:
 
 ```bash
-countersign llvm -memory -specs-only -fuzz 60s -lib 'src/*.c' -cflags -Iinclude specs.c
+leanhunter llvm -memory -specs-only -fuzz 60s -lib 'src/*.c' -cflags -Iinclude specs.c
 ```
 
 The model links all the files (`llvm-link`); the replay and the fuzzer
@@ -925,11 +925,11 @@ project's libraries: `-ldflags` goes to the links of the replay and the
 fuzzer, as on a command line (`"-Lbuild -lfrr -Wl,-rpath,build"`); the
 sandbox they run in binds the directories it names read-only. Generated
 buffers have at most 8 elements; `-maxlen` raises that for a parser whose
-defect needs a longer message ([FRR](eval/frr.md)). `countersign llvm` runs
-from the countersign checkout, where it finds its Lean project (unlike the Go
+defect needs a longer message ([FRR](eval/frr.md)). `leanhunter llvm` runs
+from the leanhunter checkout, where it finds its Lean project (unlike the Go
 line, it is not bundled into the binary: `lean-llvm`'s own dependencies
 are fetched over git). Run from outside the checkout, such as a C
-project's own source tree, with `-countersign-root <path>`; `countersign agent`
+project's own source tree, with `-leanhunter-root <path>`; `leanhunter agent`
 on a C file takes the same flag.
 
 The model's search is the one that can exhaust a domain. The fuzzer runs
@@ -940,31 +940,31 @@ as not fuzzed.
 
 ### Threads and data races
 
-A concurrent C program includes `examples/llvm/race/csn.h` and creates
+A concurrent C program includes `examples/llvm/race/lht.h` and creates
 threads, joins them, takes mutexes and touches atomics through it:
 
 ```c
-csn_thread_t a, b;
-csn_mutex_t mu;
-csn_thread_create(&a, worker, 0);
-csn_thread_create(&b, worker, 0);
-csn_thread_join(&a);
-csn_thread_join(&b);
+lht_thread_t a, b;
+lht_mutex_t mu;
+lht_thread_create(&a, worker, 0);
+lht_thread_create(&b, worker, 0);
+lht_thread_join(&a);
+lht_thread_join(&b);
 ```
 
-The header is compiled twice. The model build sees `__csn_*` declarations,
+The header is compiled twice. The model build sees `__lht_*` declarations,
 which the LLVM frontend lowers to the core's thread start (`threadCreate`)
 and `threadJoin`, the lock and unlock of the concurrent machine, and the
 dialect's atomic load and store; only a declaration is a marker, so a
-helper the shim defines under the same prefix (`csn_kernel.h`'s
+helper the shim defines under the same prefix (`lht_kernel.h`'s
 workqueue and devres) is an ordinary call. A thread handle is the address of a
-`csn_thread_t` variable, so a join names the thread that a create
-registered under that address. The replay build (`-DCSN_REPLAY`) forwards
+`lht_thread_t` variable, so a join names the thread that a create
+registered under that address. The replay build (`-DLHT_REPLAY`) forwards
 the same calls to pthreads and `__atomic_*`, so it runs the program as
 written.
 
 A concurrent model runs `main` in a concurrent machine
-(`lean-llvm/CountersignLLVM/Conc.lean`) instead of the per-function search:
+(`lean-llvm/LeanHunterLLVM/Conc.lean`) instead of the per-function search:
 a thread runs to its next thread operation (a big step), `-trials` random
 schedules are drawn from `-seed`, and vector clocks with a FastTrack
 shadow decide whether two unsynchronised accesses by different threads
@@ -1004,14 +1004,14 @@ A model built without debug information (a caller's `-g0`) has no
 locations and reports as before; nothing in the source changes.
 
 The finding replays as the real program under ThreadSanitizer
-(`-fsanitize=thread` with `-DCSN_REPLAY`). A real execution runs one
+(`-fsanitize=thread` with `-DLHT_REPLAY`). A real execution runs one
 interleaving, not the model's schedule: the free runs do not follow the
 schedule, they run the same program and ask whether it races at all, which
 is the property. A race in a window of a few instructions is rarely hit
 that way, so the replay runs the program up to 20 times (at most a
 minute); the verdict names the run that reported it (`(free run 7)`).
 When no run reports the race, the same build runs on the model's schedule
-(`CSN_SCHEDULE`, below), which takes the real code through the racing
+(`LHT_SCHEDULE`, below), which takes the real code through the racing
 accesses. The shim hides its own turn hand-off from ThreadSanitizer
 (`AnnotateIgnoreSyncBegin` and the read and write annotations), so only
 the program's synchronisation orders the two accesses and a report there
@@ -1023,7 +1023,7 @@ is the race itself (#434):
     -> confirmed on the model's schedule: WARNING: ThreadSanitizer: data race (pid=2) (none in 20 free runs)
 ```
 
-Failing that (a model built against an older `csn.h`, say), the program
+Failing that (a model built against an older `lht.h`, say), the program
 is built under ASan and UBSan and run on the schedule, and a memory error
 or a crash there confirms the race by its consequence. Only when none of
 these shows anything is the race spurious (`no_race_in_real_run`).
@@ -1054,7 +1054,7 @@ the summary is a certificate within the model's bounds, and
 `scripts/llvm-regress.sh` records `exhausted`:
 
 ```
-$ countersign llvm examples/llvm/race/lost_wakeup_fixed.c
+$ leanhunter llvm examples/llvm/race/lost_wakeup_fixed.c
     no race in 4 schedules (0 deadlocks); exhaustive: no race on all 3 states
 ```
 
@@ -1068,23 +1068,23 @@ with up to 100000 runs and keeps the shortest failing schedule it meets.
 A fingerprint is 64 bits, so a collision could prune a state not seen.
 
 A model need not write its property by hand (#472). With
-`csn_serial_result(x)` (in `csn.h`) it names the values the threads'
+`lht_serial_result(x)` (in `lht.h`) it names the values the threads'
 entry points return or observe and, in `main` after the joins, the state
 it reads. The search first runs the threads one at a time, in every
 order of the threads `main` starts (up to 6), and keeps each order's
 outcome: the marked values by thread. A schedule that runs to its end
 with an outcome no order gives fails as `not_linearizable`. The replay
 runs the real program on that schedule with the serial outcomes in
-`CSN_SERIAL`, and the shim aborts at exit when its outcome is none of
+`LHT_SERIAL`, and the shim aborts at exit when its outcome is none of
 them. `examples/llvm/race/serial_lost_update.c` is `lost_update.c`
 without its check; `serial_lost_update_fixed.c` holds, and so does
 `serial_stats.c`, whose lossy statistics counter is not marked:
 
 ```
-$ countersign llvm examples/llvm/race/serial_lost_update.c
+$ leanhunter llvm examples/llvm/race/serial_lost_update.c
     conc: model not_linearizable on a schedule at trial 11 (exhaustive) (17 steps), at outcome t0=[i64 0]; t2=[i64 0] matches no serial order (t0=[i64 2]; t2=[i64 0])
-    -> confirmed CSN_SERIAL: outcome t0=[i64 0]; t2=[i64 0] matches no serial order
-$ countersign llvm examples/llvm/race/serial_lost_update_fixed.c
+    -> confirmed LHT_SERIAL: outcome t0=[i64 0]; t2=[i64 0] matches no serial order
+$ leanhunter llvm examples/llvm/race/serial_lost_update_fixed.c
     no race in 25 schedules (0 deadlocks); exhaustive: no race on all 24 states
       every run that ended matched the serial outcome t0=[i64 2]; t2=[i64 0]
 ```
@@ -1107,10 +1107,10 @@ one-step watchdog that spoils it only during the last third (the
 exhaustive search of `-engine all` finds it at its 4th run).
 
 ```
-$ countersign llvm -engine random examples/llvm/race/late_short.c
+$ leanhunter llvm -engine random examples/llvm/race/late_short.c
     no race in 2000 schedules (0 deadlocks, 0 stuck, 0 out of fuel)
       61 distinct (uniform); most steps per thread: t0 185, t1 3
-$ countersign llvm -engine pct examples/llvm/race/late_short.c
+$ leanhunter llvm -engine pct examples/llvm/race/late_short.c
     conc: model explicit on a schedule at trial 11 (pct depth 3) (188 steps), at @main#6 (examples/llvm/race/late_short.c:52)
     -> confirmed poc: examples/llvm/race/late_short.c:52: int main(void): Assertion `!spoiled' failed.
 ```
@@ -1125,7 +1125,7 @@ many, where, and what to raise; the property behind the bound was never
 checked there (#437, `examples/llvm/race/long_tail.c`):
 
 ```
-$ countersign llvm -fuel 5000 examples/llvm/race/long_tail.c
+$ leanhunter llvm -fuel 5000 examples/llvm/race/long_tail.c
     inconclusive: none of 2000 schedules ran to the end (0 stuck, 2000 out of fuel)
       2000 of 2000 ran out of fuel before the end (out of fuel in a thread step from @main#0 (examples/llvm/race/long_tail.c:35)): raise -fuel (now 5000)
 ```
@@ -1154,12 +1154,12 @@ when it is wrong.
 ```
 
 Its replay follows the model's schedule. The real program
-(`-DCSN_REPLAY`, under ASan and UBSan) runs with `CSN_SCHEDULE` set to
+(`-DLHT_REPLAY`, under ASan and UBSan) runs with `LHT_SCHEDULE` set to
 the thread of each step, and the shim lets a thread run only on its
 turns. A step starts at a thread operation (thread start, create, join,
 lock, unlock) and runs to the next, as a step of the model does. The
 schedule is saved as `schedule.txt` in the PoC directory, so
-`CSN_SCHEDULE="$(cat schedule.txt)" ./poc` reruns it. The run confirms the
+`LHT_SCHEDULE="$(cat schedule.txt)" ./poc` reruns it. The run confirms the
 finding when it fails the same way, and is spurious when it does not.
 A schedule the program cannot follow (another build's, such as the plain
 build's schedule on a fixed one, or a model step the real code does not
@@ -1171,10 +1171,10 @@ shim then prints why and exits with status 86, and the verdict is
 inconclusive (`schedule_not_followed`):
 
 ```
-CSN_SCHEDULE: step 4: thread 1 waits for a lock that is held; the schedule does not apply to this program
+LHT_SCHEDULE: step 4: thread 1 waits for a lock that is held; the schedule does not apply to this program
 ```
 
-A turn that reaches no thread operation in `CSN_SCHEDULE_GRACE` seconds
+A turn that reaches no thread operation in `LHT_SCHEDULE_GRACE` seconds
 (10 by default; a thread operation the shim does not see, such as a raw
 `pthread_mutex_lock`) stops the same way.
 `examples/llvm/race/lost_update.c` is that shape: an interrupt path
@@ -1186,7 +1186,7 @@ itself leads to is not looked for. `-conc-after-race` (#430) records the
 first race and keeps searching. The search then ends at the first
 schedule that fails some other way and reports both, each with its own
 schedule and replay: the race under ThreadSanitizer, the failure on
-`CSN_SCHEDULE`. A lost wakeup is the shape: a transfer starts the device,
+`LHT_SCHEDULE`. A lost wakeup is the shape: a transfer starts the device,
 then re-arms the completion the device signals, then waits. The re-arm
 races with `complete()`, and if the device completes in between, the
 wait times out on a finished transfer:
@@ -1202,12 +1202,12 @@ wait times out on a finished transfer:
 With no such schedule, the race is reported alone, followed by `no other
 failure in N schedules after the race`. `examples/llvm/race/lost_wakeup.c`
 and `lost_wakeup_fixed.c` (re-armed before the start) are the pair. The
-device's start is followed by `csn_preempt()`. A step runs from one
+device's start is followed by `lht_preempt()`. A step runs from one
 thread operation to the next, so without that call the start and the
 re-arm are one step, and the device can never run between them. A doorbell
 or other MMIO write that starts a device is such a point in the kernel.
 
-Kernel code keeps the kernel's names: `examples/llvm/race/csn_kernel.h`
+Kernel code keeps the kernel's names: `examples/llvm/race/lht_kernel.h`
 defines `mutex_*`, the spinlock forms (`spin_lock`, `_bh`, `_irq`,
 `spin_lock_irqsave`, and the `raw_*` aliases), read-write locks and
 semaphores, `atomic_t`/`atomic_long_t` with `atomic_read`, `atomic_set`,
@@ -1238,7 +1238,7 @@ is built, so a signed overflow is a wrong value, not undefined behaviour
 The header also has the primitives kernel models used to hand-roll, each
 in the model and the replay build (#436). The header's comments say what
 each keeps of the kernel.
-- **A scheduling point**: `csn_preempt()` (in `csn.h`; `cond_resched()`
+- **A scheduling point**: `lht_preempt()` (in `lht.h`; `cond_resched()`
   and `schedule()` here). A thread's code between two thread operations
   is one step of the model, so a window the kernel can be preempted in
   (after an unlock, between an unlocked load and its use) needs one.
@@ -1254,13 +1254,13 @@ each keeps of the kernel.
   result are three steps, and another thread can come between them.
   `udelay`, `ndelay` and `mdelay` busy-wait and stay inside the step. A
   scaffold's stub for a transfer that sleeps (I2C, SPI, regmap on a
-  sleeping bus, a firmware call) should end with `csn_preempt()` too.
+  sleeping bus, a firmware call) should end with `lht_preempt()` too.
   `kernel_sleep_window.c` selects a channel, sleeps and reads the result
   while a second reader selects its own: every access is one bus
   transaction, so nothing races, and the search finds the schedule on
   which main reads the other channel (confirmed on the schedule).
   `kernel_sleep_window_fixed.c` holds the lock across the three steps and
-  holds. `-cflags -DCSN_SLEEP_NO_PREEMPT` makes a sleep a delay again, as
+  holds. `-cflags -DLHT_SLEEP_NO_PREEMPT` makes a sleep a delay again, as
   it was before; the same model then cannot see the window.
 - **Races with every access locked** (#474): two shapes that neither
   ThreadSanitizer nor a lock rule reports, found by the search through
@@ -1290,9 +1290,9 @@ each keeps of the kernel.
   after a `scoped_guard` block and reads it under `guard(mutex)`: a
   confirmed race.
 - **Interrupts**: `request_irq`, `request_threaded_irq` and their `devm_`
-  forms register handlers on lines 0 to `CSN_NR_IRQS - 1` (4 by default,
+  forms register handlers on lines 0 to `LHT_NR_IRQS - 1` (4 by default,
   with up to 2 `IRQF_SHARED` actions a line). The model's device thread
-  raises a line with `csn_irq_fire(irq)`, which runs the hard handlers and
+  raises a line with `lht_irq_fire(irq)`, which runs the hard handlers and
   then each threaded handler that was woken. `synchronize_irq`,
   `disable_irq`, `disable_irq_nosync`, `enable_irq`, `free_irq` and
   `devm_free_irq` wait as the kernel's do, and `IRQF_ONESHOT` keeps the
@@ -1314,14 +1314,14 @@ each keeps of the kernel.
   after a cancel returns or after its function starts, so a work may free
   its own container. A delay is not modelled (the work may run at any
   point after it is queued), and every workqueue runs works concurrently,
-  as `system_wq` does. End `main` with `csn_work_drain()`, which waits
+  as `system_wq` does. End `main` with `lht_work_drain()`, which waits
   for every instance.
 - **Devres** (#465): `devm_kzalloc` (and `devm_kmalloc`, `devm_kcalloc`),
   `devm_add_action`, `devm_add_action_or_reset`, `devm_request_irq`,
   `devm_request_threaded_irq` and `devm_work_autocancel` register their
-  release on one device's list; `csn_devres_release()` runs it last
+  release on one device's list; `lht_devres_release()` runs it last
   registered first, as the driver core does after `.remove()`. An unbind
-  thread calls `.remove()` and then `csn_devres_release()`.
+  thread calls `.remove()` and then `lht_devres_release()`.
   `kernel_work.c` disables the interrupt and cancels the work in
   `.remove()`, and holds; `kernel_work_requeue.c` only cancels, so an
   interrupt before devres frees the line queues the work again and it
@@ -1330,17 +1330,17 @@ each keeps of the kernel.
   interrupt, so devres cancels first, the same use after free;
   `kernel_work_self_free.c` frees the container from the work and holds.
 
-A real kbuild build never calls `csn_kernel.h`'s names: `mutex_lock` and
+A real kbuild build never calls `lht_kernel.h`'s names: `mutex_lock` and
 the `spin_lock`/`spin_unlock` family stay real, out-of-line, exported
 calls all the way to the kernel's own `kernel/locking/{mutex,spinlock}.c`
 (confirmed against bitcode compiled straight from `ov8865.c` and
 `saa6588.c` by naming their `.o` target to `make` directly and re-running
 its final `-c -o x.o` as `-emit-llvm -c -o x.bc`, with no source edit;
-`countersign lockdom -kbuild` now does exactly this). So the LLVM
+`leanhunter lockdom -kbuild` now does exactly this). So the LLVM
 frontend also recognises `mutex_lock`/`mutex_unlock`,
 `pthread_mutex_lock`/`pthread_mutex_unlock`, and the whole
 `_raw_spin_lock*`/`_raw_spin_unlock*` family by name, the same way it
-recognises the shim's `__csn_*` markers, without a header swap or an edit
+recognises the shim's `__lht_*` markers, without a header swap or an edit
 to the driver's own source (#395); `_raw_spin_unlock_irqrestore`'s flags
 argument is read but not passed on, since the model has no IRQ state to
 restore. `kernel_symbol_mutex.c` and `kernel_symbol_spin.c` are
@@ -1358,7 +1358,7 @@ that it synchronises itself and is not searched, rather than vanishing
 from the report; spawning it as a thread so it can be searched is #396,
 not done yet.
 
-Not modelled yet: condition variables, fences (`csn_fence` forwards to the
+Not modelled yet: condition variables, fences (`lht_fence` forwards to the
 replay only; accesses ordered by a fence alone can be reported as a race),
 and thread identity beyond a handle's address. A thread may lock a mutex it
 already holds: recursive and plain mutexes are not distinguished.
@@ -1383,7 +1383,7 @@ both are tracked as #408. Stage 2 re-checks each flagged write with
 the real control-flow graph: a forward "must" dataflow over basic blocks
 decides whether some lock is actually held on every path reaching it
 (`internal/frontend/llvm.CheckWrites`, `internal/frontend/llvm/lockdom.go`;
-reachable as `countersign lockdom -query file:line[:field] <file.c|.ll|.bc>`,
+reachable as `leanhunter lockdom -query file:line[:field] <file.c|.ll|.bc>`,
 which prints `race` when no lock dominates the write, `held` naming the
 locks that do, or `not-found` when the line is not a store -- a read
 can't be queried at all yet, #408). The dataflow
@@ -1406,7 +1406,7 @@ example under `examples/llvm/race`, or a driver copied out under `#line`
 directives as `kernel_late_store.c`/`kernel_saa6588.c` are), and prints
 `unconfirmed` for one that needs its real build's generated headers
 instead of aborting the scan; stage 1's candidate stands either way.
-`RACE_FUNNEL_KBUILD=<tree>` (equivalently, `countersign lockdom -kbuild
+`RACE_FUNNEL_KBUILD=<tree>` (equivalently, `leanhunter lockdom -kbuild
 <tree>`) closes that gap the way #395 showed: it names the file's own
 `.o` target to `make`, which supplies the tree's generated headers and
 configuration (and bypasses the `obj-$(CONFIG)` gating), then re-runs
@@ -1442,7 +1442,7 @@ is named by its struct, the lock by a field of a struct (of the same
 struct or another, as `pool.lock` guards `pool_workqueue.stats`) or by a
 global's name; `in` names the files, relative to the `.locks` file;
 `except` names functions whose accesses do not count (initialisation
-before any thread starts). `countersign lockdom -spec x.locks [-kbuild
+before any thread starts). `leanhunter lockdom -spec x.locks [-kbuild
 <tree>] [-cflags ...]` compiles each file once, inlines as above, finds
 every load and store whose address lies in the field, and runs the same
 dataflow asking for the rule's own lock: `guarded`, `wrong-lock` (other
@@ -1471,7 +1471,7 @@ published are not told apart yet (#413).
 A calibrated rule says what one fix restored, in its own files. Two ways
 take it further.
 
-**The same rule, wider.** `countersign lockdom -spec x.locks -scope <dir>`
+**The same rule, wider.** `leanhunter lockdom -spec x.locks -scope <dir>`
 also checks each rule on every `.c` file under `dir` that names its
 struct (a word match, then the debug information decides), compiling
 each once (through kbuild with `-kbuild`). This finds the classic
@@ -1480,7 +1480,7 @@ a file is marked `[beyond]`, and the summary counts them (`1 of 2
 accesses ... not under ... (1 beyond the rule's files, 1 more files
 scanned)`). A scope file that does not build is skipped and counted.
 
-**Rules read off the code.** `countersign lockdom -infer [-reads] [-min n]
+**Rules read off the code.** `leanhunter lockdom -infer [-reads] [-min n]
 [-o out.locks] [-kbuild <tree>] <file.c|dir>...` asks the code itself
 which lock guards a field, with no fix and no spec, in the manner of
 Engler et al.'s "bugs as deviant behavior": it collects every field
@@ -1576,7 +1576,7 @@ A spec is a C function that returns an `int`, non-zero when its property
 holds, marked with clang's `annotate` attribute:
 
 ```c
-#define SPEC __attribute__((annotate("countersign:spec")))
+#define SPEC __attribute__((annotate("leanhunter:spec")))
 
 SPEC int spec_round_trip(uint8_t n) {
     char buf[4];
@@ -1586,26 +1586,26 @@ SPEC int spec_round_trip(uint8_t n) {
 ```
 
 The search treats a spec's 0 as a violation, as it treats undefined
-behaviour. The replayed program prints `countersign: spec violated` and aborts
+behaviour. The replayed program prints `leanhunter: spec violated` and aborts
 when the spec returns 0, which confirms it (`examples/llvm/spec.c`). A spec
 says how the code is meant to be called, so it avoids the inputs that the
 direct search of a function has to guess: `format_u8(n, out)` searched on
 its own gets a one-byte `out` and overflows it, which the spec never does.
 
-`countersign agent` writes such specs when its target is a C file:
+`leanhunter agent` writes such specs when its target is a C file:
 
 ```bash
-countersign agent -guidance docs/specs/cors.md -workspace out lib.c
+leanhunter agent -guidance docs/specs/cors.md -workspace out lib.c
 ```
 
-It writes `countersign_specs.c` next to `lib.c`, prepending `#include "lib.c"`
+It writes `leanhunter_specs.c` next to `lib.c`, prepending `#include "lib.c"`
 so the specs see its static functions and types.
 
 For a library of several files, give its public header and the
 implementation files:
 
 ```bash
-countersign agent -guidance prop.md -lib 'src/*.c' -cflags -Iinclude include/lib.h
+leanhunter agent -guidance prop.md -lib 'src/*.c' -cflags -Iinclude include/lib.h
 ```
 
 The model reads the header, not the implementation. The specs include only
@@ -1621,7 +1621,7 @@ line (defaults 2000, 42, `all`, 3). When the specs need a daemon's own
 set-up that the model cannot run (every trial "stuck" in the set-up
 helper), the fuzzer is what checks them, and `-trials 20 -engine random`
 saves the search's time and memory. It repairs the file until
-clang accepts it, searches only the specs (`countersign llvm -specs-only`), and
+clang accepts it, searches only the specs (`leanhunter llvm -specs-only`), and
 writes its report to `out/agent/<key>/report.md`. It needs a build with the
 LLVM tag. `scripts/llvm-regress.sh <ws>` runs every C
 example and compares each function's outcome with

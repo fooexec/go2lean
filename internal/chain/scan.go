@@ -117,7 +117,7 @@ func compileIR(path string, opts ScanOptions) (string, error) {
 	if clang == "" {
 		clang = "clang"
 	}
-	tmp, err := os.CreateTemp("", "countersign-chain-*.ll")
+	tmp, err := os.CreateTemp("", "leanhunter-chain-*.ll")
 	if err != nil {
 		return "", err
 	}

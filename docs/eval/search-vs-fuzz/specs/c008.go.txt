@@ -2,7 +2,7 @@ package ansi
 
 import "strings"
 
-// countersign:spec Truncate
+// leanhunter:spec Truncate
 // SpecTruncateDoc: "Truncate truncates a string to a given length, adding a
 // tail to the end if the string is longer than the given length. This
 // function is aware of ANSI escape codes and will not break them, and

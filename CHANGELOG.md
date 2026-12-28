@@ -5,11 +5,11 @@ notes of each release are in [docs/releases/](docs/releases/).
 
 ## Unreleased
 
-Renamed from go2lean to countersign (#480): the repository, the Go module
-(`github.com/fooexec/countersign`), the command, the Lean packages
-(`Countersign`, `CountersignLLVM`), the spec directives (`countersign:spec`,
-`countersign:sequence`, ...), the environment variables (`COUNTERSIGN_*`)
-and the C shims (`csn.h`, `csn_kernel.h`, `CSN_*`, `csn_*`). The old names
+Renamed from go2lean to leanhunter (#480, which named it countersign, and #481): the repository, the Go module
+(`github.com/fooexec/leanhunter`), the command, the Lean packages
+(`LeanHunter`, `LeanHunterLLVM`), the spec directives (`leanhunter:spec`,
+`leanhunter:sequence`, ...), the environment variables (`LEANHUNTER_*`)
+and the C shims (`lht.h`, `lht_kernel.h`, `LHT_*`, `lht_*`). The old names
 are not accepted. Entries below keep the name of their time.
 
 ## v0.1.3 (2026-11-22)

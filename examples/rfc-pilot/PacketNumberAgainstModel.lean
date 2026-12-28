@@ -1,8 +1,8 @@
-import Countersign.Search
-import Countersign.Generated.gossa.github_com_quic_go_quic_go_internal_protocol
+import LeanHunter.Search
+import LeanHunter.Generated.gossa.github_com_quic_go_quic_go_internal_protocol
 
-open Countersign Countersign.GoSSA Countersign.Search
-open Countersign.Generated.gossa.github_com_quic_go_quic_go_internal_protocol (prog)
+open LeanHunter LeanHunter.GoSSA LeanHunter.Search
+open LeanHunter.Generated.gossa.github_com_quic_go_quic_go_internal_protocol (prog)
 
 /-- B, from RFC 9000 appendix A.3's prose: the packet number is the one closest to the
 expected one (`largest + 1`) among the numbers in `[0, 2^62)` whose low `8 * len` bits are

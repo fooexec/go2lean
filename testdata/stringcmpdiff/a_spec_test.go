@@ -1,9 +1,9 @@
 package stringcmpdiff
 
-func countersignProbe(label string, v string) {}
+func leanhunterProbe(label string, v string) {}
 
-// countersign:spec Compare
+// leanhunter:spec Compare
 func SpecCompareDiff(s, t string, ret string) bool {
-	countersignProbe("v", ret)
+	leanhunterProbe("v", ret)
 	return false
 }

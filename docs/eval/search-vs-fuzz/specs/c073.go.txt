@@ -25,7 +25,7 @@ func jkey(s string) string {
 	return b.String()
 }
 
-// countersign:sequence Get
+// leanhunter:sequence Get
 // SeqGetAgreesWithEncodingJSON: Get "Receives data structure, and key path
 // to extract value from. Returns: `value` - Pointer to original data
 // structure containing key value ... `dataType` - Can be: `NotExist`,

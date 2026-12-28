@@ -1,4 +1,4 @@
-// Package portable is a ground-truth example from running countersign on code
+// Package portable is a ground-truth example from running leanhunter on code
 // it was not developed on (one-api, spf13/cast): each function stands for a
 // construct whose model gave a spurious or missed result there.
 package portable
@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"sync/atomic"
 
-	"github.com/fooexec/countersign/examples/portable/meta"
+	"github.com/fooexec/leanhunter/examples/portable/meta"
 )
 
 // URL is the first byte of the base URL. Bug: panics on an empty BaseURL.

@@ -5,11 +5,11 @@
  * freed memory. In the model a step runs from one thread operation to the
  * next, so without a scheduling point the unlock and the call are one
  * step and unbind() can never run between them: cond_resched() (which is
- * csn_preempt()) marks where the kernel can preempt.
+ * lht_preempt()) marks where the kernel can preempt.
  */
 #include <stdlib.h>
 
-#include "csn_kernel.h"
+#include "lht_kernel.h"
 
 struct ops {
   int (*get)(void);
@@ -32,19 +32,19 @@ static void *unbind(void *arg) {
 }
 
 int main(void) {
-  csn_thread_t t;
+  lht_thread_t t;
   struct ops *o;
   int r = 0;
 
   cur = malloc(sizeof *cur);
   cur->get = get_one;
-  csn_thread_create(&t, unbind, 0);
+  lht_thread_create(&t, unbind, 0);
   mutex_lock(&lock);
   o = cur;
   mutex_unlock(&lock);
   cond_resched(); /* the kernel can preempt here */
   if (o)
     r = o->get();
-  csn_thread_join(&t);
+  lht_thread_join(&t);
   return r;
 }

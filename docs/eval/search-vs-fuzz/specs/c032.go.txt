@@ -19,7 +19,7 @@ func lower(s string) string {
 	return b.String()
 }
 
-// countersign:sequence ToCamelCase
+// leanhunter:sequence ToCamelCase
 // SeqToCamelCaseDoc: "ToCamelCase can convert all lower case characters
 // behind underscores to upper case character. Underscore character will be
 // removed in result except following cases.

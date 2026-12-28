@@ -20,7 +20,7 @@ func word(s string, fallback string) string {
 	return b.String()
 }
 
-// countersign:sequence MarkdownBasic
+// leanhunter:sequence MarkdownBasic
 // SeqReferenceLink: Markdown's reference-style links (Gruber, "Markdown:
 // Syntax", Links): "[text][id]" with a definition "[id]: url" on a line of
 // its own is a link to url with the text; "Link definition names ... are

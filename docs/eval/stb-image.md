@@ -18,7 +18,7 @@ ARM builds without `STBI_NEON`).
 
 ## What the model needed first
 
-The API search (`countersign llvm stb_image.c`) showed three gaps, each fixed
+The API search (`leanhunter llvm stb_image.c`) showed three gaps, each fixed
 before the specs ran:
 - **`inttoptr`.** Every `stbi_load*_from_memory` trial was stuck.
   `stbi__errpuc` returns NULL through an integer, and the JPEG decoder
@@ -45,7 +45,7 @@ every format and every requested channel count.
 wrote eight specs, one per format and one on zlib, each building a small
 file from a grammar. Seven reported signed overflow, all in the specs'
 own arithmetic (`2 * w` on an unbounded parameter), none in stb_image.
-countersign now tells these apart: when the sanitizer's report starts in the
+leanhunter now tells these apart: when the sanitizer's report starts in the
 spec's own body, the verdict is `ub_in_spec`, the spec's error, not a
 finding. The agent gets those reports and one more round, and its prompt
 asks it to bound each parameter before arithmetic.
@@ -100,7 +100,7 @@ The draft report is in [upstream reports](../blog/upstream-reports.md).
 ## libFuzzer on the same specs
 
 The six specs that held in the model search then ran under libFuzzer for
-two minutes each (`countersign llvm -specs-only -fuzz 120s`):
+two minutes each (`leanhunter llvm -specs-only -fuzz 120s`):
 
 | spec | model | libFuzzer |
 |---|---|---|

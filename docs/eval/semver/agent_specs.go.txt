@@ -2,7 +2,7 @@ package semver
 
 import "database/sql/driver"
 
-// countersign:spec Version.Compare
+// leanhunter:spec Version.Compare
 // SpecVersionComparePrecedence: for versions with a valid (or empty)
 // prerelease, Compare follows SemVer 2.0.0 precedence (spec item 11): core
 // numbers numerically, a prerelease below its release, prerelease identifiers
@@ -124,7 +124,7 @@ func SpecVersionComparePrecedence(v *Version, o *Version, ret int) bool {
 	}
 }
 
-// countersign:spec Version.Equal
+// leanhunter:spec Version.Equal
 // SpecVersionEqualIgnoresMetadataAndIsSymmetric: Equal is symmetric, treats
 // nil only as equal to nil, and two versions that differ only in build
 // metadata are equal.
@@ -138,7 +138,7 @@ func SpecVersionEqualIgnoresMetadataAndIsSymmetric(v *Version, o *Version, ret b
 	return ret == o.Equal(v)
 }
 
-// countersign:spec Collection.Less
+// leanhunter:spec Collection.Less
 // SpecCollectionLessIsStrictOrder: Less is irreflexive and asymmetric, and
 // Less(i, j) holds exactly when element j compares greater than element i.
 func SpecCollectionLessIsStrictOrder(c Collection, i int, j int, ret bool) bool {
@@ -157,7 +157,7 @@ func SpecCollectionLessIsStrictOrder(c Collection, i int, j int, ret bool) bool 
 	return ret == (c[j].Compare(c[i]) > 0)
 }
 
-// countersign:spec Version.IncPatchE
+// leanhunter:spec Version.IncPatchE
 // SpecVersionIncPatchENext: IncPatchE fails (returning the version unchanged)
 // exactly when a release patch is MaxUint64; otherwise it returns a release
 // with the same major and minor that is strictly greater than v: the same
@@ -185,7 +185,7 @@ func SpecVersionIncPatchENext(v Version, ret0 Version, ret1 error) bool {
 	return v.LessThan(&ret0)
 }
 
-// countersign:spec Version.IncMinorE
+// leanhunter:spec Version.IncMinorE
 // SpecVersionIncMinorENext: IncMinorE fails (returning v unchanged) exactly
 // when minor is MaxUint64; otherwise it returns major.(minor+1).0 with no
 // prerelease or metadata, strictly greater than v.
@@ -205,7 +205,7 @@ func SpecVersionIncMinorENext(v Version, ret0 Version, ret1 error) bool {
 	return v.LessThan(&ret0)
 }
 
-// countersign:spec Version.IncMajorE
+// leanhunter:spec Version.IncMajorE
 // SpecVersionIncMajorENext: IncMajorE fails (returning v unchanged) exactly
 // when major is MaxUint64; otherwise it returns (major+1).0.0 with no
 // prerelease or metadata, strictly greater than v.
@@ -225,7 +225,7 @@ func SpecVersionIncMajorENext(v Version, ret0 Version, ret1 error) bool {
 	return v.LessThan(&ret0)
 }
 
-// countersign:spec Version.SetPrerelease
+// leanhunter:spec Version.SetPrerelease
 // SpecVersionSetPrereleaseRoundTrip: an invalid prerelease is rejected; a
 // valid one is stored, the rest of the version is kept, and the new
 // Original() parses back to the same version.
@@ -253,7 +253,7 @@ func SpecVersionSetPrereleaseRoundTrip(v Version, prerelease string, ret0 Versio
 	return w.major == ret0.major && w.minor == ret0.minor && w.patch == ret0.patch && w.pre == prerelease && w.metadata == ret0.metadata
 }
 
-// countersign:spec Version.SetMetadata
+// leanhunter:spec Version.SetMetadata
 // SpecVersionSetMetadataKeepsPrecedence: an invalid metadata string is
 // rejected; a valid one is stored and does not change precedence (the result
 // is Equal to v and keeps its prerelease).
@@ -270,7 +270,7 @@ func SpecVersionSetMetadataKeepsPrecedence(v Version, metadata string, ret0 Vers
 	return ret0.Equal(&v) && v.Equal(&ret0)
 }
 
-// countersign:spec Version.MarshalJSON
+// leanhunter:spec Version.MarshalJSON
 // SpecVersionMarshalJSONRoundTrip: a version with valid prerelease and
 // metadata survives MarshalJSON followed by UnmarshalJSON.
 func SpecVersionMarshalJSONRoundTrip(v Version, ret0 []byte, ret1 error) bool {
@@ -293,7 +293,7 @@ func SpecVersionMarshalJSONRoundTrip(v Version, ret0 []byte, ret1 error) bool {
 	return w.major == v.major && w.minor == v.minor && w.patch == v.patch && w.pre == v.pre && w.metadata == v.metadata
 }
 
-// countersign:spec Version.MarshalText
+// leanhunter:spec Version.MarshalText
 // SpecVersionMarshalTextRoundTrip: a version with valid prerelease and
 // metadata survives MarshalText followed by UnmarshalText.
 func SpecVersionMarshalTextRoundTrip(v Version, ret0 []byte, ret1 error) bool {
@@ -316,7 +316,7 @@ func SpecVersionMarshalTextRoundTrip(v Version, ret0 []byte, ret1 error) bool {
 	return w.major == v.major && w.minor == v.minor && w.patch == v.patch && w.pre == v.pre && w.metadata == v.metadata
 }
 
-// countersign:spec Version.Value
+// leanhunter:spec Version.Value
 // SpecVersionValueScanRoundTrip: a version with valid prerelease and metadata
 // survives Value followed by Scan.
 func SpecVersionValueScanRoundTrip(v Version, ret0 driver.Value, ret1 error) bool {
@@ -339,7 +339,7 @@ func SpecVersionValueScanRoundTrip(v Version, ret0 driver.Value, ret1 error) boo
 	return w.major == v.major && w.minor == v.minor && w.patch == v.patch && w.pre == v.pre && w.metadata == v.metadata
 }
 
-// countersign:spec New
+// leanhunter:spec New
 // SpecNewRoundTripsThroughStrictParse: New stores every part, and when the
 // prerelease and metadata are valid its Original() is a strictly valid
 // semantic version that StrictNewVersion parses back to the same parts.
@@ -367,7 +367,7 @@ func SpecNewRoundTripsThroughStrictParse(major uint64, minor uint64, patch uint6
 	return s.major == major && s.minor == minor && s.patch == patch && s.pre == pre && s.metadata == metadata
 }
 
-// countersign:spec StrictNewVersion
+// leanhunter:spec StrictNewVersion
 // SpecStrictNewVersionAgreesWithNewVersion: a string StrictNewVersion accepts
 // is canonical (String() gives it back) and NewVersion parses it to the same
 // version, prerelease and metadata.
@@ -388,7 +388,7 @@ func SpecStrictNewVersionAgreesWithNewVersion(v string, ret0 *Version, ret1 erro
 	return n.Compare(ret0) == 0 && n.pre == ret0.pre && n.metadata == ret0.metadata
 }
 
-// countersign:spec MustParse
+// leanhunter:spec MustParse
 // SpecMustParseStringIsStrict: the String() of any version MustParse returns
 // is a strictly valid semantic version that parses back to the same version.
 func SpecMustParseStringIsStrict(v string, ret *Version) bool {
@@ -409,7 +409,7 @@ func SpecMustParseStringIsStrict(v string, ret *Version) bool {
 	return w.major == ret.major && w.minor == ret.minor && w.patch == ret.patch && w.pre == ret.pre && w.metadata == ret.metadata
 }
 
-// countersign:sequence Constraints.Check
+// leanhunter:sequence Constraints.Check
 // SeqConstraintOpsComplementary: for a single constraint version body (plain
 // version, partial version or wildcard) and any release version, "=" and
 // "!=", ">" and "<=", "<" and ">=" (and their aliases) give opposite answers.
@@ -440,7 +440,7 @@ func SeqConstraintOpsComplementary(body string, segs []uint64) bool {
 	return true
 }
 
-// countersign:sequence Constraints.Check
+// leanhunter:sequence Constraints.Check
 // SeqConstraintOpsComplementaryWithPrerelease: with IncludePrerelease set,
 // the complementary operator pairs still give opposite answers for
 // prerelease versions. An invalid or empty prerelease input is normalised to
@@ -476,7 +476,7 @@ func SeqConstraintOpsComplementaryWithPrerelease(body string, pre string, segs [
 	return true
 }
 
-// countersign:sequence Constraints.Check
+// leanhunter:sequence Constraints.Check
 // SeqCaretMatchesDocumentedRange: for release versions, ^A.B.C, ^A.B, ^A.B.x,
 // ^A and ^A.x accept exactly the documented ranges:
 // ^A.B.C (A>0) = >=A.B.C <A+1; ^0.B.C (B>0) = >=0.B.C <0.B+1; ^0.0.C = 0.0.C;
@@ -542,7 +542,7 @@ func SeqCaretMatchesDocumentedRange(a uint64, b uint64, c uint64, form int, segs
 	return true
 }
 
-// countersign:sequence Constraints.Check
+// leanhunter:sequence Constraints.Check
 // SeqTildeMatchesDocumentedRange: for release versions, ~A.B.C = >=A.B.C
 // <A.B+1.0; ~A.B and ~A.B.x = >=A.B.0 <A.B+1.0; ~A and ~A.x = >=A.0.0 <A+1.0.0.
 func SeqTildeMatchesDocumentedRange(a uint64, b uint64, c uint64, form int, segs []uint64) bool {
@@ -592,7 +592,7 @@ func SeqTildeMatchesDocumentedRange(a uint64, b uint64, c uint64, form int, segs
 	return true
 }
 
-// countersign:sequence Constraints.Check
+// leanhunter:sequence Constraints.Check
 // SeqWildcardMatchesEveryRelease: a bare wildcard (*, x or X) means any
 // version ("* is equivalent to >= 0.0.0", wildcards work for all operators),
 // so with "", "=", "~", "~>", "^", ">=", "=>", "<=" and "=<" it accepts every
@@ -624,7 +624,7 @@ func SeqWildcardMatchesEveryRelease(sel int, segs []uint64) bool {
 	return true
 }
 
-// countersign:sequence Constraints.Validate
+// leanhunter:sequence Constraints.Validate
 // SeqValidateAgreesWithCheck: for any parsed constraint and any version
 // (release or prerelease, IncludePrerelease on or off), Validate returns the
 // same verdict as Check, with no errors on success and at least one reason on
@@ -660,7 +660,7 @@ func SeqValidateAgreesWithCheck(c string, pre string, mask int, segs []uint64) b
 	return true
 }
 
-// countersign:sequence Constraints.UnmarshalText
+// leanhunter:sequence Constraints.UnmarshalText
 // SeqConstraintsTextRoundTrip: the text MarshalText produces for any parsed
 // constraint is accepted by UnmarshalText, and the result checks every
 // version (release or prerelease) the same way as the original.

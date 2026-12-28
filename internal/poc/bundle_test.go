@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/sandbox"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/sandbox"
 )
 
 const bundleModule = "module example.com/bundle\n\ngo 1.26.0\n"
@@ -213,7 +213,7 @@ func TestBundlePreparerRejectsIncompleteOrUnsafeArtifacts(t *testing.T) {
 // observations are spurious candidates, NOT confirmed defect/release evidence.
 func TestBundleReplaysAfterOriginalWorkspaceAndOverlayAreGone(t *testing.T) {
 	if sandbox.Mode() != sandbox.ModeBwrap {
-		if os.Getenv("COUNTERSIGN_REQUIRE_SANDBOX_TESTS") == "1" {
+		if os.Getenv("LEANHUNTER_REQUIRE_SANDBOX_TESTS") == "1" {
 			t.Fatal("portable bundle verification requires real isolation")
 		}
 		t.Skip("requires bubblewrap isolation; mandatory in the sandbox CI gate")
@@ -237,7 +237,7 @@ func TestBundleReplaysAfterOriginalWorkspaceAndOverlayAreGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(verdicts) != 1 || verdicts[0].Status != contract.VerdictSpurious ||
-		verdicts[0].Observed["ret"] != "7" || !strings.Contains(verdicts[0].Evidence.StdoutTail, "COUNTERSIGN_RESULT") {
+		verdicts[0].Observed["ret"] != "7" || !strings.Contains(verdicts[0].Evidence.StdoutTail, "LEANHUNTER_RESULT") {
 		t.Fatalf("initial public replay observation invalid: %+v", verdicts)
 	}
 	detached := filepath.Join(t.TempDir(), "detached bundle")
@@ -412,7 +412,7 @@ func TestBundleForModuleRootPackage(t *testing.T) {
 func TestReplayRefusesToDeleteCopiedHarness(t *testing.T) {
 	root, _, p, overlay := bundleFixture(t)
 	pkgDir := filepath.Join(root, "subject")
-	path := filepath.Join(pkgDir, "zz_countersign_poc_user_test.go")
+	path := filepath.Join(pkgDir, "zz_leanhunter_poc_user_test.go")
 	source := []byte("package subject\n// user-owned copied observation\n")
 	putBundleTestFile(t, path, source)
 	_, _, _, _, _, err := runBatch(root, pkgDir, "subject", p.target.Package, []*prepared{p}, overlay)

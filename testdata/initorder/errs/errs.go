@@ -2,7 +2,7 @@
 // initializer (examples/initorder).
 package errs
 
-import "github.com/fooexec/countersign/testdata/initorder/table"
+import "github.com/fooexec/leanhunter/testdata/initorder/table"
 
 // E is an error with a status code and its message.
 type E struct {

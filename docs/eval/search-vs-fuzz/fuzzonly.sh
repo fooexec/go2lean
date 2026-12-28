@@ -13,8 +13,8 @@ while [ "$mod" != "$root" ] && [ ! -f "$mod/go.mod" ]; do mod=$(dirname "$mod");
 gf="-mod=mod -vet=off"; [ -f "$root/go.work" ] && gf="-vet=off"
 ws=$B/ws/fz-$id; rm -rf "$ws"; mkdir -p "$ws"; cp -r "$R/$id/ws/"* "$ws/"
 s=$(date +%s)
-(cd "$mod" && GOFLAGS="$gf" timeout 900 $B/tool/countersign fuzz -fuzztime 5m -workspace "$ws" -module . "$pkg") > "$R/$id/B.log" 2>&1
+(cd "$mod" && GOFLAGS="$gf" timeout 900 $B/tool/leanhunter fuzz -fuzztime 5m -workspace "$ws" -module . "$pkg") > "$R/$id/B.log" 2>&1
 echo "rc=$? secs=$(( $(date +%s)-s ))" > "$R/$id/B.time"
-rm -rf "$R/$id/fuzz-testdata"; cp -r "$ws/fuzz/testdata" "$R/$id/fuzz-testdata" 2>/dev/null; cp "$ws/fuzz/zz_countersign_fuzz_test.go" "$R/$id/" 2>/dev/null
+rm -rf "$R/$id/fuzz-testdata"; cp -r "$ws/fuzz/testdata" "$R/$id/fuzz-testdata" 2>/dev/null; cp "$ws/fuzz/zz_leanhunter_fuzz_test.go" "$R/$id/" 2>/dev/null
 rm -rf "$ws"
 echo "$id B:$(cat $R/$id/B.time)"

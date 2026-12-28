@@ -68,7 +68,7 @@ package is translated from source, not only a list of 22. On the audit
 that lifts the complete share from 71.8% to 74.4% (every package, boundary
 importers included: 75.9%). It became the default once fourteen real
 projects gave the same findings in the same time with it;
-`COUNTERSIGN_STD_ALL=0` keeps to the list. The data and the
+`LEANHUNTER_STD_ALL=0` keeps to the list. The data and the
 project-by-project details are in [std-translation.md](std-translation.md).
 
 ## The language gaps (3.4%)

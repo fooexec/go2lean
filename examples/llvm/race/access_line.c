@@ -12,14 +12,14 @@
  * frontend puts an Instr.loc before an access whose line is not its
  * block's last one.
  */
-#include "csn.h"
+#include "lht.h"
 
-static csn_mutex_t mu;
+static lht_mutex_t mu;
 static int x;
 
 static void op(void) {
-  csn_mutex_lock(&mu);
-  csn_mutex_unlock(&mu);
+  lht_mutex_lock(&mu);
+  lht_mutex_unlock(&mu);
 }
 
 static void set_x(int v) {
@@ -39,12 +39,12 @@ static void *reader(void *arg) {
 }
 
 int main(void) {
-  csn_thread_t a, b;
+  lht_thread_t a, b;
 
-  csn_mutex_init(&mu);
-  csn_thread_create(&a, writer, 0);
-  csn_thread_create(&b, reader, 0);
-  csn_thread_join(&a);
-  csn_thread_join(&b);
+  lht_mutex_init(&mu);
+  lht_thread_create(&a, writer, 0);
+  lht_thread_create(&b, reader, 0);
+  lht_thread_join(&a);
+  lht_thread_join(&b);
   return 0;
 }

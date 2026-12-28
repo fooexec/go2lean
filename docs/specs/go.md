@@ -2,9 +2,9 @@
 
 ## Applies to
 
-Go only. The binding is countersign's own: spec functions marked
-`countersign:spec` or `countersign:sequence`, searched in the model and fuzzed by
-`countersign fuzz` (Go's fuzzer), with every finding replayed as a
+Go only. The binding is leanhunter's own: spec functions marked
+`leanhunter:spec` or `leanhunter:sequence`, searched in the model and fuzzed by
+`leanhunter fuzz` (Go's fuzzer), with every finding replayed as a
 `go test`. These properties are built in. The templates generate them
 without a spec, and the agent adds sequence specs that drive the
 package's API to them.
@@ -58,6 +58,6 @@ the documentation names, are not counted.
 ## The general properties in Go
 
 The general properties ([README](README.md)) need nothing language
-specific: the agent writes them as `countersign:sequence` specs over
+specific: the agent writes them as `leanhunter:sequence` specs over
 `net/http` (or the framework's request type), and Go's fuzzer and the
 model's search check them.

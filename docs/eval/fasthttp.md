@@ -6,7 +6,7 @@ family (path traversal). [valyala/fasthttp](https://github.com/valyala/fasthttp)
 (23k stars, actively maintained; `normalizePath` was reworked as recently
 as PRs #2453, #2526, #2392). On the default branch `master` at `7b1ac76`.
 
-`countersign agent -guidance <path-normalization> -module fasthttp
+`leanhunter agent -guidance <path-normalization> -module fasthttp
 github.com/valyala/fasthttp` drives `URI.Parse` from five sequence specs:
 `SeqPathNormalized` (no `.`/`..`/`//` in the output), `SeqPathIdempotent`,
 `SeqRequestURIRoundTrip`, `SeqPathEncodedDotsNoEscape`, and

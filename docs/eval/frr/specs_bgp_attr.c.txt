@@ -1,5 +1,5 @@
-/* Written by countersign agent: specs for bgp_attr.c. */
-#include "/tmp/claude-0/-home-user-countersign/ee7cf21a-6213-5368-bb25-e23bc663a0ba/scratchpad/frr-src/frr/bgpd/bgp_attr.c"
+/* Written by leanhunter agent: specs for bgp_attr.c. */
+#include "/tmp/claude-0/-home-user-leanhunter/ee7cf21a-6213-5368-bb25-e23bc663a0ba/scratchpad/frr-src/frr/bgpd/bgp_attr.c"
 
 #include <stdint.h>
 #include <string.h>
@@ -32,7 +32,7 @@ static void spec_setup(void)
 	qobj_init();
 	cmd_init(0);
 	bgp_vty_init();
-	master = event_master_create("countersign spec");
+	master = event_master_create("leanhunter spec");
 	bgp_master_init(master, BGP_SOCKET_SNDBUF_SIZE, list_new());
 	vrf_init(NULL, NULL, NULL, NULL);
 	bgp_option_set(BGP_OPT_NO_LISTEN);
@@ -80,7 +80,7 @@ static uint8_t *spec_load_stream(const uint8_t *d, size_t n, const uint8_t *tail
  * the accept/reject decision of bgp_mp_reach_parse() must equal that of
  * bgp_attr_nexthop_valid() for the same address (next hop length 4 and VPN 12).
  */
-__attribute__((annotate("countersign:spec"))) int
+__attribute__((annotate("leanhunter:spec"))) int
 spec_mpreach_martian_nexthop(uint8_t nh_sel, uint8_t vpn, uint8_t allow)
 {
 	static const uint8_t tab[12][4] = {
@@ -167,7 +167,7 @@ static int nhc_tlvs_ok(const uint8_t *p, size_t len)
  * withdraw, leaves no NHC behind and does not read beyond the attribute
  * (bytes of the rest of the UPDATE follow it in the stream).
  */
-__attribute__((annotate("countersign:spec"))) int
+__attribute__((annotate("leanhunter:spec"))) int
 spec_nhc_tlv_bounds(uint8_t fix, uint8_t ntlv, uint8_t vlen, uint8_t over, uint8_t trail,
 		    uint8_t extra)
 {
@@ -281,7 +281,7 @@ static int c7_intern(struct attr *w, int n, const uint8_t *ty, const uint8_t *ln
  * releasing every interned attribute must not touch freed memory and must
  * leave no attribute behind.
  */
-__attribute__((annotate("countersign:spec"))) int
+__attribute__((annotate("leanhunter:spec"))) int
 spec_attr_intern_encap_refs(uint8_t adj_first, uint8_t ncopies, uint8_t nsub, uint8_t t0,
 			    uint8_t t1, uint8_t chg, uint8_t rev)
 {

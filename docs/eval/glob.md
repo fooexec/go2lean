@@ -1,8 +1,8 @@
 # Blind evaluation 2: gobwas/glob
 
-The second run of countersign on a codebase it was not built on, after the
+The second run of leanhunter on a codebase it was not built on, after the
 first (docs/eval/semver.md) and the fixes that followed it. This page is
-the protocol, committed before countersign runs on the target; the results
+the protocol, committed before leanhunter runs on the target; the results
 section is added afterwards and the protocol is not edited after the run
 starts.
 
@@ -16,7 +16,7 @@ from both earlier targets (a pattern compiler and matcher, several
 packages), uses almost no `reflect` or `unsafe`, and has one Go fuzz
 target, `FuzzMatchRegexp`, a differential property (a glob against the
 regexp it translates to). Its matcher builds regexps at run time, which
-countersign's regexp model does not cover (constant patterns only): the run
+leanhunter's regexp model does not cover (constant patterns only): the run
 shows what that limit costs.
 
 Nobody involved has read its issue tracker or changelog before the run;
@@ -24,25 +24,25 @@ its source was read only to choose it (size, packages, fuzz target).
 
 ## Tool
 
-countersign frozen at the commit that adds this page (Go 1.24.7, Lean
-v4.35.0), built once into a separate binary. Work on countersign continues
+leanhunter frozen at the commit that adds this page (Go 1.24.7, Lean
+v4.35.0), built once into a separate binary. Work on leanhunter continues
 during the run on later commits; the run uses only the frozen binary.
 Model gaps, crashes and wrong verdicts are logged as tool issues and
 fixed afterwards; a rerun after fixes is reported separately.
 
 ## Arms
 
-A. **countersign run.** `countersign run -deps ./...` on the module with the
+A. **leanhunter run.** `leanhunter run -deps ./...` on the module with the
    default options: template properties, and the package's fuzz target
    read as a spec (`-fuzz-specs`, on by default).
 
-B. **Agent.** `countersign agent` on each package with exported functions
+B. **Agent.** `leanhunter agent` on each package with exported functions
    (the root and `syntax`), dependencies modelled by default, with a
-   Claude model as the spec writer through `-llm mock`: each prompt countersign
+   Claude model as the spec writer through `-llm mock`: each prompt leanhunter
    writes is answered by a fresh subagent that sees only that prompt, with
    no web access, no other files and no tools that run code. Proposal
-   round, repair rounds as countersign asks for them, report round. After the
-   pipeline, countersign hands every spec to `go test -fuzz` for 30 seconds
+   round, repair rounds as leanhunter asks for them, report round. After the
+   pipeline, leanhunter hands every spec to `go test -fuzz` for 30 seconds
    (the agent's default `-fuzztime`).
 
 C. **Native fuzzing baseline.** `go test -fuzz=FuzzMatchRegexp` for 10
@@ -67,14 +67,14 @@ after the run.
 
 ## Results
 
-Run on 2026-10-23 with countersign `3143cc8`, as the protocol above says, on
+Run on 2026-10-23 with leanhunter `3143cc8`, as the protocol above says, on
 a 4-core machine. A and C ran alone; B's runs overlapped part of the time
-with countersign regression runs on the same machine, which lowers its
+with leanhunter regression runs on the same machine, which lowers its
 fuzzing step's execution counts (no other outcome depends on speed).
 
 ### Summary
 
-| | A: `countersign run` | B: agent (`syntax` + root) | C: Go fuzz, `FuzzMatchRegexp` |
+| | A: `leanhunter run` | B: agent (`syntax` + root) | C: Go fuzz, `FuzzMatchRegexp` |
 |---|---|---|---|
 | properties | 82 (81 templates + the imported fuzz target) | round 1: 28 specs (14 + 14), round 2: 33 (17 + 16), with the templates | 1 target |
 | time | 37 s | 391 s + 290 s for both rounds and fuzzing, 4 LLM calls | 131 s (stopped at its first failure) |
@@ -92,18 +92,18 @@ searched (open and closed issues and pull requests, 2026-10-23):
    would reach the second star earlier, which the reset assumes cannot
    happen. **New.** Found by the round-2 report, by reading the source;
    its spec for it (`SeqStarAltStar`) is right (it fails on its own
-   example) but no search found an input: none in countersign's 1,848 random
+   example) but no search found an input: none in leanhunter's 1,848 random
    trials, none in 60 s of Go fuzzing.
 2. **A class with an escaped `-` does not compile**: `[\-]` is a syntax
    error ("unexpected end of input"), though the grammar says `\` c
    matches c inside a class and `-` is literal in a set. `fetchRange`
    peeks for `-` after reading the `\` and takes the `\` as a range's low
    end. **New.** Found by Go's fuzzer on `SeqMatchAgreesWithReference`
-   (round 1); countersign's search found it too after the fixes below.
+   (round 1); leanhunter's search found it too after the fixes below.
 3. **A `}` outside a group compiles as a literal**, though the grammar
    excludes `}` from literal characters (`unexpected }`, `a}b`); the
    parser's own "unexpected `}`" error never fires, because the lexer
-   emits the byte as text. **New**, minor. Found by countersign's search on
+   emits the byte as text. **New**, minor. Found by leanhunter's search on
    `SpecCompileBraceBalance` (round 1), confirmed.
 4. **A separator that is not a valid rune**: `*` treats it as U+FFFD
    (`sepStr = string(sep)`, searched with `strings.IndexAny`, which reads
@@ -115,19 +115,19 @@ searched (open and closed issues and pull requests, 2026-10-23):
    `"\\\xff"` reports "trailing backslash", `"[\xff"` "unexpected end of
    input" (`errorf` overwrites `l.err`). **New**, minor. Found by the
    round-1 report reading the source; its round-2 spec
-   (`SeqInvalidUTF8IsReported`) was confirmed by countersign's search.
+   (`SeqInvalidUTF8IsReported`) was confirmed by leanhunter's search.
 6. **`Lexer.Offset` after a `[` is the end of the class**, not "right
    after the most recently returned token" as documented (the whole class
    is lexed at once); error offsets point past the class. **New**, minor.
    Found by Go's fuzzer (round 1, on `[]`, three specs);
-   `SeqOffsetRightAfterRangeOpen` (round 2) confirmed by countersign.
+   `SeqOffsetRightAfterRangeOpen` (round 2) confirmed by leanhunter.
 7. **`QuoteMeta` does not escape `,`**, so a quoted string with a comma
    splits into alternatives inside `{...}`. **Known**: issue #78 (open,
    reported on the same commit by another property-based testing tool),
    pull requests #79, #80. Triaged before the search as by design
    (`IsSpecial`'s doc says `,` is not special); the tracker counts it as a
    bug. Found by Go's fuzzer on `SeqAlternativesExact` (round 1) and by
-   countersign's search after the fixes (`SeqQuotedGroupMatchesItself`).
+   leanhunter's search after the fixes (`SeqQuotedGroupMatchesItself`).
 
 Not counted: the lexer does not report the empty class `[]` (the parser
 does: "could not parse range"), while `TokenType`'s doc says the lexer
@@ -144,7 +144,7 @@ does not). Found by C: glob's fuzz target compares `Match` with the
 `regexp` it translates the pattern to, and on `{{a,A}0,A}` the regexp is
 wrong, not glob.
 
-### A: `countersign run`
+### A: `leanhunter run`
 
 82 properties in 37 s. 20 counterexamples: 12 confirmed, 8 spurious.
 
@@ -201,13 +201,13 @@ failure first).
 - **The most serious bug was found by reading, not by search.** Bug 1
   (a wrong match on a valid pattern) was reasoned out of the source in a
   report round, and the spec written for it is right, but neither
-  countersign's search nor Go's fuzzer reached the input. The agent wrote the
+  leanhunter's search nor Go's fuzzer reached the input. The agent wrote the
   failing input in the spec's comment: a spec writer should be able to
   give the search its seeds (tool issue 6).
-- **Go's fuzzer on the agent's specs was quicker than countersign's search in
-  the frozen run** (bugs 2, 4, 6, 7 in seconds), because countersign's model
+- **Go's fuzzer on the agent's specs was quicker than leanhunter's search in
+  the frozen run** (bugs 2, 4, 6, 7 in seconds), because leanhunter's model
   had three gaps that made most lexing and matching runs spurious. After
-  the fixes, countersign's search finds 2, 3, 5, 6 and 7 itself and the
+  the fixes, leanhunter's search finds 2, 3, 5, 6 and 7 itself and the
   fuzzer 2, 4 and 7: they overlap and each finds one the other does not.
 - **The package's own fuzz target found a bug in the standard library**
   (known and fixed upstream), not in glob: a differential oracle is only
@@ -243,11 +243,11 @@ The agent's spec files (round 2) and reports are in [`glob/`](glob/).
 
 ## Rerun after the fixes (not part of the frozen run)
 
-Issues 1 to 4 fixed afterwards (countersign, the commit that adds this
+Issues 1 to 4 fixed afterwards (leanhunter, the commit that adds this
 section), each generic and covered by an example package and the
 regression gate; then the agent's round-2 spec files of both packages
-run again with `countersign run -deps github.com/gobwas/glob/...` (no LLM
-calls) and `countersign fuzz` (60 s per spec). Not comparable to the frozen
+run again with `leanhunter run -deps github.com/gobwas/glob/...` (no LLM
+calls) and `leanhunter fuzz` (60 s per spec). Not comparable to the frozen
 run as a measurement: the tool was changed after looking at this target.
 
 142 s. 23 counterexamples: 20 confirmed, 3 spurious (issues 5 and 7, and

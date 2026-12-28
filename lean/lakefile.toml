@@ -1,15 +1,15 @@
-name = "countersign"
+name = "leanhunter"
 version = "0.1.0"
-defaultTargets = ["Countersign"]
+defaultTargets = ["LeanHunter"]
 
 # The core: the SSA semantics, the GoSSA dialect and the search engines.
 # Generated models are not part of it: each workspace is a lake project of
-# its own (written by countersign, `<workspace>/lean`) that requires this one by
+# its own (written by leanhunter, `<workspace>/lean`) that requires this one by
 # path, holds its models and links the search driver, so workspaces build
 # and run side by side.
 # No roots, only globs: a library owns every module its roots prefix, and
-# the default root `Countersign` would claim the workspaces' Countersign.Generated.*.
+# the default root `LeanHunter` would claim the workspaces' LeanHunter.Generated.*.
 [[lean_lib]]
-name = "Countersign"
+name = "LeanHunter"
 roots = []
-globs = ["Countersign", "Countersign.SSA.+", "Countersign.Dialect.+", "Countersign.Proof.+", "Countersign.Hang", "Countersign.Search", "Countersign.Driver"]
+globs = ["LeanHunter", "LeanHunter.SSA.+", "LeanHunter.Dialect.+", "LeanHunter.Proof.+", "LeanHunter.Hang", "LeanHunter.Search", "LeanHunter.Driver"]

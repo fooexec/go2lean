@@ -2,7 +2,7 @@ package phonenumbers
 
 import "strconv"
 
-// countersign:sequence Parse
+// leanhunter:sequence Parse
 // SeqParseExtension: Parse "Parses a string and returns it in proto buffer
 // format"; PhoneNumber.Extension holds the extension, "a series of numbers
 // with a maximum length of 40 digits". Reference: Google libphonenumber's

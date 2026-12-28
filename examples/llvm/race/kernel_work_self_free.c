@@ -7,7 +7,7 @@
  */
 #include <stdlib.h>
 
-#include "csn_kernel.h"
+#include "lht_kernel.h"
 
 struct req {
   int n;
@@ -29,12 +29,12 @@ static void *submit(void *arg) {
 }
 
 int main(void) {
-  csn_thread_t t;
+  lht_thread_t t;
   struct req *r = calloc(1, sizeof *r);
 
   INIT_WORK(&r->w, req_work);
-  csn_thread_create(&t, submit, r);
-  csn_thread_join(&t);
-  csn_work_drain();
+  lht_thread_create(&t, submit, r);
+  lht_thread_join(&t);
+  lht_work_drain();
   return 0;
 }

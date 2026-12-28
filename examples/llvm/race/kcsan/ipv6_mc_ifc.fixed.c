@@ -2,7 +2,7 @@
  * lock-discipline specs in kcsan.locks hold here and are violated in
  * ipv6_mc_ifc.c (#410).
  */
-#include "../csn_kernel.h"
+#include "../lht_kernel.h"
 
 struct inet6_dev {
   struct mutex mc_lock;
@@ -41,12 +41,12 @@ static void *work_thread(void *arg) {
 }
 
 int main(void) {
-  csn_thread_t a, b;
+  lht_thread_t a, b;
 
   mutex_init(&idev.mc_lock);
-  csn_thread_create(&a, down_thread, 0);
-  csn_thread_create(&b, work_thread, 0);
-  csn_thread_join(&a);
-  csn_thread_join(&b);
+  lht_thread_create(&a, down_thread, 0);
+  lht_thread_create(&b, work_thread, 0);
+  lht_thread_join(&a);
+  lht_thread_join(&b);
   return idev.mc_ifc_count;
 }

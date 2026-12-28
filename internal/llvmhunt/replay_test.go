@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/contract"
-	llvmfe "github.com/fooexec/countersign/internal/frontend/llvm"
+	"github.com/fooexec/leanhunter/internal/contract"
+	llvmfe "github.com/fooexec/leanhunter/internal/frontend/llvm"
 )
 
 // A counterexample of the program's own main replays the source's main,
@@ -67,7 +67,7 @@ func TestFuzzHarnessMain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(h, "countersign_source_main()") {
-		t.Errorf("the fuzz target does not call countersign_source_main:\n%s", h)
+	if !strings.Contains(h, "leanhunter_source_main()") {
+		t.Errorf("the fuzz target does not call leanhunter_source_main:\n%s", h)
 	}
 }
