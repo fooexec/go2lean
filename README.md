@@ -264,6 +264,7 @@ large arrays updated in place it also finds k016 at the default budget
 | [Property catalog](docs/specs/README.md) | Security properties written once (redirect, CORS, path normalization, C memory safety...), checked on any project |
 | [Releases](docs/releases/README.md) | Weekly releases (Sundays) and the [changelog](CHANGELOG.md) |
 | [Pipeline & specs](docs/pipeline.md) | Model construction, search, replay, spec examples |
+| [Workspace contract](docs/contract.md) | The JSON records each stage reads and writes, and what is missing before they are a versioned contract |
 | [Spec skill](.claude/skills/leanhunter-spec/SKILL.md) | For an agent: what to check in a repo, which oracle, reading verdicts, the model-gap ledger |
 | [Go support](docs/reference.md#supported-go-subset) | Supported constructs and library models |
 | [Semantics](docs/semantics.md) | How faithfully the model follows Go |

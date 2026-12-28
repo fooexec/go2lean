@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/oldname"
 	"github.com/fooexec/leanhunter/internal/pipeline"
 	"github.com/fooexec/leanhunter/internal/repo"
 )
@@ -19,6 +20,9 @@ func main() {
 	}
 	limitMemory()
 	startMemProfile()
+	for _, v := range oldname.Env(os.Environ()) {
+		fmt.Fprintf(os.Stderr, "leanhunter: %s is no longer read (the tool was renamed leanhunter)\n", v)
+	}
 	var err error
 	switch os.Args[1] {
 	case "version", "-version", "--version":
