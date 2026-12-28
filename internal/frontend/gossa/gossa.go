@@ -36,6 +36,7 @@ import (
 
 	"github.com/fooexec/leanhunter/internal/contract"
 	"github.com/fooexec/leanhunter/internal/ir"
+	"github.com/fooexec/leanhunter/internal/oldname"
 	"github.com/fooexec/leanhunter/internal/ssaout"
 )
 
@@ -169,6 +170,9 @@ func TranslateAllOpts(dir string, opts Options, patterns ...string) ([]*ir.Prog,
 	pkgs := selectVariant(loaded, opts.Tests)
 	if len(pkgs) == 0 {
 		return nil, "", fmt.Errorf("patterns %s matched no packages", strings.Join(patterns, " "))
+	}
+	if err := oldDirectives(pkgs); err != nil {
+		return nil, "", err
 	}
 	sort.Slice(pkgs, func(i, j int) bool { return pkgs[i].PkgPath < pkgs[j].PkgPath })
 	build := ssautil.Packages
@@ -11985,6 +11989,24 @@ func GoName(s string) string {
 		return s[i+1:]
 	}
 	return s
+}
+
+// oldDirectives refuses a package whose comments spell a directive with
+// the tool's old name (go2lean:spec, countersign:sequence, ...): without
+// this, its specs would be skipped without a word.
+func oldDirectives(pkgs []*packages.Package) error {
+	for _, pkg := range pkgs {
+		for _, file := range pkg.Syntax {
+			for _, cg := range file.Comments {
+				for _, c := range cg.List {
+					if old, now, ok := oldname.Directive(c.Text); ok {
+						return oldname.DirectiveError(pkg.Fset.Position(c.Pos()).String(), old, now)
+					}
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // withoutTestHelpers drops the functions of the package's _test.go files

@@ -10,7 +10,9 @@ Renamed from go2lean to leanhunter (#480, which named it countersign, and #481):
 (`LeanHunter`, `LeanHunterLLVM`), the spec directives (`leanhunter:spec`,
 `leanhunter:sequence`, ...), the environment variables (`LEANHUNTER_*`)
 and the C shims (`lht.h`, `lht_kernel.h`, `LHT_*`, `lht_*`). The old names
-are not accepted. Entries below keep the name of their time.
+are not accepted: a spec directive spelled with one (`go2lean:spec`,
+`countersign:sequence`, ...) is an error naming its new spelling, and a
+`GO2LEAN_*` or `COUNTERSIGN_*` variable a warning. Entries below keep the name of their time.
 
 ## v0.1.3 (2026-11-22)
 

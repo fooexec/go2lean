@@ -443,3 +443,23 @@ func TestBlankParamsDistinct(t *testing.T) {
 	}
 	t.Fatal("Pick not translated")
 }
+
+// TestOldDirectiveRefused: a spec spelled with the tool's old name is an
+// error naming the new spelling, not a spec skipped without a word.
+func TestOldDirectiveRefused(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod":       "module example.com/m\n\ngo 1.22\n",
+		"m.go":         "package m\n\nfunc F(n int) int { return n * 2 }\n",
+		"spec_test.go": "package m\n\n// go2lean:spec F\nfunc SpecF(n, ret int) bool { return ret == n+n }\n",
+	}
+	for name, src := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, _, err := TranslateAllOpts(dir, Options{}, ".")
+	if err == nil || !strings.Contains(err.Error(), `"leanhunter:spec"`) || !strings.Contains(err.Error(), "spec_test.go:3") {
+		t.Fatalf("err = %v, want the old directive named at spec_test.go:3 with its new spelling", err)
+	}
+}

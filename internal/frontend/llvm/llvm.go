@@ -21,6 +21,8 @@ import (
 	"strings"
 
 	"tinygo.org/x/go-llvm"
+
+	"github.com/fooexec/leanhunter/internal/oldname"
 )
 
 // Available says whether this binary was built with the LLVM frontend.
@@ -112,7 +114,7 @@ type Options struct {
 // specFuncs are the functions llvm.global.annotations marks
 // "leanhunter:spec" (clang's __attribute__((annotate(...)))): each entry is
 // { ptr @f, ptr @.str, ptr @file, i32 line, ptr args }.
-func specFuncs(m llvm.Module) map[string]bool {
+func specFuncs(m llvm.Module, oldErr *error) map[string]bool {
 	out := map[string]bool{}
 	g := m.NamedGlobal("llvm.global.annotations")
 	if g.IsNil() {
@@ -135,8 +137,11 @@ func specFuncs(m llvm.Module) map[string]bool {
 		if init.IsNil() || !init.IsConstantString() {
 			continue
 		}
-		if a := strings.TrimRight(init.ConstGetAsString(), "\x00"); a == "leanhunter:spec" || strings.HasPrefix(a, "leanhunter:spec ") {
+		a := strings.TrimRight(init.ConstGetAsString(), "\x00")
+		if a == "leanhunter:spec" || strings.HasPrefix(a, "leanhunter:spec ") {
 			out[fn.Name()] = true
+		} else if old, now, ok := oldname.Directive(a); ok && *oldErr == nil {
+			*oldErr = oldname.DirectiveError(fn.Name(), old, now)
 		}
 	}
 	return out
@@ -287,7 +292,11 @@ func Load(path string, opts Options) (*Model, error) {
 	for k, name := range synth {
 		l.fids[name] = len(defs) + k
 	}
-	specs := specFuncs(m)
+	var oldErr error
+	specs := specFuncs(m, &oldErr)
+	if oldErr != nil {
+		return nil, oldErr
+	}
 	model := &Model{}
 	var b strings.Builder
 	var names []string
