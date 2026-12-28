@@ -92,13 +92,9 @@ func readAll[T any](dir string) ([]T, error) {
 	sort.Strings(matches)
 	var out []T
 	for _, m := range matches {
-		b, err := os.ReadFile(m)
-		if err != nil {
-			return nil, err
-		}
 		var v T
-		if err := json.Unmarshal(b, &v); err != nil {
-			return nil, fmt.Errorf("%s: %w", m, err)
+		if err := contract.ReadRecord(m, &v); err != nil {
+			return nil, err
 		}
 		out = append(out, v)
 	}
