@@ -16,13 +16,13 @@ func TestRewriteCompiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pkg := "github.com/fooexec/go2lean/examples/conc"
+	pkg := "github.com/fooexec/countersign/examples/conc"
 	files, err := Rewrite(root, pkg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	src := string(files["timeouts.go"])
-	for _, want := range []string{`go2leanGate("recv")`, "go2leanGoCall(", `go2leanGate("select")`, "go2leanPick(", "go2leanWithTimeout(", "go2leanAfter(", "go2leanCondWait(", `go2leanCall0("unlock"`} {
+	for _, want := range []string{`countersignGate("recv")`, "countersignGoCall(", `countersignGate("select")`, "countersignPick(", "countersignWithTimeout(", "countersignAfter(", "countersignCondWait(", `countersignCall0("unlock"`} {
 		if !strings.Contains(src, want) {
 			t.Errorf("rewritten timeouts.go lacks %s", want)
 		}

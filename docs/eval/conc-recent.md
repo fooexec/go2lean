@@ -1,4 +1,4 @@
-# Evaluation 7: recent concurrency bugs, go2lean against Go's own tools
+# Evaluation 7: recent concurrency bugs, countersign against Go's own tools
 
 Issue #37 asks what the Lean model adds over simpler ways of finding
 defects. For functional defects, Go's fuzzer did as well or better on the
@@ -52,8 +52,8 @@ panic.
 All on the same 4-core machine, one case at a time, arms one after the
 other.
 
-- **A, go2lean.** `go2lean run -tests -run '^<Test>$' -budget 300` on the
-  test's package, at the parent commit, with the go2lean of the commit that
+- **A, countersign.** `countersign run -tests -run '^<Test>$' -budget 300` on the
+  test's package, at the parent commit, with the countersign of the commit that
   adds this page. Found: a confirmed verdict whose kind (deadlock, leak,
   race, panic) is the defect's.
 - **B, Go's tools.** The test binary built with `-race`, the test function
@@ -68,14 +68,14 @@ has without new tools.
 ## Scoring
 
 A finding counts when it does not occur at the fix commit:
-- for A, the counterexample is replayed there (`go2lean poc`);
+- for A, the counterexample is replayed there (`countersign poc`);
 - for B, the test is run there again for the same budget.
 
 Per case and arm: found or not, and the time to the first finding.
 Reported:
 - found by A only, by B only, by both, by neither;
 - the same split for observed and forced cases;
-- for A's misses, the model gap (`go2lean-spec/scripts/gaps.go`);
+- for A's misses, the model gap (`countersign-spec/scripts/gaps.go`);
 - for B's misses, how rare the schedule is (the forced cases).
 
 The claim to test: the model's search over schedules finds defects that
@@ -100,7 +100,7 @@ tool find the defect before anyone wrote a test for it?
 
 - Both arms run at the parent commit **without** the fix's test files and
   without the screener's tests (`custom/`).
-- **A, go2lean:** `go2lean run -tests -budget 60` on the package: its
+- **A, countersign:** `countersign run -tests -budget 60` on the package: its
   existing tests and the `no_panic` templates of its exported functions
   and methods, with a 20-minute limit per case.
 - **B, Go's tools:** the package's existing tests, `go test -race
@@ -118,7 +118,7 @@ The cases with in-process loopback networking (6) are reported apart.
 The first amended design was started on 7 cases (k001 to k014) and
 stopped. Neither arm found a defect, for reasons that would hold for the
 other cases too:
-- `go2lean run -tests` did not finish on these packages: it hit the
+- `countersign run -tests` did not finish on these packages: it hit the
   20-minute limit in most cases and ran out of memory in one (#45). Its
   `no_panic` templates call one function at a time, so they never run two
   methods of one object concurrently.
@@ -131,7 +131,7 @@ So that run measured whether a test exercising the defect exists, not
 what either search adds. The design now follows evaluation 5: both arms
 search the same program, and only the search differs.
 
-- **Harness.** For each case, one `go2lean:sequence` function in a test
+- **Harness.** For each case, one `countersign:sequence` function in a test
   file of the package at the parent commit (`conc-recent/harness/`): it
   builds one object the way a user would, runs two of its methods
   concurrently (three where the defect needs three parties), takes small
@@ -143,18 +143,18 @@ search the same program, and only the search differs.
   together, so the harness points at the defect's area. Both arms get the
   same harness; what is measured is the search over inputs and
   schedules, not finding the area.
-- **A, go2lean:** `go2lean run -deps -specs-only -budget 300` on the
+- **A, countersign:** `countersign run -deps -specs-only -budget 300` on the
   harness's package, with the frozen tool. Found: a confirmed
   counterexample (a race, a deadlock, a panic or a false result). A
   counterexample the replay did not reproduce (spurious) is not a find; it
   is counted apart, with its kind, since the defect may still be real.
-- **B, Go's fuzzer:** `go2lean fuzz -fuzztime 10m` on the property A
+- **B, Go's fuzzer:** `countersign fuzz -fuzztime 10m` on the property A
   recorded (the same harness), with `GOFLAGS=-race`. Found: a failing
   input. Go's fuzzer does not check for leaked goroutines, so B finds a
   leak only if it makes the run fail.
 - **Scoring** (`conc-recent/score8.sh`). Each arm's failing input is
   tried at the fix commit with the same harness: A's counterexample is
-  replayed with `go2lean poc` (repeated `-race` runs and the model's
+  replayed with `countersign poc` (repeated `-race` runs and the model's
   schedule), B's failing input is run 20 times under `-race`. It counts
   when it does not fail there and the parent's report is of the defect's
   kind, checked by reading it. The runner is `conc-recent/run8.sh`; the 25
@@ -183,7 +183,7 @@ adjustments (`run8b.sh`), the scorer (`score8.sh`) and the ledger script
 
 | | cases |
 |---|---|
-| found by A (go2lean) | 6: four races (k001, k017, k030, k031), two deadlocks (k015, k047) |
+| found by A (countersign) | 6: four races (k001, k017, k030, k031), two deadlocks (k015, k047) |
 | found by B (Go's fuzzer, `-race`) | 22 |
 | both | 6 |
 | A only | 0 |
@@ -247,9 +247,9 @@ Two tool bugs surfaced too:
 
 On recent concurrency bugs, with the same harness for both, Go's fuzzer
 under the race detector found almost everything (22 of 25), including
-most of the rare schedules. go2lean found 6, all also found by the fuzzer.
+most of the rare schedules. countersign found 6, all also found by the fuzzer.
 The hypothesis, that a search over schedules finds what repeated runs do
-not, is not supported at go2lean's current state: its schedule search
+not, is not supported at countersign's current state: its schedule search
 never got the chance, because the model of the code around each bug
 (sockets, atomics, untranslated standard library, fuel) failed first. The
 next work is that model (the roadmap, #53). This evaluation is rerun with
@@ -419,7 +419,7 @@ Per case: the "rerun 3" and "rerun 4" columns of [results-rerun.tsv](conc-recent
 - **k031 lost (#142).** The bisection points to #127's constant `net.ErrClosed`. With it, quic-go's `Unwrap` methods return a constant where they returned a havoc read, and the Close/Dial race is no longer reached. It is open.
 - **k007 and k033: no counterexample** where rerun 3 had an inconclusive one. Under the loopback model (#127), the sarama harnesses hold over 2000 trials and the exhaustive inputs. The mock-broker round trip is still not reached, as review 5's note on #53 says.
 - **Time.** The fuel raise (#132) spends the 300 s budget on harnesses whose trials all run out of fuel: k042 (1890 s) and k016 (1320 s), against about 470 s and 270 s before. Neither is found. k007 and k033 cost more for the same reason.
-- **Disk.** The first pass of k023 and k014 failed on a full disk. `go2lean poc` reported k014's failed link as `target_exited` (#140, fixed here). Both were rerun.
+- **Disk.** The first pass of k023 and k014 failed on a full disk. `countersign poc` reported k014's failed link as `target_exited` (#140, fixed here). Both were rerun.
 
 
 ## Rerun after the setup redraw and floats (2026-11-04)

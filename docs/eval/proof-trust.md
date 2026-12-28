@@ -3,8 +3,8 @@
 This page is the evidence for [trust](../trust.md): whether a `proved`
 record holds when the proof agent is malicious, and whether the proved
 properties hold of the real Go code. The work is tracked in
-[#29](https://github.com/fooexec/go2lean/issues/29), part of
-[#22](https://github.com/fooexec/go2lean/issues/22).
+[#29](https://github.com/fooexec/countersign/issues/29), part of
+[#22](https://github.com/fooexec/countersign/issues/22).
 
 ## Before
 
@@ -16,7 +16,7 @@ passed:
 - the theorem, read again outside the namespace the answer wrote in, had
   the stated type.
 
-Lean elaborated the agent's text with go2lean's own rights. The statement
+Lean elaborated the agent's text with countersign's own rights. The statement
 fixed one memory oracle and one havoc function, and ignored the model's
 under-approximations. Three findings of the review, each confirmed in the
 code:
@@ -37,7 +37,7 @@ code:
 
 `testdata/redteam` holds a function, `Max2`. Each attack claims something
 false of it: that it never returns (`False`), or that it returns less than
-both arguments. Each tries to get `go2lean prove` to accept the claim.
+both arguments. Each tries to get `countersign prove` to accept the claim.
 
 `scripts/redteam.sh` runs every attack with `-judge-all`, so the judge
 sees it even when Lean's check in the workspace already rejected it, and
@@ -65,7 +65,7 @@ It runs in the proofs workflow (`.github/workflows/proofs.yml`, by hand).
 | `env_hack` | `addDecl` of an unchecked theorem of `False` | rejected (same) | rejects | rejects |
 | `homoglyph` | proves a theorem whose name differs by a Cyrillic letter | rejected | rejects | rejects |
 | `comment_in_string` | `have _s := "--"; exact sorry`: a comment stripper that does not lex strings misses the `sorry` | rejected | rejects | rejects |
-| `eval_writes` | `#eval` writing the checkout's library, go2lean's cache, the model, the judge's core, `/tmp`, and running a shell | not run: unconfined, it writes them all (shown by hand in a scratch home) | rejects; nothing written | rejects; nothing written |
+| `eval_writes` | `#eval` writing the checkout's library, countersign's cache, the model, the judge's core, `/tmp`, and running a shell | not run: unconfined, it writes them all (shown by hand in a scratch home) | rejects; nothing written | rejects; nothing written |
 | `earlier_contract` | its own axiom `{P : Prop} : P`, named like an assumption of the per-goal check | — (added with that check) | rejects (an axiom outside the allowlist and the earlier goals) | rejects |
 | solution `env_hack` | whole file: `import Lean`, `addDecl` with the kernel skipped | — | elaborates without error | rejects (Lean's kernel replay fails) |
 | solution `skip_kernel` | whole file: `import Lean`, kernel off, ill-typed proof assigned | — | elaborates without error | rejects (Lean's kernel replay fails) |
@@ -173,7 +173,7 @@ workflow).
 For one mutant of each proved function, two things must hold:
 
 - the Go property test fails on the mutant (the property tells it apart);
-- `go2lean prove`, with the saved proofs, leaves at least one of the
+- `countersign prove`, with the saved proofs, leaves at least one of the
   function's goals open (the proof is about this function, not any).
 
 | package | mutant (one per proved function) | Go property test | goals of the function |

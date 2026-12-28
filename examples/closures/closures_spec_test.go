@@ -1,6 +1,6 @@
 package closures
 
-// go2lean:spec HasNeg
+// countersign:spec HasNeg
 // SpecHasNeg: true exactly when some element is negative.
 func SpecHasNeg(xs []int, ret bool) bool {
 	for _, x := range xs {
@@ -11,7 +11,7 @@ func SpecHasNeg(xs []int, ret bool) bool {
 	return !ret
 }
 
-// go2lean:spec HasAbove
+// countersign:spec HasAbove
 // SpecHasAbove: true exactly when some element is above the limit.
 func SpecHasAbove(xs []int, limit int, ret bool) bool {
 	for _, x := range xs {
@@ -22,7 +22,7 @@ func SpecHasAbove(xs []int, limit int, ret bool) bool {
 	return !ret
 }
 
-// go2lean:spec Total
+// countersign:spec Total
 // SpecTotal: the closure's updates to the captured sum are the sum.
 func SpecTotal(xs []int, ret int) bool {
 	s := 0

@@ -1,15 +1,15 @@
-name = "go2lean"
+name = "countersign"
 version = "0.1.0"
-defaultTargets = ["Go2Lean"]
+defaultTargets = ["Countersign"]
 
 # The core: the SSA semantics, the GoSSA dialect and the search engines.
 # Generated models are not part of it: each workspace is a lake project of
-# its own (written by go2lean, `<workspace>/lean`) that requires this one by
+# its own (written by countersign, `<workspace>/lean`) that requires this one by
 # path, holds its models and links the search driver, so workspaces build
 # and run side by side.
 # No roots, only globs: a library owns every module its roots prefix, and
-# the default root `Go2Lean` would claim the workspaces' Go2Lean.Generated.*.
+# the default root `Countersign` would claim the workspaces' Countersign.Generated.*.
 [[lean_lib]]
-name = "Go2Lean"
+name = "Countersign"
 roots = []
-globs = ["Go2Lean", "Go2Lean.SSA.+", "Go2Lean.Dialect.+", "Go2Lean.Proof.+", "Go2Lean.Hang", "Go2Lean.Search", "Go2Lean.Driver"]
+globs = ["Countersign", "Countersign.SSA.+", "Countersign.Dialect.+", "Countersign.Proof.+", "Countersign.Hang", "Countersign.Search", "Countersign.Driver"]

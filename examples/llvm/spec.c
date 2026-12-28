@@ -1,10 +1,10 @@
 // Ground truth for specs in C (#270): a function marked
-// __attribute__((annotate("go2lean:spec"))) returns non-zero when its
+// __attribute__((annotate("countersign:spec"))) returns non-zero when its
 // property holds. A round trip that a planted bug breaks, and a bound
 // that holds.
 #include <stdint.h>
 
-#define SPEC __attribute__((annotate("go2lean:spec")))
+#define SPEC __attribute__((annotate("countersign:spec")))
 
 // Writes n in decimal into out (at least 4 bytes); returns the length.
 // Bug: from 100 up it drops the hundreds digit.

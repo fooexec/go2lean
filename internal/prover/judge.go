@@ -16,9 +16,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/fooexec/go2lean/internal/contract"
-	"github.com/fooexec/go2lean/internal/repo"
-	"github.com/fooexec/go2lean/internal/sandbox"
+	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/countersign/internal/repo"
+	"github.com/fooexec/countersign/internal/sandbox"
 )
 
 // PermittedAxioms are the axioms a proved theorem may depend on: Lean's
@@ -41,7 +41,7 @@ type Certificate = contract.ProofCertificate
 
 // JudgeInput is what the judge needs.
 type JudgeInput struct {
-	Root   string // the go2lean checkout: the core sources are built from it
+	Root   string // the countersign checkout: the core sources are built from it
 	WSLean string // the workspace's Lean project: the model file is read from it
 	Dir    string // a fresh directory for the judge's project
 	Report *contract.ModelReport
@@ -58,7 +58,7 @@ type JudgeInput struct {
 }
 
 // Judge decides which candidate goals are proved, by Lean's comparator: a
-// challenge holds go2lean's statements alone (no prelude, nothing an agent
+// challenge holds countersign's statements alone (no prelude, nothing an agent
 // wrote), the solution the full file with the agents' preludes and
 // proofs, and `lake comparator --paranoid` accepts a theorem only if the
 // solution's has the very type the challenge's has, depends on no axiom
@@ -209,11 +209,11 @@ func judgeProject(in JudgeInput) (*Certificate, error) {
 	}
 	for name, text := range map[string]string{
 		"lean-toolchain": string(toolchain),
-		"lakefile.toml": `# Written by go2lean: the proof judge's project (lake comparator).
+		"lakefile.toml": `# Written by countersign: the proof judge's project (lake comparator).
 name = "judge"
 
 [[require]]
-name = "go2lean"
+name = "countersign"
 path = "core"
 
 [[lean_lib]]
@@ -231,7 +231,7 @@ globs = ["Challenge", "Solution"]
 		return nil, fmt.Errorf("judge: lake update: %v: %s", err, firstError(out))
 	}
 	fmt.Fprintf(in.Log, "judge: building the model in %s\n", in.Dir)
-	if out, err := judgeCmd(in.Dir, in.Budget, "lake", "build", "Go2Lean.Proof.Simp", "Go2Lean.Proof.Tactic", "+"+in.Report.LeanModule); err != nil {
+	if out, err := judgeCmd(in.Dir, in.Budget, "lake", "build", "Countersign.Proof.Simp", "Countersign.Proof.Tactic", "+"+in.Report.LeanModule); err != nil {
 		return nil, fmt.Errorf("judge: lake build: %v: %s", err, firstError(out))
 	}
 	mode := "bwrap"
@@ -255,7 +255,7 @@ var globsRe = regexp.MustCompile(`(?m)^globs = \[`)
 // generatedGlob makes the model a module of the core package in the
 // judge's project, so that the solution, whose package cannot be written
 // in comparator's sandbox, need build nothing but itself.
-const generatedGlob = `"Go2Lean.Generated.+", `
+const generatedGlob = `"Countersign.Generated.+", `
 
 func withGenerated(lakefile []byte) ([]byte, error) {
 	loc := globsRe.FindIndex(lakefile)
@@ -268,7 +268,7 @@ func withGenerated(lakefile []byte) ([]byte, error) {
 // judgeCore is the core library as the judge builds on it: the checkout's
 // core sources (their snapshot, repo.CoreDir) with the lakefile taking
 // the model in, and the proof library built, once per snapshot. Only
-// go2lean writes it, outside any sandbox; every sandbox sees it read-only.
+// countersign writes it, outside any sandbox; every sandbox sees it read-only.
 func judgeCore(root string, budget time.Duration) (string, error) {
 	snap, err := repo.CoreDir(root)
 	if err != nil {
@@ -307,7 +307,7 @@ func judgeCore(root string, budget time.Duration) (string, error) {
 			return "", err
 		}
 	}
-	if out, err := judgeCmd(tmp, budget, "lake", "build", "Go2Lean.Proof.Simp", "Go2Lean.Proof.Tactic"); err != nil {
+	if out, err := judgeCmd(tmp, budget, "lake", "build", "Countersign.Proof.Simp", "Countersign.Proof.Tactic"); err != nil {
 		return "", fmt.Errorf("judge: lake build (core): %v: %s", err, firstError(out))
 	}
 	if err := os.WriteFile(filepath.Join(tmp, ".complete"), nil, 0o644); err != nil {

@@ -1,6 +1,6 @@
 # Twelfth run: the agent on concurrent libraries (2026-11-15)
 
-The eleventh run's specs were written by hand. This run let `go2lean
+The eleventh run's specs were written by hand. This run let `countersign
 agent` write them, on two of the same kind of library: panjf2000/ants
 (again, 14.5k stars) and alitto/pond (2.2k), both maintained goroutine
 pools. Two models: MiniMax-M3 (through its Anthropic-compatible endpoint)

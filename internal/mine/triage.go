@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fooexec/go2lean/internal/contract"
-	"github.com/fooexec/go2lean/internal/fuzzexport"
-	"github.com/fooexec/go2lean/internal/sandbox"
+	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/countersign/internal/fuzzexport"
+	"github.com/fooexec/countersign/internal/sandbox"
 )
 
 // Triage (#363, the #287 version sweep): the second half of the
@@ -93,9 +93,9 @@ type Replayer func(root, pkg, name string, src []byte, specName string, r fuzzex
 
 // Triage runs TriageOne for each candidate in cs that has specs in
 // specFile and a revision pair, with the real Fuzzer and Replayer (bin
-// is a go2lean binary, used to populate each revision's workspace, as
+// is a countersign binary, used to populate each revision's workspace, as
 // Calibrate's GoRunner does). fuzzTime bounds how long each spec is
-// fuzzed per revision (default 30s, as go2lean fuzz).
+// fuzzed per revision (default 30s, as countersign fuzz).
 func Triage(module, pkg, specFile string, cs []Candidate, bin string, fuzzTime time.Duration, scratch string) ([]TriageResult, error) {
 	byCand, err := SpecsByCandidate(specFile)
 	if err != nil {
@@ -216,7 +216,7 @@ func triageLabel(before, after string) string {
 
 // worktreeAt checks rev out of module in a fresh worktree under wtDir and
 // installs the spec file (name, src) in pkg there. It returns the
-// worktree's root (a module root, for fuzzexport and go2lean run) and a
+// worktree's root (a module root, for fuzzexport and countersign run) and a
 // cleanup that removes it.
 func worktreeAt(module, pkg, name string, src []byte, rev, wtDir string) (root string, cleanup func(), err error) {
 	os.RemoveAll(wtDir)
@@ -252,12 +252,12 @@ func importPath(root, pkg string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// populate runs go2lean run (specs only, no proof) on pkg at root, into a
+// populate runs countersign run (specs only, no proof) on pkg at root, into a
 // fresh workspace, so its properties and targets can be read back; errs
 // is "" on success, or why the run did not build (a signature the fix
 // changed, most often).
 func populate(bin, root, pkg string) (ws contract.Workspace, cleanup func(), errs string) {
-	wsDir, err := os.MkdirTemp("", "go2lean-triage-ws-")
+	wsDir, err := os.MkdirTemp("", "countersign-triage-ws-")
 	if err != nil {
 		return contract.Workspace{}, func() {}, err.Error()
 	}
@@ -266,7 +266,7 @@ func populate(bin, root, pkg string) (ws contract.Workspace, cleanup func(), err
 	cmd := exec.Command(bin, "run", "-prove=false", "-specs-only", "-workspace", wsDir, "./"+strings.TrimPrefix(pkg, "./"))
 	cmd.Dir = root
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return ws, cleanup, "go2lean run: " + lastLines(string(out), 6)
+		return ws, cleanup, "countersign run: " + lastLines(string(out), 6)
 	}
 	return ws, cleanup, ""
 }
@@ -315,7 +315,7 @@ func corpusBytes(ws contract.Workspace, r fuzzexport.Result) []byte {
 	return b
 }
 
-// GoFuzzer is Fuzzer for real: go2lean run -specs-only (bin) populates a
+// GoFuzzer is Fuzzer for real: countersign run -specs-only (bin) populates a
 // workspace at root, then fuzzexport.Run fuzzes each named spec in turn
 // (one build each, so a spec no longer in the workspace is skipped
 // instead of failing the others).
@@ -351,7 +351,7 @@ func GoFuzzer(bin string, lim sandbox.Limits) Fuzzer {
 	}
 }
 
-// GoReplayer is Replayer for real: go2lean run -specs-only (bin)
+// GoReplayer is Replayer for real: countersign run -specs-only (bin)
 // populates a workspace at root to read specName's own property there,
 // then fuzzexport.Replay runs the input once, no fuzzing.
 func GoReplayer(bin string, lim sandbox.Limits) Replayer {

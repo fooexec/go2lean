@@ -17,7 +17,7 @@ func validPacketType(t protocol.PacketType) protocol.PacketType {
 	}
 }
 
-// go2lean:spec ExtendedHeader.Append
+// countersign:spec ExtendedHeader.Append
 // SpecExtendedHeaderAppendPacketTypeRoundTrip: appending an ExtendedHeader
 // and then parsing the resulting long header back must recover the same
 // PacketType, for both QUIC v1 and QUIC v2. RFC 9369 gives v2 a different
@@ -60,7 +60,7 @@ func SpecExtendedHeaderAppendPacketTypeRoundTrip(h0 *ExtendedHeader, b []byte, v
 	return hdr.Type == h.Type
 }
 
-// go2lean:spec ExtendedHeader.Append
+// countersign:spec ExtendedHeader.Append
 // SpecExtendedHeaderAppendVersionsDiffer: RFC 9369 assigns QUIC v2 a
 // different permutation of the long-header packet-type bits than v1, so
 // that a middlebox cannot confuse the two versions. For the same
@@ -88,7 +88,7 @@ func SpecExtendedHeaderAppendVersionsDiffer(h *ExtendedHeader, b []byte, v proto
 	return bits1 != bits2
 }
 
-// go2lean:spec Is0RTTPacket
+// countersign:spec Is0RTTPacket
 // SpecIs0RTTPacketAgreesWithHeaderParse: Is0RTTPacket has its own,
 // version-keyed bit check, entirely separate from the long-header parser's
 // packet-type switch used by parseHeader. For any bytes that look like a
@@ -118,7 +118,7 @@ func SpecIs0RTTPacketAgreesWithHeaderParse(b []byte, ret bool) bool {
 	return ret == (hdr.Type == protocol.PacketType0RTT)
 }
 
-// go2lean:spec ExtendedHeader.Append
+// countersign:spec ExtendedHeader.Append
 // SpecAppendIs0RTTPacketAgreesWithHeaderParse: same property as
 // SpecIs0RTTPacketAgreesWithHeaderParse, but the long header bytes come
 // from ExtendedHeader.Append instead of being drawn as a raw byte slice,

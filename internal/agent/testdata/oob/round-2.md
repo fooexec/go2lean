@@ -1,4 +1,4 @@
-# go2lean report: examples/oob
+# countersign report: examples/oob
 
 ## Confirmed bugs
 

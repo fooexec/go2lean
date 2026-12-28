@@ -6,7 +6,7 @@
 #include <stdatomic.h>
 #include <stdlib.h>
 
-#include "g2l.h"
+#include "csn.h"
 
 static _Atomic int flag;
 static _Atomic int count;
@@ -30,12 +30,12 @@ static void *reader(void *arg)
 
 int main(void)
 {
-	g2l_thread_t a, b;
+	csn_thread_t a, b;
 
-	g2l_thread_create(&a, writer, NULL);
-	g2l_thread_create(&b, reader, NULL);
-	g2l_thread_join(&a);
-	g2l_thread_join(&b);
+	csn_thread_create(&a, writer, NULL);
+	csn_thread_create(&b, reader, NULL);
+	csn_thread_join(&a);
+	csn_thread_join(&b);
 	if (seen != 0 && seen != 1)
 		abort();
 	if (atomic_load(&count) != 2)

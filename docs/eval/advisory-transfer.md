@@ -1,7 +1,7 @@
 # Advisory transfer, leave one out: chi RedirectSlashes (2026-11-19)
 
 The measure of #287: draft a catalog property from the first advisory of a
-family with `go2lean advisory`, run it on the version before the fix, then on
+family with `countersign advisory`, run it on the version before the fix, then on
 the later versions, and see whether the next advisory is found without being
 named. Here the family is chi's `RedirectSlashes` open redirects:
 GHSA-vrw8-fxc6-2r93 (the Host header, fixed in v5.2.2) and GHSA-mqqf-5wvp-8fh8

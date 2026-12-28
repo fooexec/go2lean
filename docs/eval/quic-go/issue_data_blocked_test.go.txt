@@ -10,7 +10,7 @@ import "github.com/quic-go/quic-go/internal/protocol"
 // so due to connection-level flow control"). Events: send bytes within
 // the credit, raise the limit (MAX_DATA), ask whether newly blocked.
 //
-// go2lean:sequence connectionFlowController.IsNewlyBlocked
+// countersign:sequence connectionFlowController.IsNewlyBlocked
 func SeqDataBlockedReported(initialMaxData uint16, events []uint16) bool {
 	c := newConnectionFlowController(1<<20, 1<<20, nil, nil, nil)
 	window := protocol.ByteCount(initialMaxData % 512)

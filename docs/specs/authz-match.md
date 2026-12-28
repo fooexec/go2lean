@@ -49,5 +49,5 @@ the implementation.
 
 ## Source
 
-casbin `KeyMatch` (no advisory; found by go2lean: a `*` in the middle of a
+casbin `KeyMatch` (no advisory; found by countersign: a `*` in the middle of a
 pattern ignores the rest).

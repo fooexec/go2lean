@@ -1,4 +1,4 @@
-// Package accdiff checks go2lean's model of anthropic-sdk-go's
+// Package accdiff checks countersign's model of anthropic-sdk-go's
 // Message.Accumulate (translated from the SDK's source) against Go: every
 // spec here fails on every input, so each search trial is a counterexample
 // whose model value (a probe) M3 compares with the real one. Run with

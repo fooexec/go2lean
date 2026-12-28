@@ -120,7 +120,7 @@ func specDebCmp(a, b specDebVer) int {
 	return specSign(specVerrevcmp(a.revision, b.revision))
 }
 
-// go2lean:sequence Version.Compare
+// countersign:sequence Version.Compare
 // SeqCompareDebian: "Compare returns an integer comparing two version
 // according to deb-version. The result will be 0 if v1==v2, -1 if v1 < v2,
 // and +1 if v1 > v2." The order is Debian Policy 5.6.12's: epochs

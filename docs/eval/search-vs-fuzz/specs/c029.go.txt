@@ -22,7 +22,7 @@ func label(s string) string {
 	return b.String()
 }
 
-// go2lean:sequence ParseZone
+// countersign:sequence ParseZone
 // SeqZoneBlankOwner: RFC 1035 section 5.1, master file format:
 //
 //	<domain-name><rr> [<comment>]

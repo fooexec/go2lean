@@ -1,21 +1,21 @@
 package urldiff
 
-func go2leanProbe(label string, v string) {}
+func countersignProbe(label string, v string) {}
 
-// go2lean:spec Parts
+// countersign:spec Parts
 func SpecPartsDiff(i int, ret string) bool {
-	go2leanProbe("url", ret)
+	countersignProbe("url", ret)
 	return false
 }
 
-// go2lean:spec Raw
+// countersign:spec Raw
 func SpecRawDiff(s string, ret string) bool {
-	go2leanProbe("url", ret)
+	countersignProbe("url", ret)
 	return false
 }
 
-// go2lean:spec Provider
+// countersign:spec Provider
 func SpecProviderDiff(i int, ret string) bool {
-	go2leanProbe("url", ret)
+	countersignProbe("url", ret)
 	return false
 }

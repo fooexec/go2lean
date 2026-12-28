@@ -24,7 +24,7 @@ func gKey(s string) string {
 	return b.String()
 }
 
-// go2lean:sequence Get
+// countersign:sequence Get
 // SeqGetArrays: "A path is a series of keys seperated by a dot ... To
 // access an array value use the index as the key. To get the number of
 // elements in an array use the '#' character", as in "children.#" >> 3 and

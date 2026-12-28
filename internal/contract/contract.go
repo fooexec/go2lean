@@ -1,4 +1,4 @@
-// Package contract defines the JSON records that the three go2lean modules
+// Package contract defines the JSON records that the three countersign modules
 // exchange. M1 (programmatic) emits ABI records, M2 (agentic) emits
 // Property / Counterexample / ProofResult / ModelGap, M3 (poc) emits Verdict.
 //
@@ -35,7 +35,7 @@ const (
 	KindEquivalence   PropertyKind = "equivalence"
 	KindCrosscheck    PropertyKind = "crosscheck"
 	KindCustom        PropertyKind = "custom"
-	// KindSequence: a `go2lean:sequence` spec returns true without
+	// KindSequence: a `countersign:sequence` spec returns true without
 	// panicking for every input sequence (bounded by the engines).
 	KindSequence PropertyKind = "sequence"
 	// KindNoHang: the target returns on every input; a run that comes back
@@ -79,7 +79,7 @@ type Property struct {
 	Precondition *GoLean      `json:"precondition,omitempty"`
 	Spec         *SpecRef     `json:"spec,omitempty"`
 	// MaxLen overrides the search's bound on generated strings and slices
-	// (a spec's `go2lean:maxlen N`, for properties about long inputs).
+	// (a spec's `countersign:maxlen N`, for properties about long inputs).
 	MaxLen int `json:"max_len,omitempty"`
 	// Subtest is the subtest pattern a test target was searched with (go
 	// test -run TestX/Subtest, #48): replay selects the same subtests.
@@ -215,7 +215,7 @@ type Counterexample struct {
 	RelevanceSkipped  bool         `json:"relevance_skipped,omitempty"`
 	ModelOutput       *ModelOutput `json:"model_output,omitempty"`
 	RevalidatedInLean bool         `json:"revalidated_in_lean"`
-	// Probes are the values the spec's go2leanProbe calls recorded in the
+	// Probes are the values the spec's countersignProbe calls recorded in the
 	// model run, in order; M3 records the real run's in Verdict.Probes.
 	Probes []Probe `json:"probes,omitempty"`
 	// PanicAt names the function, block and op where the model run
@@ -240,7 +240,7 @@ type SchedStep struct {
 	Pkg      string `json:"pkg,omitempty"`
 }
 
-// Probe is one go2leanProbe value: its label and the value (JSON as the
+// Probe is one countersignProbe value: its label and the value (JSON as the
 // model renders it, or the string the real run printed).
 type Probe struct {
 	Label string          `json:"label"`
@@ -285,7 +285,7 @@ type Verdict struct {
 	Observed       map[string]string `json:"observed,omitempty"`
 	Diagnosis      *Diagnosis        `json:"diagnosis,omitempty"`
 	PocDir         string            `json:"poc_dir,omitempty"`
-	// Probes are the go2leanProbe values the real run printed.
+	// Probes are the countersignProbe values the real run printed.
 	Probes []Probe `json:"probes,omitempty"`
 	// Rank orders a confirmed verdict by how plausible its input is for the
 	// code's real callers.
@@ -356,7 +356,7 @@ type ProofCertificate struct {
 	CoreSHA256 string `json:"core_sha256"`
 	// ModelSHA256 is the model file's hash, as the compile stage wrote it.
 	ModelSHA256 string `json:"model_sha256"`
-	// StatementSHA256 hashes the theorem's statement as go2lean wrote it in
+	// StatementSHA256 hashes the theorem's statement as countersign wrote it in
 	// the challenge; ChallengeSHA256 and SolutionSHA256 the files judged.
 	StatementSHA256 string   `json:"statement_sha256"`
 	ChallengeSHA256 string   `json:"challenge_sha256"`
@@ -367,7 +367,7 @@ type ProofCertificate struct {
 	// when the judge accepted the proof without them: nanoda killed for memory
 	// (exit 137) while every other checker accepted. Empty when all ran.
 	Unrun []string `json:"unrun_checkers,omitempty"`
-	// Sandbox is "bwrap", or "off" when GO2LEAN_LEAN_SANDBOX=off.
+	// Sandbox is "bwrap", or "off" when COUNTERSIGN_LEAN_SANDBOX=off.
 	Sandbox string `json:"sandbox"`
 	Dir     string `json:"dir"` // the judge's project: run Judge there again
 }
@@ -586,7 +586,7 @@ type ModelFunc struct {
 	ID     int         `json:"id"` // index into the Lean Prog.funcs array
 	Status ModelStatus `json:"status"`
 	Issues []string    `json:"issues,omitempty"`
-	// SpecFor names the function this one is a `go2lean:spec` for.
+	// SpecFor names the function this one is a `countersign:spec` for.
 	SpecFor string `json:"spec_for,omitempty"`
 	// Closure marks an anonymous function: modelled so calls through func
 	// values can follow it, never a target (its free variables come first).
@@ -605,9 +605,9 @@ type ModelFunc struct {
 	// Init: the slice of the package initializer the search runs before
 	// the trials (#55); not a target.
 	Init bool `json:"init,omitempty"`
-	// SpecMaxLen is a spec's `go2lean:maxlen N` directive.
+	// SpecMaxLen is a spec's `countersign:maxlen N` directive.
 	SpecMaxLen int `json:"spec_max_len,omitempty"`
-	// SequenceFor names the function this `go2lean:sequence` spec drives
+	// SequenceFor names the function this `countersign:sequence` spec drives
 	// over its input event sequence (the spec itself is the target).
 	SequenceFor string `json:"sequence_for,omitempty"`
 	// Sync: the function can reach a goroutine start or a synchronisation
@@ -619,7 +619,7 @@ type ModelFunc struct {
 	File  string `json:"file,omitempty"`
 	Lines []int  `json:"lines,omitempty"`
 	// LoopHeaders are the blocks of the model's function that loops come
-	// back to: a proof needs an invariant at each (go2lean prove).
+	// back to: a proof needs an invariant at each (countersign prove).
 	LoopHeaders []int `json:"loop_headers,omitempty"`
 	// Succs are each block's successors, for a function with loops: the
 	// proof agent is told the paths from each loop header.
@@ -677,7 +677,7 @@ type XCall struct {
 type ModelReport struct {
 	Package    string `json:"package"`
 	Frontend   string `json:"frontend"`
-	LeanModule string `json:"lean_module"` // e.g. Go2Lean.Generated.gossa.overflow
+	LeanModule string `json:"lean_module"` // e.g. Countersign.Generated.gossa.overflow
 	LeanFile   string `json:"lean_file"`   // relative to the workspace
 	// LeanParts are the part modules a large model is split into, in the
 	// order LeanFile imports them (relative to the workspace).

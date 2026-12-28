@@ -1,141 +1,141 @@
 package rediff
 
-func go2leanProbe(label string, v string) {}
+func countersignProbe(label string, v string) {}
 
-// go2lean:spec Ver
+// countersign:spec Ver
 func SpecVerDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec Mail
+// countersign:spec Mail
 func SpecMailDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec Fold
+// countersign:spec Fold
 func SpecFoldDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec Alt
+// countersign:spec Alt
 func SpecAltDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec Uni
+// countersign:spec Uni
 func SpecUniDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec Lines
+// countersign:spec Lines
 func SpecLinesDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec Star
+// countersign:spec Star
 func SpecStarDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec Not
+// countersign:spec Not
 func SpecNotDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec Dot
+// countersign:spec Dot
 func SpecDotDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec Pkg
+// countersign:spec Pkg
 func SpecPkgDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec VerAt
+// countersign:spec VerAt
 func SpecVerAtDiff(i int, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec MailAt
+// countersign:spec MailAt
 func SpecMailAtDiff(i int, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec FoldAt
+// countersign:spec FoldAt
 func SpecFoldAtDiff(i int, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec AltAt
+// countersign:spec AltAt
 func SpecAltAtDiff(i int, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec UniAt
+// countersign:spec UniAt
 func SpecUniAtDiff(i int, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec LinesAt
+// countersign:spec LinesAt
 func SpecLinesAtDiff(i int, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec StarAt
+// countersign:spec StarAt
 func SpecStarAtDiff(i int, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec NotAt
+// countersign:spec NotAt
 func SpecNotAtDiff(i int, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec DotAt
+// countersign:spec DotAt
 func SpecDotAtDiff(i int, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec AllStar
+// countersign:spec AllStar
 func SpecAllStarDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec AllNot
+// countersign:spec AllNot
 func SpecAllNotDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec AllMail
+// countersign:spec AllMail
 func SpecAllMailDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }
 
-// go2lean:spec AllLines
+// countersign:spec AllLines
 func SpecAllLinesDiff(s string, ret string) bool {
-	go2leanProbe("re", ret)
+	countersignProbe("re", ret)
 	return false
 }

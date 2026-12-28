@@ -1,6 +1,6 @@
 {
-  "Go2Lean/Generated/Registry.lean": "d9e1a6d09a57f7d0dcbeb7c0b9351c824842e22a9b2c8f46004d27d345205c55",
-  "Go2Lean/Generated/gossa/github_com_maruel_natural.lean": "30d105571d00bac4ea5ebd31d8f7aa4a5779dad657bb80739c2a21478fdc864f",
-  "Go2Lean/Generated/gossa/internal_bytealg.lean": "0c21225f6d9042a954e9d9f2bffebd97e5119cd73ed554ef0758879e6380e1e2",
-  "Go2Lean/Generated/gossa/strings.lean": "0e5096ce880d66eb4388e5691a1f78cdc188e8f4ece67565051e6c014a871efe"
+  "Countersign/Generated/Registry.lean": "d9e1a6d09a57f7d0dcbeb7c0b9351c824842e22a9b2c8f46004d27d345205c55",
+  "Countersign/Generated/gossa/github_com_maruel_natural.lean": "30d105571d00bac4ea5ebd31d8f7aa4a5779dad657bb80739c2a21478fdc864f",
+  "Countersign/Generated/gossa/internal_bytealg.lean": "0c21225f6d9042a954e9d9f2bffebd97e5119cd73ed554ef0758879e6380e1e2",
+  "Countersign/Generated/gossa/strings.lean": "0e5096ce880d66eb4388e5691a1f78cdc188e8f4ece67565051e6c014a871efe"
 }

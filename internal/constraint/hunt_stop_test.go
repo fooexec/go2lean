@@ -18,7 +18,7 @@ func TestSearchStopped(t *testing.T) {
 	if StoppedForMemory("random: stopped, " + msg) {
 		t.Fatal("a timeout read as out of memory")
 	}
-	if _, ok := searchStopped(fmt.Errorf("go2lean-search: exit status 1")); ok {
+	if _, ok := searchStopped(fmt.Errorf("countersign-search: exit status 1")); ok {
 		t.Fatal("a failed search read as stopped")
 	}
 }

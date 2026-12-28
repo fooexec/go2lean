@@ -125,7 +125,7 @@ func deliverBundle(pocDir, root, pkgDir, testName string, harness []byte, p *pre
 	}
 	b := reproductionBundle{
 		Version: 1, Package: p.target.Package, PackageDir: pkgRelative,
-		Test: "TestGo2LeanPoC_" + p.cx.ID, Race: p.race,
+		Test: "TestCountersignPoC_" + p.cx.ID, Race: p.race,
 	}
 	if p.cx.ID == "" || !token.IsIdentifier(b.Test) {
 		return fmt.Errorf("invalid reproduction test identifier %q", b.Test)
@@ -180,7 +180,7 @@ func deliverBundle(pocDir, root, pkgDir, testName string, harness []byte, p *pre
 	if err := writeArtifactFile(pocDir, "prepare.go", bundlePreparer); err != nil {
 		return err
 	}
-	if err := writeArtifactFile(pocDir, "go.mod", []byte("// Isolate generated observations from enclosing module test sweeps.\nmodule go2lean.invalid/reproduction\n\ngo 1.26.0\n")); err != nil {
+	if err := writeArtifactFile(pocDir, "go.mod", []byte("// Isolate generated observations from enclosing module test sweeps.\nmodule countersign.invalid/reproduction\n\ngo 1.26.0\n")); err != nil {
 		return err
 	}
 	// Publish the manifest last, after all its sources have been written.

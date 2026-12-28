@@ -7,7 +7,7 @@
  * shape ov5648 had before its fix moved the store inside the mutex;
  * ov8865 still has it at v7.4.0-rc7.
  */
-#include "g2l_kernel.h"
+#include "csn_kernel.h"
 
 struct ov8865_state {
   bool streaming;
@@ -74,13 +74,13 @@ static void *suspend(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t a, b;
+  csn_thread_t a, b;
 
   mutex_init(&sensor.mutex);
   sensor.state.streaming = true;
-  g2l_thread_create(&a, stream_off, 0);
-  g2l_thread_create(&b, suspend, 0);
-  g2l_thread_join(&a);
-  g2l_thread_join(&b);
+  csn_thread_create(&a, stream_off, 0);
+  csn_thread_create(&b, suspend, 0);
+  csn_thread_join(&a);
+  csn_thread_join(&b);
   return sensor.state.streaming;
 }

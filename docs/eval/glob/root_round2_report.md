@@ -1,4 +1,4 @@
-# github.com/gobwas/glob: go2lean report, round 2
+# github.com/gobwas/glob: countersign report, round 2
 
 ## 1. Confirmed bugs
 
@@ -147,7 +147,7 @@ Changes:
 ```go
 package glob
 
-// go2lean:spec Compile
+// countersign:spec Compile
 // SpecCompileLiteralAccepted: a pattern made only of plain characters (none of
 // `*`, `?`, `\`, `[`, `{`, `}`; the grammar lets every other character, `,`
 // and `]` included, stand for itself) compiles, String returns it, and it
@@ -181,7 +181,7 @@ func SpecCompileLiteralAccepted(pattern string, separators []rune, ret0 *Pattern
 	return true
 }
 
-// go2lean:spec Compile
+// countersign:spec Compile
 // SpecCompileResultShape: exactly one of the results is set; an error is a
 // *SyntaxError whose Offset is a byte offset inside the pattern; a compiled
 // pattern reports its source text and the separators it was given. Beyond
@@ -315,7 +315,7 @@ func SpecCompileResultShape(pattern string, separators []rune, ret0 *Pattern, re
 	return true
 }
 
-// go2lean:spec Compile
+// countersign:spec Compile
 // SpecCompileUnclosedBrace: for a pattern without escapes and classes in
 // which no `}` comes before its `{`, Compile fails exactly when a `{` is left
 // unclosed; `{}`, `{a,}`, top-level `,`, `*`, `**` and `?` are all valid.
@@ -340,7 +340,7 @@ func SpecCompileUnclosedBrace(pattern string, separators []rune, ret0 *Pattern, 
 	return ret1 == nil && ret0 != nil
 }
 
-// go2lean:spec Compile
+// countersign:spec Compile
 // SpecCompileStrayCloseBrace: the documented grammar does not let `}` stand
 // for itself, so a `}` without its `{` (outside escapes and classes) is a
 // syntax error.
@@ -362,7 +362,7 @@ func SpecCompileStrayCloseBrace(pattern string, separators []rune, ret0 *Pattern
 	return true
 }
 
-// go2lean:spec MustCompile
+// countersign:spec MustCompile
 // SpecMustCompileAgreesWithCompile: MustCompile returns a pattern equivalent to
 // the one Compile builds from the same input.
 func SpecMustCompileAgreesWithCompile(pattern string, separators []rune, ret *Pattern) bool {
@@ -379,7 +379,7 @@ func SpecMustCompileAgreesWithCompile(pattern string, separators []rune, ret *Pa
 	return ret.Match(pattern) == q.Match(pattern)
 }
 
-// go2lean:spec Pattern.String
+// countersign:spec Pattern.String
 // SpecPatternStringIsSource: String returns the source text kept in the pattern.
 func SpecPatternStringIsSource(p *Pattern, ret string) bool {
 	if p == nil {
@@ -388,7 +388,7 @@ func SpecPatternStringIsSource(p *Pattern, ret string) bool {
 	return ret == p.str
 }
 
-// go2lean:spec Pattern.Separators
+// countersign:spec Pattern.Separators
 // SpecPatternSeparatorsKept: Separators returns the separators kept in the
 // pattern, all of them, in order.
 func SpecPatternSeparatorsKept(p *Pattern, ret []rune) bool {
@@ -406,7 +406,7 @@ func SpecPatternSeparatorsKept(p *Pattern, ret []rune) bool {
 	return true
 }
 
-// go2lean:spec SyntaxError.Error
+// countersign:spec SyntaxError.Error
 // SpecSyntaxErrorErrorFormat: the message carries the offset in decimal and the
 // reason, in the documented format.
 func SpecSyntaxErrorErrorFormat(s *SyntaxError, ret string) bool {
@@ -433,7 +433,7 @@ func SpecSyntaxErrorErrorFormat(s *SyntaxError, ret string) bool {
 	return ret == "glob: syntax error at "+digits+": "+s.Reason
 }
 
-// go2lean:spec QuoteMeta
+// countersign:spec QuoteMeta
 // SpecQuoteMetaUnescapes: removing the backslash escapes from the result gives
 // back s; every glob meta character of the grammar is escaped; a string of
 // letters and digits is returned unchanged.
@@ -469,7 +469,7 @@ func SpecQuoteMetaUnescapes(s string, ret string) bool {
 	return !plain || ret == s
 }
 
-// go2lean:spec QuoteMeta
+// countersign:spec QuoteMeta
 // SpecQuoteMetaRoundTrip: the quoted string compiles into a pattern that
 // matches s and nothing longer or shorter.
 func SpecQuoteMetaRoundTrip(s string, ret string) bool {
@@ -493,7 +493,7 @@ func SpecQuoteMetaRoundTrip(s string, ret string) bool {
 	return true
 }
 
-// go2lean:spec commonSuffix
+// countersign:spec commonSuffix
 // SpecCommonSuffixIsCommonSuffix: the result is a suffix of both strings, and
 // it can not be extended by one more equal ASCII byte.
 func SpecCommonSuffixIsCommonSuffix(a string, b string, ret string) bool {
@@ -513,7 +513,7 @@ func SpecCommonSuffixIsCommonSuffix(a string, b string, ret string) bool {
 	return true
 }
 
-// go2lean:sequence Compile
+// countersign:sequence Compile
 // SeqAlternativesExact: a group of quoted literal alternatives,
 // `{q(a0),q(a1),...}`, matches every alternative and exactly the strings that
 // equal one of them. Commas are removed from the alternatives first (whether
@@ -561,7 +561,7 @@ func SeqAlternativesExact(alts []string, t string) bool {
 	return p.Match(t) == want
 }
 
-// go2lean:sequence Compile
+// countersign:sequence Compile
 // SeqQuotedGroupMatchesItself: QuoteMeta output is a literal inside a group
 // too: `{q(a)}` matches a, and `{q(a),}` matches a and the empty string.
 func SeqQuotedGroupMatchesItself(a string) bool {
@@ -582,7 +582,7 @@ func SeqQuotedGroupMatchesItself(a string) bool {
 	return q.Match(a) && q.Match("")
 }
 
-// go2lean:sequence Compile
+// countersign:sequence Compile
 // SeqStarSeparators: with the given separators, `*` matches exactly the
 // strings with no separator character, `?` exactly one non-separator
 // character, `*?` and `?*` one or more non-separator characters, and `**`
@@ -639,7 +639,7 @@ func SeqStarSeparators(sep []rune, s string) bool {
 	return super.Match(s)
 }
 
-// go2lean:sequence Compile
+// countersign:sequence Compile
 // SeqStarAltStar: without separators, `*{q(a),q(b)}*q(c)??` matches s exactly
 // when s = x + (a or b) + y + c + two more characters, the splits falling on
 // character boundaries. Commas are removed from a and b. A star after a group
@@ -688,7 +688,7 @@ func SeqStarAltStar(a string, b string, c string, s string) bool {
 	return p.Match(s) == want
 }
 
-// go2lean:sequence Compile
+// countersign:sequence Compile
 // SeqMatchAgreesWithReference: a pattern assembled from a sequence of terms
 // (quoted literal, `?`, `*`, `**`, literal alternatives `{a,b}` and `{a,}`, a
 // range class, a set class, possibly negated, and a group `{a*b,?}`) compiles;

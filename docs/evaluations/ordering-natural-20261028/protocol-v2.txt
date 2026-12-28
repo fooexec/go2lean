@@ -3,9 +3,9 @@ only natural is rerun after adding native string comparison bridge.
 v1 unsupported outcomes retained. No new corpus or historical inputs.
 05da2a033d35946f48c80eea54beb12248c19b63
 4dd7dff5ccca5e8cf56abda6d77f3406e805f62c2326aefdfcb847ad60ad1dff  -
-d9ee0eb21d6a52183b51be07713d8b0f707addac5394d76096ab4ce7125c81ad  /tmp/go2lean-order-eval-20261028/go2lean
+d9ee0eb21d6a52183b51be07713d8b0f707addac5394d76096ab4ce7125c81ad  /tmp/countersign-order-eval-20261028/countersign
 Frozen evaluation protocol v1, 2026-10-28
-Tool revision: 05da2a0 (current CLI /tmp/go2lean-snapshot-current-cli-20261027).
+Tool revision: 05da2a0 (current CLI /tmp/countersign-snapshot-current-cli-20261027).
 Functional ordering-law evaluation only, local scratch clones; no tracker postings.
 Candidates:
  github.com/maruel/natural @ 83eecaf9a40d7c4212e4518531111204418a4077, Compare

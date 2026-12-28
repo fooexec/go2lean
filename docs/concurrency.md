@@ -10,7 +10,7 @@ projects offer for it (Goose's channel model, Veil, Iris-Lean) is in
 
 ## Built (C1a)
 
-- `Go2Lean.GoConc`: the small-step machine below; `Term.spawn` and
+- `Countersign.GoConc`: the small-step machine below; `Term.spawn` and
   `Term.sync` in the core; `SyncOp` covers channels (send, receive with or
   without `ok`, close, `select`), `Mutex`, `RWMutex`, `WaitGroup`, `Once`
   and a yield (`time.Sleep`, `runtime.Gosched`). The search engines run a
@@ -168,7 +168,7 @@ projects offer for it (Goose's channel model, Veil, Iris-Lean) is in
   frame. A callee that got stuck earlier and was skipped leaves no place
   behind (#71: k009's stuck lock was named after xxhash's `Sum64`).
 - **Setup snapshots (#87).** A concurrent sequence harness (a
-  `go2lean:sequence` function with a `go` statement) often builds its
+  `countersign:sequence` function with a `go` statement) often builds its
   object before its goroutines start. The frontend reorders the harness's
   entry block so that everything before the first read of a parameter or
   the first `go` statement comes first, then ends it with a `setupEnd`
@@ -265,7 +265,7 @@ varies.
 
 ## Why
 
-go2lean's properties so far need a spec, except `no_panic`. Concurrency
+countersign's properties so far need a spec, except `no_panic`. Concurrency
 gives spec-free properties that matter: a test or a function that spawns
 goroutines must not deadlock, must not leave goroutines blocked forever
 (a leak), and must not panic from misusing a channel or a lock. Existing
@@ -278,7 +278,7 @@ Go tools split the space:
   value (a full buffer, an error path that skips an `Unlock` or a send)
   is missed or misreported.
 
-go2lean already models the data: the program's own code, values and heap.
+countersign already models the data: the program's own code, values and heap.
 Adding goroutines and synchronisation to that model lets the search vary
 inputs and schedules together, and lets the exhaustive engine state
 "no deadlock, no leak, no panic under every schedule" for a bounded
@@ -315,9 +315,9 @@ model), `sync/atomic` ordering, `runtime.NumGoroutine`.
 
 ## The machine
 
-The existing interpreter (`Go2Lean.SSA.runFunc`) is big-step: a call runs
+The existing interpreter (`Countersign.SSA.runFunc`) is big-step: a call runs
 to its end. It stays as it is, for sequential code and for the prover.
-Concurrent code runs in a small-step machine (`Go2Lean.SSA.Conc`):
+Concurrent code runs in a small-step machine (`Countersign.SSA.Conc`):
 
 - **State**: the heap (channels and lock words live there), the
   goroutines, and the havoc state. A goroutine is a stack of frames
@@ -368,8 +368,8 @@ as a finding).
 
 ## C (LLVM dialect)
 
-C programs written against the shim in `examples/llvm/race/g2l.h` run in a
-concurrent machine of their own (`lean-llvm/Go2LeanLLVM/Conc.lean`); the
+C programs written against the shim in `examples/llvm/race/csn.h` run in a
+concurrent machine of their own (`lean-llvm/CountersignLLVM/Conc.lean`); the
 LLVM frontend lowers the shim's calls to the core's `threadCreate` and
 `threadJoin` and the machine's `lock`/`unlock`, and the dialect's atomic
 load and store. It differs from the Go machine above where C does:
@@ -385,9 +385,9 @@ load and store. It differs from the Go machine above where C does:
   the thread's next step) is not ordered by that release: `unlock; x = 1`
   still races with a read under the lock. Because a step is atomic, a
   window between two shim calls (an unlock and a call through a pointer
-  copied under the lock) is never split: `g2l_preempt()` is a shim call
+  copied under the lock) is never split: `csn_preempt()` is a shim call
   that only ends the step (the core's `yield`, #436), for where the kernel
-  could be preempted. `g2l_kernel.h`'s `cond_resched()` and
+  could be preempted. `csn_kernel.h`'s `cond_resched()` and
   `rcu_dereference()` use it, and so does every sleep (`msleep`,
   `usleep_range`, `schedule_timeout`; #473), the kernel's counterpart of
   an `await`. A busy-wait delay (`udelay`) does not.
@@ -406,8 +406,8 @@ load and store. It differs from the Go machine above where C does:
   for a schedule that fails otherwise (a lost wakeup's timeout), so that
   the race and its consequence are reported together. The schedule (the thread of each
   step, the panicking step last) is the counterexample, and the replay
-  makes the real program follow it: `g2l.h`'s replay build waits at each
-  thread operation until `G2L_SCHEDULE` gives the thread its turn. A
+  makes the real program follow it: `csn.h`'s replay build waits at each
+  thread operation until `CSN_SCHEDULE` gives the thread its turn. A
   schedule the program cannot follow stops the run with a message and
   exit status 86 instead of hanging it (#440): the thread with the turn
   waits for a held lock or an unfinished join, or the turn falls to a
@@ -421,7 +421,7 @@ load and store. It differs from the Go machine above where C does:
   is a certificate within the model's bounds (`exhaustive: no race on
   all N states`); one stopped at its budget falls back to the samplers.
 - **Linearizability** (#472): the values a model marks with
-  `g2l_serial_result` are filed by thread (`ConcState.serial`). The
+  `csn_serial_result` are filed by thread (`ConcState.serial`). The
   `serial` policy runs one thread at a time: the thread that ran last
   goes on while it can, then `main`, then the first thread of a given
   order that can move. The outcomes of every order are the oracle, and a
@@ -467,16 +467,16 @@ load and store. It differs from the Go machine above where C does:
   or its scheduling steps (100000) is out of fuel, and the summary names
   where (#437).
 - **Replay**: the real program under ThreadSanitizer, built with
-  `-DG2L_REPLAY` so the shim forwards to pthreads and `__atomic_*`. The
+  `-DCSN_REPLAY` so the shim forwards to pthreads and `__atomic_*`. The
   model's schedule is one interleaving of many; the free runs do not
   follow it, they run the same program up to 20 times and decide the
   property. When none reports the race, the same build runs on the
-  model's schedule (`G2L_SCHEDULE`), up to 20 times; the shim hides its
+  model's schedule (`CSN_SCHEDULE`), up to 20 times; the shim hides its
   turn hand-off from TSan (sync, read and write annotations), so a report
   there is the race itself. Failing that, an ASan and UBSan build on the
   schedule confirms the race by a memory error or a crash (#434).
 
-Condition variables, fences (a `g2l_fence` orders nothing in the model)
+Condition variables, fences (a `csn_fence` orders nothing in the model)
 and thread identity beyond a handle's address are not modelled yet.
 
 ## Properties and targets

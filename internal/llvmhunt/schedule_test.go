@@ -14,24 +14,24 @@ import (
 // heldLock: main holds mu across the thread's creation. A schedule that
 // gives the thread its lock before main's unlock, or main's join before
 // the thread is through, cannot be followed.
-const heldLock = `#include "g2l.h"
-static g2l_mutex_t mu;
+const heldLock = `#include "csn.h"
+static csn_mutex_t mu;
 static int x;
-static void *w(void *a) { (void)a; g2l_mutex_lock(&mu); x++; g2l_mutex_unlock(&mu); return 0; }
+static void *w(void *a) { (void)a; csn_mutex_lock(&mu); x++; csn_mutex_unlock(&mu); return 0; }
 int main(void) {
-  g2l_thread_t t;
-  g2l_mutex_init(&mu);
-  g2l_mutex_lock(&mu);
-  g2l_thread_create(&t, w, 0);
+  csn_thread_t t;
+  csn_mutex_init(&mu);
+  csn_mutex_lock(&mu);
+  csn_thread_create(&t, w, 0);
   x++;
-  g2l_mutex_unlock(&mu);
-  g2l_thread_join(&t);
+  csn_mutex_unlock(&mu);
+  csn_thread_join(&t);
   return 0;
 }
 `
 
 // A schedule the program cannot follow stops the run at once with the
-// shim's message and G2L_SCHEDULE_STUCK, instead of hanging it (#440).
+// shim's message and CSN_SCHEDULE_STUCK, instead of hanging it (#440).
 func TestScheduleNotFollowed(t *testing.T) {
 	if _, err := exec.LookPath("clang"); err != nil {
 		t.Skip("clang not found")
@@ -46,7 +46,7 @@ func TestScheduleNotFollowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(dir, "held")
-	if out, err := exec.Command("clang", "-O1", "-DG2L_REPLAY", "-Wall", "-Werror", "-I"+inc, src, "-o", bin, "-lpthread").CombinedOutput(); err != nil {
+	if out, err := exec.Command("clang", "-O1", "-DCSN_REPLAY", "-Wall", "-Werror", "-I"+inc, src, "-o", bin, "-lpthread").CombinedOutput(); err != nil {
 		t.Fatalf("clang: %v\n%s", err, out)
 	}
 	for _, c := range []struct{ schedule, want string }{
@@ -59,7 +59,7 @@ func TestScheduleNotFollowed(t *testing.T) {
 	} {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		cmd := exec.CommandContext(ctx, bin)
-		cmd.Env = append(os.Environ(), "G2L_SCHEDULE="+c.schedule)
+		cmd.Env = append(os.Environ(), "CSN_SCHEDULE="+c.schedule)
 		out, err := cmd.CombinedOutput()
 		hung := ctx.Err() == context.DeadlineExceeded
 		cancel()

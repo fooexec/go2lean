@@ -8,21 +8,21 @@
  * no IRQ state to restore, so it allocates that result but never reads
  * it (syncPrep, internal/frontend/llvm/llvm.go).
  */
-#include "g2l.h"
+#include "csn.h"
 
 struct raw_spinlock {
-  g2l_mutex_t g2l_mu;
+  csn_mutex_t csn_mu;
 };
 
-#ifdef G2L_REPLAY
+#ifdef CSN_REPLAY
 static inline unsigned long _raw_spin_lock_irqsave(struct raw_spinlock *l) {
-  pthread_mutex_lock(&l->g2l_mu);
+  pthread_mutex_lock(&l->csn_mu);
   return 0;
 }
 static inline void _raw_spin_unlock_irqrestore(struct raw_spinlock *l,
                                                 unsigned long flags) {
   (void)flags;
-  pthread_mutex_unlock(&l->g2l_mu);
+  pthread_mutex_unlock(&l->csn_mu);
 }
 #else
 unsigned long _raw_spin_lock_irqsave(struct raw_spinlock *l);
@@ -59,12 +59,12 @@ static void *reader(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t a, b;
+  csn_thread_t a, b;
 
-  g2l_mutex_init(&lock.g2l_mu);
-  g2l_thread_create(&a, setter, 0);
-  g2l_thread_create(&b, reader, 0);
-  g2l_thread_join(&a);
-  g2l_thread_join(&b);
+  csn_mutex_init(&lock.csn_mu);
+  csn_thread_create(&a, setter, 0);
+  csn_thread_create(&b, reader, 0);
+  csn_thread_join(&a);
+  csn_thread_join(&b);
   return state + reg;
 }

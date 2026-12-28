@@ -5,7 +5,7 @@ import (
 	"io"
 )
 
-// go2lean:spec ChooseSupportedVersion
+// countersign:spec ChooseSupportedVersion
 // SpecChooseSupportedVersionContract: per the documented contract, when a
 // version is found it must be in both slices and no version with higher
 // preference (earlier in ours) may also be offered by the peer; when none
@@ -54,14 +54,14 @@ func SpecChooseSupportedVersionContract(ours []Version, theirs []Version, ret Ve
 	return true
 }
 
-// go2lean:spec generateReservedVersion
+// countersign:spec generateReservedVersion
 // SpecGenerateReservedVersionGreaseBitPattern: the function's own doc
 // comment states the invariant exactly: v & 0x0f0f0f0f == 0x0a0a0a0a.
 func SpecGenerateReservedVersionGreaseBitPattern(ret Version) bool {
 	return uint32(ret)&0x0f0f0f0f == 0x0a0a0a0a
 }
 
-// go2lean:spec GetGreasedVersions
+// countersign:spec GetGreasedVersions
 // SpecGetGreasedVersionsStructure: the result is the supported slice with
 // exactly one extra, GREASE-pattern version spliced in at some position,
 // and every original element is preserved in its original relative order
@@ -93,7 +93,7 @@ func SpecGetGreasedVersionsStructure(supported []Version, ret []Version) bool {
 	return false
 }
 
-// go2lean:spec IsValidVersion
+// countersign:spec IsValidVersion
 // SpecIsValidVersionMatchesConstants: quic-go currently only advertises
 // Version1 and Version2 as its supported versions, so IsValidVersion must
 // agree exactly with membership in {Version1, Version2}.
@@ -102,7 +102,7 @@ func SpecIsValidVersionMatchesConstants(v Version, ret bool) bool {
 	return ret == want
 }
 
-// go2lean:spec EncryptionLevel.ToTLSEncryptionLevel
+// countersign:spec EncryptionLevel.ToTLSEncryptionLevel
 // SpecEncryptionLevelToTLSEncryptionLevelRoundTrip: converting to the TLS
 // encryption level and back with FromTLSEncryptionLevel must recover the
 // original level, for every documented encryption level.
@@ -113,7 +113,7 @@ func SpecEncryptionLevelToTLSEncryptionLevelRoundTrip(e EncryptionLevel, ret tls
 	return FromTLSEncryptionLevel(ret) == e
 }
 
-// go2lean:spec FromTLSEncryptionLevel
+// countersign:spec FromTLSEncryptionLevel
 // SpecFromTLSEncryptionLevelRoundTrip: converting a TLS encryption level
 // to protocol.EncryptionLevel and back with ToTLSEncryptionLevel must
 // recover the original value, for every TLS encryption level quic-go
@@ -126,7 +126,7 @@ func SpecFromTLSEncryptionLevelRoundTrip(e tls.QUICEncryptionLevel, ret Encrypti
 	return ret.ToTLSEncryptionLevel() == e
 }
 
-// go2lean:spec EncryptionLevel.PacketNumberSpace
+// countersign:spec EncryptionLevel.PacketNumberSpace
 // SpecEncryptionLevelPacketNumberSpaceAppDataMerge: 0-RTT and 1-RTT share
 // a single packet number space (the application data space); a
 // regression that separates them, or merges Initial/Handshake into it
@@ -138,7 +138,7 @@ func SpecEncryptionLevelPacketNumberSpaceAppDataMerge(e EncryptionLevel, ret Pac
 	return true
 }
 
-// go2lean:spec ECN.ToHeaderBits
+// countersign:spec ECN.ToHeaderBits
 // SpecECNToHeaderBitsRoundTrip: converting to the 2-bit ECN header
 // encoding and back with ParseECNHeaderBits recovers the original value,
 // for every value ECN.ToHeaderBits accepts without panicking.
@@ -149,7 +149,7 @@ func SpecECNToHeaderBitsRoundTrip(e ECN, ret byte) bool {
 	return ParseECNHeaderBits(ret) == e
 }
 
-// go2lean:spec ParseECNHeaderBits
+// countersign:spec ParseECNHeaderBits
 // SpecParseECNHeaderBitsRoundTrip: parsing a valid 2-bit ECN header
 // encoding and converting back with ToHeaderBits recovers the original
 // bits.
@@ -160,7 +160,7 @@ func SpecParseECNHeaderBitsRoundTrip(bits byte, ret ECN) bool {
 	return ret.ToHeaderBits() == bits
 }
 
-// go2lean:spec DecodePacketNumber
+// countersign:spec DecodePacketNumber
 // SpecDecodePacketNumberLowBitsPreserved: the defining contract of
 // truncated packet number decoding (RFC 9000 A.3) is that the decoded
 // value's low-order bits (the window determined by the encoded length)
@@ -178,7 +178,7 @@ func SpecDecodePacketNumberLowBitsPreserved(length PacketNumberLen, largest Pack
 	return ret&mask == truncated
 }
 
-// go2lean:spec DecodePacketNumber
+// countersign:spec DecodePacketNumber
 // SpecDecodePacketNumberClosestToExpected: RFC 9000 A.3 picks, among the
 // values congruent to truncated modulo the window, the one closest to
 // largest+1. Unlike the low-bits check, this depends on the algorithm
@@ -210,7 +210,7 @@ func SpecDecodePacketNumberClosestToExpected(length PacketNumberLen, largest Pac
 	return diff <= hwin
 }
 
-// go2lean:spec PacketNumberLengthForHeader
+// countersign:spec PacketNumberLengthForHeader
 // SpecPacketNumberLengthForHeaderThresholds: restates the "never 1 byte"
 // comment as the actual RFC-driven thresholds on the number of unacked
 // packets, so a branch flip, an off-by-one in the threshold, or an
@@ -234,7 +234,7 @@ func SpecPacketNumberLengthForHeaderThresholds(pn PacketNumber, largestAcked Pac
 	}
 }
 
-// go2lean:spec ConnectionID.String
+// countersign:spec ConnectionID.String
 // SpecConnectionIDStringLength: for a valid, non-empty connection ID the
 // hex-encoded string has exactly twice as many characters as the
 // connection ID has bytes (conservation of information through hex
@@ -250,7 +250,7 @@ func SpecConnectionIDStringLength(c ConnectionID, ret string) bool {
 	return len(ret) == 2*c.Len()
 }
 
-// go2lean:spec ArbitraryLenConnectionID.String
+// countersign:spec ArbitraryLenConnectionID.String
 // SpecArbitraryLenConnectionIDStringLength: same hex-encoding length
 // property as ConnectionID.String, for the arbitrary-length variant.
 func SpecArbitraryLenConnectionIDStringLength(c ArbitraryLenConnectionID, ret string) bool {
@@ -260,7 +260,7 @@ func SpecArbitraryLenConnectionIDStringLength(c ArbitraryLenConnectionID, ret st
 	return len(ret) == 2*c.Len()
 }
 
-// go2lean:spec ParseConnectionID
+// countersign:spec ParseConnectionID
 // SpecParseConnectionIDPreservesBytes: every byte of the input is
 // preserved, in order, in the parsed connection ID (conservation), for
 // any input within the documented 20-byte limit.
@@ -280,7 +280,7 @@ func SpecParseConnectionIDPreservesBytes(b []byte, ret ConnectionID) bool {
 	return true
 }
 
-// go2lean:spec ReadConnectionID
+// countersign:spec ReadConnectionID
 // SpecReadConnectionIDZeroLengthBypassesIO: a zero-length read must
 // succeed with a valid, zero-length connection ID without needing to
 // touch the reader at all, regardless of what the reader would produce.
@@ -291,7 +291,7 @@ func SpecReadConnectionIDZeroLengthBypassesIO(r io.Reader, l int, ret Connection
 	return ret1 == nil && ret.Valid() && ret.Len() == 0
 }
 
-// go2lean:spec ReadConnectionID
+// countersign:spec ReadConnectionID
 // SpecReadConnectionIDRejectsTooLong: a requested length over the
 // 20-byte maximum must be rejected with ErrInvalidConnectionIDLen before
 // any I/O is attempted. (Note for maintainers: a mutant that skips this
@@ -306,7 +306,7 @@ func SpecReadConnectionIDRejectsTooLong(r io.Reader, l int, ret ConnectionID, re
 	return ret1 == ErrInvalidConnectionIDLen
 }
 
-// go2lean:spec ReadConnectionID
+// countersign:spec ReadConnectionID
 // SpecReadConnectionIDSuccessHasRequestedLength: whenever a read within
 // the documented length range succeeds, the resulting connection ID must
 // have exactly the requested length.
@@ -320,7 +320,7 @@ func SpecReadConnectionIDSuccessHasRequestedLength(r io.Reader, l int, ret Conne
 	return ret.Valid() && ret.Len() == l
 }
 
-// go2lean:spec GenerateConnectionIDForInitial
+// countersign:spec GenerateConnectionIDForInitial
 // SpecGenerateConnectionIDForInitialLengthRange: the function's own doc
 // comment states the length is chosen between MinConnectionIDLenInitial
 // (8) and 20 bytes.
@@ -331,14 +331,14 @@ func SpecGenerateConnectionIDForInitialLengthRange(ret ConnectionID, ret1 error)
 	return ret.Valid() && ret.Len() >= 8 && ret.Len() <= 20
 }
 
-// go2lean:spec DefaultConnectionIDGenerator.ConnectionIDLen
+// countersign:spec DefaultConnectionIDGenerator.ConnectionIDLen
 // SpecDefaultConnectionIDGeneratorConnectionIDLenMatchesField: the getter
 // must report exactly the configured ConnLen field.
 func SpecDefaultConnectionIDGeneratorConnectionIDLenMatchesField(d *DefaultConnectionIDGenerator, ret int) bool {
 	return ret == d.ConnLen
 }
 
-// go2lean:spec DefaultConnectionIDGenerator.GenerateConnectionID
+// countersign:spec DefaultConnectionIDGenerator.GenerateConnectionID
 // SpecDefaultConnectionIDGeneratorGenerateConnectionIDLength: on success,
 // the generated connection ID's length must equal the generator's
 // configured ConnLen, for any ConnLen within the valid 0-20 byte range.
@@ -352,7 +352,7 @@ func SpecDefaultConnectionIDGeneratorGenerateConnectionIDLength(d *DefaultConnec
 	return ret.Valid() && ret.Len() == d.ConnLen
 }
 
-// go2lean:spec Perspective.Opposite
+// countersign:spec Perspective.Opposite
 // SpecPerspectiveOppositeInvolution: taking the opposite twice must
 // return the original perspective, for either documented perspective.
 // (This subsumes the old "Differs" spec: any mutant that still differs
@@ -365,7 +365,7 @@ func SpecPerspectiveOppositeInvolution(p Perspective, ret Perspective) bool {
 	return ret.Opposite() == p
 }
 
-// go2lean:spec KeyPhase.Bit
+// countersign:spec KeyPhase.Bit
 // SpecKeyPhaseBitParity: the key phase bit must be KeyPhaseZero for even
 // key phases and KeyPhaseOne for odd key phases, and must never be
 // KeyPhaseUndefined.
@@ -376,7 +376,7 @@ func SpecKeyPhaseBitParity(p KeyPhase, ret KeyPhaseBit) bool {
 	return ret == KeyPhaseOne
 }
 
-// go2lean:spec StreamNum.StreamID
+// countersign:spec StreamNum.StreamID
 // SpecStreamNumStreamIDRoundTrip: converting a positive stream number to
 // a stream ID and back with StreamID.StreamNum must recover the
 // original stream number, for any stream type and perspective, within
@@ -391,7 +391,7 @@ func SpecStreamNumStreamIDRoundTrip(s StreamNum, stype StreamType, pers Perspect
 	return ret.StreamNum() == s
 }
 
-// go2lean:spec StreamNum.StreamID
+// countersign:spec StreamNum.StreamID
 // SpecStreamNumStreamIDTypeAndInitiatorMatch: the generated stream ID
 // must classify back to the same stream type and the same initiating
 // perspective that were requested, for a Perspective and a StreamType
@@ -419,7 +419,7 @@ func SpecStreamNumStreamIDTypeAndInitiatorMatch(s StreamNum, stype StreamType, p
 	return StreamInitiator(ret) == pers
 }
 
-// go2lean:spec StreamID.StreamNum
+// countersign:spec StreamID.StreamNum
 // SpecStreamIDStreamNumRoundTrip: converting a non-negative stream ID to
 // its stream number and rebuilding the stream ID from that number, its
 // own type and its own initiating perspective, must recover the

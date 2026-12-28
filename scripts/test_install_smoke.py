@@ -40,7 +40,7 @@ if name == "bwrap":
             break
     command = args[i:]
     assert command
-    assert not Path(env["GO2LEAN_CACHE"]).exists() or not online
+    assert not Path(env["COUNTERSIGN_CACHE"]).exists() or not online
     cache = Path(env["GOMODCACHE"])
     assert cache.name == "target-modules"
     if online:
@@ -56,7 +56,7 @@ if name == "bwrap":
             assert (cache / "prepared").exists()
             with (cache / "order-commands").open("a") as f:
                 f.write("resume\n" if "-resume" in command else "run\n")
-    for key in ("HOST_SECRET", "GOFLAGS", "GO2LEAN_LEAN_SANDBOX", "GO2LEAN_SANDBOX"):
+    for key in ("HOST_SECRET", "GOFLAGS", "COUNTERSIGN_LEAN_SANDBOX", "COUNTERSIGN_SANDBOX"):
         assert key not in env, key
     assert env["GOENV"] == "off"
     assert env["GOWORK"] == "off"
@@ -67,10 +67,10 @@ if name == "bwrap":
         assert (cache / "prepared").exists()
     sys.exit(0)
 
-if name == "go2lean":
+if name == "countersign":
     # Only doctor runs directly on the host, offline and allowlisted.
     env = os.environ
-    for key in ("HOST_SECRET", "GOFLAGS", "GO2LEAN_LEAN_SANDBOX", "GO2LEAN_SANDBOX"):
+    for key in ("HOST_SECRET", "GOFLAGS", "COUNTERSIGN_LEAN_SANDBOX", "COUNTERSIGN_SANDBOX"):
         assert key not in env, key
     assert env["GOENV"] == "off"
     assert env["GOWORK"] == "off"
@@ -105,19 +105,19 @@ if name == "go2lean":
 
 assert name == "go"
 assert "HOST_SECRET" not in os.environ
-assert "GO2LEAN_LEAN_SANDBOX" not in os.environ
+assert "COUNTERSIGN_LEAN_SANDBOX" not in os.environ
 assert os.environ["GOENV"] == "off"
 assert os.environ["GOTOOLCHAIN"] == "local"
 if args == ["env", "GOROOT"]:
     print("/explicit/go/toolchain")
 else:
-    assert args == ["install", "./cmd/go2lean"]
+    assert args == ["install", "./cmd/countersign"]
     assert os.environ["GOFLAGS"] == "-mod=readonly"
     cache = Path(os.environ["GOMODCACHE"])
     assert cache.name == "install-modules" and not list(cache.iterdir())
     assert not list(Path(os.environ["GOCACHE"]).iterdir())
     (cache / "installed").touch()
-    tool = Path(os.environ["GOBIN"]) / "go2lean"
+    tool = Path(os.environ["GOBIN"]) / "countersign"
     tool.write_text(Path(sys.argv[0]).read_text())
     tool.chmod(0o755)
 '''
@@ -175,7 +175,7 @@ class InstallSmokeTest(unittest.TestCase):
             env = dict(os.environ, PATH=f"{tools}:/usr/bin:/bin",
                        HOST_SECRET="must-not-pass", GOFLAGS="-invalid-host-flag",
                        GOENV="/nonexistent-host-config", GOWORK="/invalid/go.work",
-                       GO2LEAN_LEAN_SANDBOX="off", GO2LEAN_SANDBOX="off")
+                       COUNTERSIGN_LEAN_SANDBOX="off", COUNTERSIGN_SANDBOX="off")
             command = ["bash", str(ROOT / "scripts/install-smoke.sh"),
                        str(module), str(result)]
             if require_deps:

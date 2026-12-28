@@ -1,4 +1,4 @@
-// Package magic is a ground-truth example for go2lean: the bug hides behind
+// Package magic is a ground-truth example for countersign: the bug hides behind
 // a comparison with a magic constant, which blind random search almost never
 // hits. The engines seed their value pools with the literals of the target.
 package magic

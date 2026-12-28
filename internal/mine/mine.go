@@ -1,4 +1,4 @@
-// Package mine collects the evidence go2lean derives properties from
+// Package mine collects the evidence countersign derives properties from
 // (#315): what a project records about itself and what similar projects
 // published. Its advisories, its fix commits, the RFC sections its code
 // cites and the normative sentences of its documentation each become an

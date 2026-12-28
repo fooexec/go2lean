@@ -1,14 +1,14 @@
-import Go2Lean.Driver
-import Go2Lean.Generated.Registry
-open Lean Go2Lean Go2Lean.Search
+import Countersign.Driver
+import Countersign.Generated.Registry
+open Lean Countersign Countersign.Search
 
 def main (args : List String) : IO UInt32 := do
   let path := args.head!
   let txt ← IO.FS.readFile path
-  let spec ← match Json.parse txt >>= specOfJson Go2Lean.Generated.jsonTables with
+  let spec ← match Json.parse txt >>= specOfJson Countersign.Generated.jsonTables with
     | .ok s => pure s
     | .error e => throw (IO.userError e)
-  let p ← match link Go2Lean.Generated.registry spec.prog with
+  let p ← match link Countersign.Generated.registry spec.prog with
     | some p => pure p
     | none => throw (IO.userError "missing linked program")
   let pool := spec.strs.map fun s => s.toUTF8.toList.map (·.toNat)

@@ -2,7 +2,7 @@ package snappy
 
 import "encoding/binary"
 
-// go2lean:spec DecodedLen
+// countersign:spec DecodedLen
 // SpecDecodedLenPreamble: "DecodedLen returns the length of the decoded
 // block." Snappy's format description: the stream starts with the length of
 // the uncompressed data, stored as a little-endian varint, which "may not be

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/go2lean/internal/contract"
+	"github.com/fooexec/countersign/internal/contract"
 )
 
 // A source that builds only with a define its build passes (FRR's pimd

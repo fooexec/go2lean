@@ -9,14 +9,14 @@
 What it is: a bounded, search-based bug finder (random search steered by the program's
 constants, exhaustive search of small domains), not a symbolic executor;
 the pipeline proves over all inputs `no_panic` of integer and bool
-functions and the specs of loop-free ones, and the postconditions `go2lean prove` is given: loop-free
+functions and the specs of loop-free ones, and the postconditions `countersign prove` is given: loop-free
 functions alone, loops with invariants an agent writes
 (`examples/invariants`, `examples/loops`: nested loops, bubble sort) or by hand (`lean/Proofs/Functional.lean`: up to
 insertion sort, sorted and a permutation, for every slice). Each proof is
-judged by Lean's comparator against go2lean's own statement; a red-team
+judged by Lean's comparator against countersign's own statement; a red-team
 corpus of 17 attacks on that judgement is rejected (in the on-demand
 proofs workflow), and the
-properties `go2lean prove` proves on the examples are checked again on the
+properties `countersign prove` proves on the examples are checked again on the
 real Go code, where a mutant of each proved function is told apart and
 fails to prove ([trust](trust.md), [eval](eval/proof-trust.md)). 42 ground-truth packages run in CI (379 properties, each outcome
 pinned, including every spec's mutation score; their Lean proofs only in
@@ -72,7 +72,7 @@ libraries found no new bug, and two replay problems, fixed.
 A [hunt for goroutine lexers](../docs/eval/lexer-leaks.md) found the
 properties leak again in raymond (and its mailgun fork, both archived): every template
 syntax error leaks a goroutine, not reportable; after five model and replay
-fixes, `go2lean run` finds it through `raymond.Parse` at tier 1.
+fixes, `countersign run` finds it through `raymond.Parse` at tier 1.
 A [ninth run](../docs/eval/ninth-run.md) on five widely used libraries
 (go-ini, jsonparser, httprouter, bluemonday, easyjson) found no bug, and
 two places the search stopped short (callbacks, a package that does not
@@ -84,8 +84,8 @@ string casts, `DeepEqual` on decoded JSON).
 An [eleventh run](../docs/eval/eleventh-run.md) on concurrent libraries
 found that panjf2000/ants's `Tune` does not shrink a pool (unreported) and
 that gocron's `WithLimitedRuns` overruns (an open PR), both with sequence
-specs from the docs under `go2lean fuzz`.
-A [twelfth run](../docs/eval/twelfth-run.md) let `go2lean agent` write the
+specs from the docs under `countersign fuzz`.
+A [twelfth run](../docs/eval/twelfth-run.md) let `countersign agent` write the
 specs. With Claude Opus 5.5 it found pond's subpool hang (an open issue)
 and two unreported ants defects (`Invoke(nil)` dropped, sizes above
 MaxInt32 wrapped). It also fixed three agent problems: specs that do not
@@ -145,18 +145,18 @@ seven problems in the tool, fixed since)
 and [concurrent code](../docs/eval/conc.md) (eapache/go-resiliency
 and patrickmn/go-cache: every concurrency result confirmed was real, the
 one bug, a data race in a package's own test, new, and found as well by
-`go test -race`; the run found two frontend bugs, fixed since). `go2lean prove`
+`go test -race`; the run found two frontend bugs, fixed since). `countersign prove`
 on real code ([three string libraries](../docs/eval/prove-blind.md)) proved
 none of 12 functions' `no_panic` contracts. One function really panics: a
 divide by zero in `smetrics.Ukkonen`, confirmed in Go. For the other 11, the
 contract is false only in the model, through its own over-approximations:
 untyped havoc values, harmless recorded assumptions, a size bound. These
 are fixed next. The 85 tingly-box findings
-were triaged by hand ([go2lean-tingly-box](https://github.com/fooexec/go2lean-tingly-box)).
+were triaged by hand ([countersign-tingly-box](https://github.com/fooexec/countersign-tingly-box)).
 
 ## Ground truth
 
-`go2lean run -deps -workspace out-reg ./examples/...` runs every row
+`countersign run -deps -workspace out-reg ./examples/...` runs every row
 (`-deps` models the generic helpers of package `slices` the examples call).
 `scripts/regress.sh out-reg` does the same and compares every property's
 outcome (confirmed, certified, none) with
@@ -193,7 +193,7 @@ strings ([`testdata/recompile`](../testdata/recompile/gen.go)).
 | `examples/maps` | `Pick` indexes `names[pos[want]-1]` with the position of a missing or first name; `Counter.Share` divides by a limit `NewCounter` accepts as 0 | both confirmed (`index out of range [-1]`; `integer divide by zero` through `Counter.Share~NewCounter`, the receiver built by the constructor); `Registry.Put` is targeted as `Registry.Put~NewRegistry` and certified (a registry no constructor made has a nil map: a misuse, not a target); `Distinct` (`len` of a built map) and `Sum` (`delete`, `range`) certified |
 | `examples/globals` | `At` indexes a package-level slice nothing fills; `Slot` indexes four slots with a generator the package initializer sets to one that yields 7 (only a `...ForTest` helper replaces it) | both confirmed (`index out of range`): a package-level variable nothing writes loads as its zero value, one only the initializer sets to a constant or function loads as that; `Blank` (`==` on `[4]byte` against such a variable) certified |
 | `examples/closures` | `Last` returns the last element a closure appended, and indexes `-1` when it never ran | confirmed (`index out of range [-1]`); `HasNeg` (a function passed as a value), `HasAbove` (a closure through `slices.ContainsFunc`) and `Total` (a closure updating a captured variable) certified; `anyOf` with a nil func confirmed as `nil_opaque_input` |
-| `examples/stream` | a converter that assembles content-block events into one message drops the open block's text when a second `Start` arrives; properties of the event sequence, written as `go2lean:sequence` specs | `SeqComplete` (every byte received is in the message at the end of the stream) confirmed on a 7-event sequence found by random search; `SeqBounded` (an invariant after every event) holds on all 538,084 sequences of up to 3 events |
+| `examples/stream` | a converter that assembles content-block events into one message drops the open block's text when a second `Start` arrives; properties of the event sequence, written as `countersign:sequence` specs | `SeqComplete` (every byte received is in the message at the end of the stream) confirmed on a 7-event sequence found by random search; `SeqBounded` (an invariant after every event) holds on all 538,084 sequences of up to 3 events |
 | `examples/udp` | a UDP server (`StickyServer`) remembers its first client's address and sends every later reply there; `EchoServer` replies to each datagram's sender. The servers and two clients run on loopback sockets (`net.ListenPacket`, `net.Dial("udp", ...)`), which the model has as queues of datagrams per port | `SeqStickyRepliesToSender` (each reply goes to the client that asked, and it reads it) confirmed on the model's two-event sequence; `SeqEchoRepliesToSender` holds on all 15 sequences of up to 3 events, mutation 14 of 14. Before the UDP model, `net.ListenPacket` was havoc: both specs failed in the model, the sticky one confirmed only because its real run fails too, the echo one spurious |
 | `examples/httpreq` | `Build` (after go-retryablehttp, `cenkalti/backoff` and `avast/retry-go`, #256) calls `http.NewRequestWithContext`, then returns the method a caller reads back before resending the request | `SpecBuildMethodDefaultsToGET` (an empty method means GET, when the URL itself parses) and `SpecBuildRejectsNonTokenMethod` (a method holding a byte outside RFC 2616's token characters, such as the space and colon the search found, is never accepted) hold on every input. Before the `net/http` model, `NewRequestWithContext` was havoc: the search picked a `Method` outside those characters and a result the real call never returns, a spurious `nil_dereference` on the later field read |
 | `examples/replaydep` | `WriteWhileClosing` (after alitto/pond's dispatcher, evaluation 7's k024): a write that saw the dispatcher open sends on its channel after a concurrent close; the write's queue is guarded by a mutex in the dependency `replaydep/queue`, and the close sets an atomic flag before it closes | confirmed by replaying the model's schedule (Go's scheduler rarely takes the interleaving): the dependency's lock passes ungated and the closing goroutine is held until the model starts it (#56) |
@@ -221,7 +221,7 @@ Existing partial results are not full-suite evidence.
 
 ### Sandbox integration gate
 
-`GO2LEAN_REQUIRE_SANDBOX_TESTS=1 go test ./internal/sandbox ./internal/poc -count=1 -v`
+`COUNTERSIGN_REQUIRE_SANDBOX_TESTS=1 go test ./internal/sandbox ./internal/poc -count=1 -v`
 requires working bubblewrap and prlimit, with no replay or Lean isolation
 opt-out. CI runs this separately so a machine without user namespaces
 cannot silently pass by skipping the isolation tests. The tests check replay
@@ -234,7 +234,7 @@ flag may still skip unavailable integration cases.
 ### Generated-source artifact completeness
 
 The experimental ordering mode has a separate mandatory integration gate:
-`GO2LEAN_REQUIRE_BUILTIN_TESTS=1 GO2LEAN_REQUIRE_SANDBOX_TESTS=1 go test
+`COUNTERSIGN_REQUIRE_BUILTIN_TESTS=1 COUNTERSIGN_REQUIRE_SANDBOX_TESTS=1 go test
 ./internal/pipeline -run TestBuiltinSearchReplayFromPersistedSnapshot -count=1 -v`.
 It uses actual Lean search to generate a witness for a deliberately invalid
 unit comparator and independently replays it in sandboxed Go from the persisted
@@ -269,7 +269,7 @@ command bindings, or the still-missing real external non-panic release case.
 
 ### Offline dependency diagnostics
 
-`go2lean doctor -deps ./...` inspects the target's package and test import
+`countersign doctor -deps ./...` inspects the target's package and test import
 graph, without compiling or executing it. Unit/integration tests cover missing
 test dependencies, command and JSON failures, partially empty package
 selections, host download/build-setting overrides, bounded output, and local
@@ -285,7 +285,7 @@ fresh Go module/build cache and an empty HOME. It then provisions target depende
 fresh module cache, with target files read-only, before running compilation
 with the checkout hidden and networking disabled. The diagnostics (`doctor`)
 run on the host instead, offline through Go's settings: they check that the
-host can give go2lean its own sandboxes, which a host that forbids nested user
+host can give countersign its own sandboxes, which a host that forbids nested user
 namespaces (GitHub's runners) would refuse inside the hiding sandbox. All stages use
 an allowlisted environment, ignoring host Go configuration, workspace selection,
 credentials and sandbox opt-outs. Installation and dependency preparation may
@@ -325,7 +325,7 @@ Local checkpoint (2026-10-27): the gate passed on uuid revision
 `GOFLAGS`, `GOENV` and `GOWORK`, host sandbox opt-outs, and a credential
 sentinel. Doctor reported 143 locally available packages and working replay,
 Lean and comparator isolation. The external checkout remained unchanged.
-The fresh **tool installation** downloaded go2lean's dependencies; this uuid
+The fresh **tool installation** downloaded countersign's dependencies; this uuid
 revision has no module dependencies to download, so it does not exercise
 provisioning a third-party target dependency. Compilation still reports
 unsupported model operations; successful packaging is not full model support.

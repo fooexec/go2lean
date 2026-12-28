@@ -7,7 +7,7 @@ notes). bench7/reach-out/<id>.changed lists the functions the fix changes
 package's exported functions/methods and tests that reach them in the call
 graph, nearest first.
 
-The harness is the ONE program both arms of the evaluation search: go2lean
+The harness is the ONE program both arms of the evaluation search: countersign
 explores its inputs and goroutine schedules in a model; `go test -fuzz
 -race` explores its inputs and leaves schedules to Go's scheduler. It must
 therefore be a fair, natural concurrent use of the API, not a forced
@@ -15,12 +15,12 @@ reproduction.
 
 ## The harness
 
-A file `go2lean_conc_test.go` in the package directory (package clause as
+A file `countersign_conc_test.go` in the package directory (package clause as
 the package's internal tests), at the PARENT commit, holding exactly one
 function:
 
 ```go
-// go2lean:sequence <Target>
+// countersign:sequence <Target>
 // SeqConc<Short>: <one line: which concurrent use, and why the package
 // should allow it: quote the doc comment or the fix's description>.
 func SeqConc<Short>(<inputs>) bool {
@@ -75,7 +75,7 @@ func SeqConc<Short>(<inputs>) bool {
 
 ## Output
 
-bench7/harness/<id>/go2lean_conc_test.go (the harness, as written for the
+bench7/harness/<id>/countersign_conc_test.go (the harness, as written for the
 parent) and bench7/harness/<id>/meta.json:
 {"id", "target", "seq": "SeqConc<Short>", "package_dir", "uses_net",
 "uses_time", "parent_sanity" (e.g. "race 37/200", "clean 200/200",

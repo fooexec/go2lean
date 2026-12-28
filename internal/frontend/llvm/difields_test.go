@@ -18,7 +18,7 @@ const diText = `!3 = !DIFile(filename: "w.c", directory: "/src")
 !16 = !DIDerivedType(tag: DW_TAG_typedef, name: "spinlock_t", file: !3, line: 74, baseType: !18)
 !18 = distinct !DICompositeType(tag: DW_TAG_structure_type, file: !3, line: 72, size: 320, elements: !19)
 !19 = !{!20}
-!20 = !DIDerivedType(tag: DW_TAG_member, name: "g2l_mu", scope: !18, file: !3, line: 73, baseType: !26, size: 320)
+!20 = !DIDerivedType(tag: DW_TAG_member, name: "csn_mu", scope: !18, file: !3, line: 73, baseType: !26, size: 320)
 !26 = !DICompositeType(tag: DW_TAG_array_type, baseType: !27, size: 320, elements: !28)
 !27 = !DIBasicType(name: "char", size: 8, encoding: DW_ATE_signed_char)
 !28 = !{!29}
@@ -53,8 +53,8 @@ func TestDIFields(t *testing.T) {
 		{"pool_workqueue", 0, 8, "[pool_workqueue.pool]"},
 		// The lock at offset 0 of struct pool, through an anonymous struct
 		// known by its typedef.
-		{"pool", 0, 1, "[pool.lock spinlock_t.g2l_mu]"},
-		{"spinlock_t", 0, 1, "[spinlock_t.g2l_mu]"},
+		{"pool", 0, 1, "[pool.lock spinlock_t.csn_mu]"},
+		{"spinlock_t", 0, 1, "[spinlock_t.csn_mu]"},
 		// A byte store to the bitfields' storage unit names both.
 		{"flags", 0, 1, "[flags.a flags.b]"},
 		{"flags", 2, 2, "[flags.c]"},

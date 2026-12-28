@@ -12,7 +12,7 @@ import (
 )
 
 // netloopPath is the import path the loopback model is checked under.
-const netloopPath = "go2lean/netloop"
+const netloopPath = "countersign/netloop"
 
 //go:embed netloop/netloop.go
 var netloopSrc string
@@ -24,7 +24,7 @@ var netloopCalls = map[string]string{"net.Listen": "Listen", "net.Dial": "Dial",
 
 // osmodelPath is the import path the environment and temporary-directory
 // model is checked under.
-const osmodelPath = "go2lean/osmodel"
+const osmodelPath = "countersign/osmodel"
 
 //go:embed osmodel/osmodel.go
 var osmodelSrc string
@@ -44,7 +44,7 @@ var osmodelCalls = map[string]string{
 }
 
 // randmodelPath is the import path crypto/rand's model is checked under.
-const randmodelPath = "go2lean/randmodel"
+const randmodelPath = "countersign/randmodel"
 
 //go:embed randmodel/randmodel.go
 var randmodelSrc string
@@ -59,7 +59,7 @@ var (
 
 // httpmodelPath is the import path net/http.NewRequest's and
 // NewRequestWithContext's model is checked under.
-const httpmodelPath = "go2lean/httpmodel"
+const httpmodelPath = "countersign/httpmodel"
 
 //go:embed httpmodel/httpmodel.go
 var httpmodelSrc string
@@ -162,7 +162,7 @@ func addShim(sprog *ssa.Program, pkg string, calls, vars map[string]string, path
 	if len(sites) == 0 && len(uses) == 0 {
 		return nil
 	}
-	file, err := parser.ParseFile(sprog.Fset, "go2lean_"+path[len("go2lean/"):]+".go", src, 0)
+	file, err := parser.ParseFile(sprog.Fset, "countersign_"+path[len("countersign/"):]+".go", src, 0)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}

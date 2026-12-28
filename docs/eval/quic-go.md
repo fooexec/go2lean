@@ -16,7 +16,7 @@ asks for disclosure and for a report in the reporter's own words.
   the received-packet history; later RFC 9002's RTT and Reno, packet
   numbers, transport parameters, stream reassembly).
 - **The project's history:** the 8 published advisories on OSV
-  (`api.osv.dev`), drafted into properties with `go2lean advisory`; and
+  (`api.osv.dev`), drafted into properties with `countersign advisory`; and
   the fix history. In the last three years http3 gained a stream of
   "reject X" commits (field names and values, pseudo-headers, `:authority`,
   `:scheme`, `:path`, `:status`, Content-Length, trailers), each a check that
@@ -172,9 +172,9 @@ field to a server, a CONNECT proxy that dials `r.Host`). The drafts are in
 quic-go's own eight advisories were already in the specs above. The other
 implementations have more: 25 advisories on OSV for `quinn-proto` (13),
 `quiche` (5), `s2n-quic` (4) and Netty's HTTP/3 codec (4; none for
-aioquic, msquic, neqo or h3). `go2lean advisory` drafted each as a general
+aioquic, msquic, neqo or h3). `countersign advisory` drafted each as a general
 property, and the drafts were grouped by the quic-go component they apply
-to and given to `go2lean agent -specs-only` as guidance
+to and given to `countersign agent -specs-only` as guidance
 ([connection state](../specs/quic-resource-bounds.md),
 [datagram, framer, paths, Retry, transport parameters](../specs/quic-resource-bounds-2.md),
 [HTTP/3 decoder](../specs/http3-decoder-bounds.md)). A connection cannot be
@@ -293,7 +293,7 @@ The earlier model searches on quic-go did not target the places where the
 model might be strongest: state machines and goroutine interleavings. A first
 try: a guidance file with RFC 9000 section 3 (the send and receive stream
 states, final size, completion once, blocked `Write` and `Read` woken by
-every event that should wake them) and `go2lean agent -specs-only` on the
+every event that should wake them) and `countersign agent -specs-only` on the
 root package. The agent wrote three sequence specs with a small reference
 state machine inside each (`SeqSendStream`, `SeqRecvStream`,
 `SeqReadUnblocks`). Go's fuzzer, 60 s on the real code: all three held. The
@@ -352,7 +352,7 @@ fixed now (a result of a call to a modelled function is built by the model,
 whichever result it is), and the model agrees with Go on this spec: no
 counterexample, no spurious one.
 
-The spec still kills 1 of 24 mutants of the send path in go2lean's mutation
+The spec still kills 1 of 24 mutants of the send path in countersign's mutation
 pass (the survivors are branches of `popNewStreamFrameForPacket`, the flow
 controllers and `getDataForWriting`). Two things I tried to explain it:
 a hand-made mutant of the real code (`finSent` never set, so the FIN is sent
@@ -416,7 +416,7 @@ contract, not a restatement of the body):
 A git blame check against a fresh checkout (HEAD `1609d9a`) confirmed this
 exact rule predates the 2026-11-22 run (introduced 2026-11-10) and is
 unchanged since: the bug really was in the spec, as concluded above, not in
-quic-go. Two `go2lean agent -llm claude-code` rounds, guided with this quote
+quic-go. Two `countersign agent -llm claude-code` rounds, guided with this quote
 and the prior round's prose, on the real root package:
 
 - **Round 1** (`SeqSendStreamCompletionRequiresDocumentedCondition`):
@@ -474,7 +474,7 @@ everything both rounds drove it through.
 
 **Addendum (same day, found while working on the receive side below):** a
 stale copy of this round's spec, left in the scratch checkout from the work
-above, got swept into the next `go2lean agent` run's compile stage and
+above, got swept into the next `countersign agent` run's compile stage and
 turned up a THIRD counterexample, `cx_..._random_s42` (`[]sendStreamEvent{
 {Kind:1}, {Kind:17}, {Kind:129}, {Kind:115}, {Kind:230}, {Kind:0,Code:10}}`),
 confirmed by both the model and Go's own fuzzer on real code. Traced with a
@@ -494,8 +494,8 @@ explicitly allows into its definition of "unfinished"; removed
 fresh 30s native-fuzzer pass (925K execs, no violation). A second,
 independent miss in the same spec, caught only because a leftover file from
 one round's workspace happened to be swept into the next — worth remembering
-when running `go2lean agent` repeatedly against the same scratch checkout:
-clean up each round's `zz_*_test.go`/`go2lean_specs_test.go` before the next,
+when running `countersign agent` repeatedly against the same scratch checkout:
+clean up each round's `zz_*_test.go`/`countersign_specs_test.go` before the next,
 or a genuinely fixed spec can look broken again (or, as very nearly happened
 here, a real residual gap can hide behind what looks like contamination).
 No defect in quic-go from this either: both misses were in the spec's own
@@ -530,7 +530,7 @@ directly from `receive_stream.go`:
 > cancelled remotely and all reliable data has been read" —
 > `cancelledRemotely && readPos >= reliableSize`.
 
-One `go2lean agent -llm claude-code` round on the real root package, guided
+One `countersign agent -llm claude-code` round on the real root package, guided
 with both quotes and a standing suspicion (`wire.StreamFrame.PutBack`
 returns its buffer to a `sync.Pool`, the same #105/#46 gap already seen on
 the send side, so a spec that retains a `[]byte` across steps instead of
@@ -551,7 +551,7 @@ run's unidentified "havoc site"), wrote two sequence specs:
   unmodified code: a read landing inside the reliable prefix returned
   `io.EOF` instead of the error the spec expected
   (`cx_..._random_s42`, minimized input stored at
-  `testdata/fuzz/FuzzGo2Lean_SeqReceiveStreamDeliversReliablePrefixBeforeReset/26f40e2434de23b0`
+  `testdata/fuzz/FuzzCountersign_SeqReceiveStreamDeliversReliablePrefixBeforeReset/26f40e2434de23b0`
   in a scratch checkout), and three of the original seed corpus entries
   failed the same way. The agent's own report called this "a real,
   reachable correctness gap ... deserving a dedicated repro/trace by the
@@ -580,7 +580,7 @@ run's unidentified "havoc site"), wrote two sequence specs:
 
 Neither spec reaches a model-level clean hold (both hit the known
 `sync.Pool`/function-value gaps, or the deadlock-schedule mismatch below, on
-the model's own search), so go2lean's own mutation testing never runs for
+the model's own search), so countersign's own mutation testing never runs for
 them (`-mutate` only follows a clean hold) — same situation as the send-side
 spec's second round. The confidence here is the native fuzzer's, not a
 mutation score: 1.26M and 2.2M clean executions respectively after the fix,
@@ -596,7 +596,7 @@ No defect in quic-go: the receive state machine, including the reliable-
 reset path, agrees with the documented rules on everything driven through
 it. The one thing this round found worth flagging on its own: **the
 automated report.md verdict needed a human trace to tell a real bug from a
-spec bug** — go2lean's own replay confirms a spec is false on real code, but
+spec bug** — countersign's own replay confirms a spec is false on real code, but
 not which side (spec or package) is actually wrong; that judgment call still
 needs the kind of manual, doc-comment-grounded tracing this section and the
 addendum above both did by hand.
@@ -626,7 +626,7 @@ rate-limited as the RFC requires.
 This spec is also a minimal reproducer of the mutation under-reporting
 issue (#305). The function is eight lines; the spec kills a mutant that
 inverts the send condition (`!= 1` to `== 1`) on a one-packet sequence when
-run natively in Go, and the original holds. go2lean's model-level mutation
+run natively in Go, and the original holds. countersign's model-level mutation
 pass, with an unlimited budget and the exhaustive engine certifying the
 original, at first reported that mutant (and two others) as survivors: 1 of
 4. The cause (#305, fixed): the mutation pass ran each mutant with `check`
@@ -660,7 +660,7 @@ on quic-go `81d1aff7`), each against an independent reference:
   acknowledges a packet resets it and leaves no in-flight packet below the
   largest acknowledged older than the time threshold (RFC 9002 6.1.2).
 
-| spec | go2lean before (`7e6378e`) | go2lean after (`07243a7`) | Go fuzzer, 60 s |
+| spec | countersign before (`7e6378e`) | countersign after (`07243a7`) | Go fuzzer, 60 s |
 |---|---|---|---|
 | `SeqScaledPTOBackoff` | spurious (`Nanoseconds`, `Abs` havoc) | holds, mutation 4 of 4 | held, 4.8M runs |
 | `SeqLossAndPTOTimers` | spurious (`Nanoseconds` havoc) | holds, mutation 22 of 24 | held, 5.0M runs |
@@ -706,7 +706,7 @@ the spec bounds only; 2 are in the ECN tracker, one of them in the mangling
 check, a MAY of RFC 9000 13.4.2.1. The other 6 (two in `receivedAck`, two in
 `detectAndRemoveAckedPackets`, one each in `getPTOTimeAndSpace` and
 `detectLostPackets`) are not classified: the mutation report names blocks of
-go2lean's IR, which does not map one to one onto Go's SSA blocks, so they
+countersign's IR, which does not map one to one onto Go's SSA blocks, so they
 are not traced to source lines here.
 
 Before the run, the spec was checked natively (50000 random sequences, with
@@ -722,10 +722,10 @@ does the same; the spec was corrected, not the package.
 
 ## Calibration on quic-go's own advisories (2026-11-23)
 
-`go2lean calibrate` (#315 P3) checks that a spec written for a fixed bug
+`countersign calibrate` (#315 P3) checks that a spec written for a fixed bug
 is violated before the fix and holds after it. The first case is the
 probe-packet panic, GHSA-j972-j939-p2v3, fixed in `b90058ab` (candidate
-c001 of `go2lean propose` on quic-go's advisories). The spec,
+c001 of `countersign propose` on quic-go's advisories). The spec,
 [calibrate_ackhandler_test.go.txt](quic-go/calibrate_ackhandler_test.go.txt),
 drives the sent packet handler through up to 8 operations: sends, path
 probes, loss detection timeouts and ACKs naming any of the first 8 packets,
@@ -781,8 +781,8 @@ calibrate. The others need a connection driven through a TLS handshake
 
 ## Candidates from other implementations' advisories, by the agent (2026-11-23)
 
-`go2lean agent -candidates` (#315) took 12 of the candidates that
-`go2lean propose` drafted from other QUIC implementations' advisories and
+`countersign agent -candidates` (#315) took 12 of the candidates that
+`countersign propose` drafted from other QUIC implementations' advisories and
 that target quic-go's root package. The agent wrote 15 specs from them (13 sequences, 2 postconditions),
 on master `cb08e8f`, with the slice bound at 2^20. The run took 34
 minutes.
@@ -814,7 +814,7 @@ caught.
 
 ## Open issues and pull requests (2026-11-23)
 
-`go2lean mine` now reads the project's tracker (#315 P5). On quic-go, 300
+`countersign mine` now reads the project's tracker (#315 P5). On quic-go, 300
 merged pull requests and 146 open issues gave 166 `pr` and 24 `issue`
 items. `propose` drafted 112 candidates from them: 98 from pull requests,
 with the fix revisions to calibrate on, and 14 from open issues, which
@@ -857,7 +857,7 @@ The maintainers track this as the rest of #4174; nothing to report.
 
 ## QUIC v2, RFC 9369 (2026-12-15)
 
-[#375](https://github.com/fooexec/go2lean/issues/375) asked for the
+[#375](https://github.com/fooexec/countersign/issues/375) asked for the
 newer extensions quic-go implements: multipath, ACK Frequency and QUIC
 v2. Checking what is actually implemented and reachable first (its own
 instruction) ruled out two of the three on default branch `1609d9a`
@@ -890,7 +890,7 @@ key or permutation table would otherwise compile, never panic, and still
 leave v1 and v2 looking "different," while silently breaking interop with
 every compliant implementation of the swapped version.
 
-The round ran `go2lean agent` on the three packages separately
+The round ran `countersign agent` on the three packages separately
 (`internal/wire`, `internal/handshake`, `internal/protocol`) rather than
 on quic-go's root package: the root package's default `-deps=true` sweep
 enumerates hundreds of unrelated functions (`Conn`, `Transport`,
@@ -994,13 +994,13 @@ confirmed directly rather than taken on faith: applying the equivalent
 mutant to a scratch copy of `computeSecrets` (`if v ==
 protocol.Version2` → `if v != protocol.Version2`) makes
 `SpecComputeSecretsVersionIsolation` correctly return `false` under `go
-test`. go2lean's own model-level mutation run still can't show this
+test`. countersign's own model-level mutation run still can't show this
 itself — `computeSecrets`/`computeInitialKeyAndIV` are only `partial`
 models (unmodelled `hkdf.Extract`/`Expand` internals), so a spec that
 recomputes them itself as its own oracle inherits that gap, and
 `GetRetryIntegrityTag` is outright `rejected` by the frontend (a
 package-level `*bytes.Buffer` used as scratch state). Recorded on
-[#46](https://github.com/fooexec/go2lean/issues/46).
+[#46](https://github.com/fooexec/countersign/issues/46).
 ([handshake_v2_specs_test.go.txt](quic-go/handshake_v2_specs_test.go.txt))
 
 ### `internal/protocol`: `ChooseSupportedVersion` and GREASE
@@ -1054,7 +1054,7 @@ and receive-side rounds already established as necessary:
 
 ### What this round adds to the method
 
-go2lean's own `report.md` needed independent, hands-on verification
+countersign's own `report.md` needed independent, hands-on verification
 again — not by over-claiming a bug this time, but two new ways of
 under-reporting:
 
@@ -1074,7 +1074,7 @@ under-reporting:
    model gap. The practical rule from this round: before concluding a
    spec is too weak to be worth anything, confirm the suspected fix
    really does or does not catch an equivalent real mutant **on
-   compiled Go**, not only through go2lean's own search — exactly the
+   compiled Go**, not only through countersign's own search — exactly the
    check that told these two apart.
 
 No new quic-go defect changes the roadmap here: the confirmed bugs above

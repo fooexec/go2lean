@@ -16,7 +16,7 @@
  * the kernel's fix of this shape.
  */
 #include <stdlib.h>
-#include "g2l_kernel.h"
+#include "csn_kernel.h"
 
 enum { IDLE, BUSY, DONE, TIMEDOUT };
 
@@ -72,7 +72,7 @@ int main(void) {
   INIT_DELAYED_WORK(&d.timeout, timeout_work);
   transfer(1);
   transfer(2);
-  g2l_work_drain();
+  csn_work_drain();
   if (stale)
     abort(); /* request 1's timeout failed request 2 */
   return 0;

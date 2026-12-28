@@ -15,7 +15,7 @@ import (
 )
 
 // usermodelsPath is the import path the user's models are checked under.
-const usermodelsPath = "go2lean/usermodels"
+const usermodelsPath = "countersign/usermodels"
 
 func init() {
 	// Translated like the built-in shims, and their package variables are
@@ -27,12 +27,12 @@ func init() {
 // UserModelsDir is where run looks for user models in a module when no
 // directory is given (#204): the go tool skips a directory whose name
 // starts with a dot, so ./... does not take the models for a package.
-const UserModelsDir = ".go2lean/models"
+const UserModelsDir = ".countersign/models"
 
-// modelDirective marks a user model: //go2lean:model <target>, the target
+// modelDirective marks a user model: //countersign:model <target>, the target
 // a function (pkg/path.Func) or a method (pkg/path.(*T).Method or
 // pkg/path.T.Method).
-const modelDirective = "//go2lean:model "
+const modelDirective = "//countersign:model "
 
 // addUserModels type-checks the Go files of dir (#204) into the program,
 // and points every static call of each function or method a model names
@@ -103,14 +103,14 @@ func addUserModels(sprog *ssa.Program, dir string) (int, error) {
 				pos := sprog.Fset.Position(c.Pos())
 				target, err := modelTarget(sprog, spec)
 				if err != nil {
-					return 0, fmt.Errorf("%s: go2lean:model %s: %w", pos, spec, err)
+					return 0, fmt.Errorf("%s: countersign:model %s: %w", pos, spec, err)
 				}
 				model := spkg.Func(fd.Name.Name)
 				if err := sameSignature(target, model); err != nil {
-					return 0, fmt.Errorf("%s: go2lean:model %s: %w", pos, spec, err)
+					return 0, fmt.Errorf("%s: countersign:model %s: %w", pos, spec, err)
 				}
 				if prev, dup := redirect[target]; dup {
-					return 0, fmt.Errorf("%s: go2lean:model %s: already modelled by %s", pos, spec, prev.Name())
+					return 0, fmt.Errorf("%s: countersign:model %s: already modelled by %s", pos, spec, prev.Name())
 				}
 				redirect[target] = model
 			}
@@ -137,7 +137,7 @@ func addUserModels(sprog *ssa.Program, dir string) (int, error) {
 	return len(redirect), nil
 }
 
-// modelTarget resolves a go2lean:model target to its function.
+// modelTarget resolves a countersign:model target to its function.
 func modelTarget(sprog *ssa.Program, spec string) (*ssa.Function, error) {
 	slash := strings.LastIndex(spec, "/")
 	dot := strings.Index(spec[slash+1:], ".")

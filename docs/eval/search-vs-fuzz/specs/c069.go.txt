@@ -1,6 +1,6 @@
 package metrics
 
-// go2lean:spec SorensenDice.Compare
+// countersign:spec SorensenDice.Compare
 // SpecSorensenDiceDoc: "Compare returns the Sorensen-Dice similarity
 // coefficient of a and b. The returned similarity is a number between 0
 // and 1. Larger similarity numbers indicate closer matches." The

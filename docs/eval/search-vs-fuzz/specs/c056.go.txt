@@ -1,6 +1,6 @@
 package slice
 
-// go2lean:sequence LastIndexOf
+// countersign:sequence LastIndexOf
 // SeqLastIndexOfDoc: "LastIndexOf returns the index at which the last
 // occurrence of the item is found in a slice or return -1 if the then cannot
 // be found."

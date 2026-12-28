@@ -1,7 +1,7 @@
 ```go
 package syntax
 
-// go2lean:sequence Lexer.Next
+// countersign:sequence Lexer.Next
 // SeqNextConservesSource: for a pattern without backslashes that lexes
 // without error, the Data of the tokens returned before EOF are all
 // non-empty and concatenate back to the source, and EOF arrives within
@@ -32,7 +32,7 @@ func SeqNextConservesSource(events []byte) bool {
 	return false
 }
 
-// go2lean:sequence Lexer.Next
+// countersign:sequence Lexer.Next
 // SeqOffsetAfterEachToken: Offset is the position right after the most
 // recently returned token. Without backslashes every token's Data is its
 // source text, so after each token Offset equals the summed Data lengths,
@@ -66,7 +66,7 @@ func SeqOffsetAfterEachToken(events []byte) bool {
 	return false
 }
 
-// go2lean:sequence Lexer.Next
+// countersign:sequence Lexer.Next
 // SeqOffsetMonotonicBounded: for any source (escapes and invalid UTF-8
 // included) Offset starts at 0, never decreases, never passes len(source),
 // and strictly advances with every non-EOF, non-Error token (each token is
@@ -95,7 +95,7 @@ func SeqOffsetMonotonicBounded(events []byte) bool {
 	return false
 }
 
-// go2lean:sequence Lexer.Next
+// countersign:sequence Lexer.Next
 // SeqTokenGrammar: up to EOF (or an Error) the token stream obeys the
 // documented grammar: a character class is RangeOpen, optional Not, then
 // either one Text or a RangeLo RangeBetween RangeHi triple, then
@@ -211,7 +211,7 @@ func SeqTokenGrammar(events []byte) bool {
 	return false
 }
 
-// go2lean:sequence Lexer.Next
+// countersign:sequence Lexer.Next
 // SeqEndIsSticky: once Next returns EOF or Error it keeps returning the
 // same token; at EOF the Offset is len(source).
 func SeqEndIsSticky(events []byte) bool {
@@ -238,7 +238,7 @@ func SeqEndIsSticky(events []byte) bool {
 	return false
 }
 
-// go2lean:sequence Lexer.Next
+// countersign:sequence Lexer.Next
 // SeqEscapedSpecialsLexAsOneText: escaping the meta characters (those
 // IsSpecial reports, the ones glob.QuoteMeta escapes) of any valid UTF-8
 // string s gives a pattern that lexes as a single Text token equal to s,
@@ -265,7 +265,7 @@ func SeqEscapedSpecialsLexAsOneText(events []byte) bool {
 	return t.Type == EOF && l.Offset() == len(p)
 }
 
-// go2lean:sequence Lexer.Next
+// countersign:sequence Lexer.Next
 // SeqEscapedEveryRuneLexAsOneText: a backslash before every rune of a
 // valid UTF-8 string s gives a pattern that lexes as one Text token equal
 // to s (escapes resolved), then EOF.
@@ -286,7 +286,7 @@ func SeqEscapedEveryRuneLexAsOneText(events []byte) bool {
 	return t.Type == EOF && l.Offset() == len(p)
 }
 
-// go2lean:sequence Lexer.Next
+// countersign:sequence Lexer.Next
 // SeqTermsAlternativesLexAsTexts: "{" + esc(a) + "," + esc(b) + "}", with
 // the meta characters and ',' escaped, lexes as TermsOpen, Text(a) (absent
 // when a is empty), TermSeparator, Text(b) (absent when b is empty),
@@ -340,7 +340,7 @@ func SeqTermsAlternativesLexAsTexts(ea []byte, eb []byte) bool {
 	return t.Type == EOF && l.Offset() == len(p)
 }
 
-// go2lean:sequence Lexer.Next
+// countersign:sequence Lexer.Next
 // SeqRangeTriple: "[" + optional "!" + lo + "-" + hi + "]" for ASCII lo
 // and hi lexes as RangeOpen, (Not), RangeLo(lo), RangeBetween,
 // RangeHi(hi), RangeClose, EOF.
@@ -392,7 +392,7 @@ func SeqRangeTriple(lo byte, hi byte, not bool) bool {
 	return t.Type == EOF && l.Offset() == len(p)
 }
 
-// go2lean:sequence Lexer.Next
+// countersign:sequence Lexer.Next
 // SeqNoErrorWithoutClassOrBadUTF8: the lexer reports only token-local
 // errors (invalid UTF-8, malformed class, trailing backslash). A valid
 // UTF-8 pattern with no '[' and no trailing unescaped backslash lexes to
@@ -429,7 +429,7 @@ func SeqNoErrorWithoutClassOrBadUTF8(events []byte) bool {
 	return false
 }
 
-// go2lean:spec IsSpecial
+// countersign:spec IsSpecial
 // SpecIsSpecialExactlyMeta: IsSpecial is true exactly for the meta
 // characters * ? \ [ ] { } and false for everything else, including
 // ',', '!' and '-'.
@@ -438,7 +438,7 @@ func SpecIsSpecialExactlyMeta(c byte, ret bool) bool {
 	return ret == want
 }
 
-// go2lean:spec IsSpecial
+// countersign:spec IsSpecial
 // SpecIsSpecialAgreesWithLexer: an ASCII byte IsSpecial rejects lexes,
 // alone, as a Text token of itself; one it accepts lexes as Text of
 // itself once escaped. Non-ASCII bytes are never special.
@@ -460,7 +460,7 @@ func SpecIsSpecialAgreesWithLexer(c byte, ret bool) bool {
 	return l.Next().Type == EOF
 }
 
-// go2lean:spec TokenType.String
+// countersign:spec TokenType.String
 // SpecTokenTypeStringNamesEveryKind: every defined TokenType has its own
 // non-empty name, distinct from every other kind's and from the unknown
 // marker; values outside the enum give the unknown marker.
@@ -479,7 +479,7 @@ func SpecTokenTypeStringNamesEveryKind(tt TokenType, ret string) bool {
 	return true
 }
 
-// go2lean:spec Token.String
+// countersign:spec Token.String
 // SpecTokenStringShowsType: Token.String starts with the type's name
 // followed by '<' and ends with '>'.
 func SpecTokenStringShowsType(t Token, ret string) bool {

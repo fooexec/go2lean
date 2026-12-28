@@ -1,4 +1,4 @@
-// Package jsonvalid checks go2lean's model of encoding/json.Valid against
+// Package jsonvalid checks countersign's model of encoding/json.Valid against
 // Go: every spec here fails on every input, so each search trial is a
 // counterexample whose model value (a probe) M3 compares with the real one.
 // Run with PKG=testdata/jsonvalid scripts/json-diff.sh.

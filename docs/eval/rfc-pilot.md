@@ -1,6 +1,6 @@
 # The RFC as a Lean reference: the pilot on packet number decoding (2026-11-19)
 
-Pilot of [#289](https://github.com/fooexec/go2lean/issues/289): write the
+Pilot of [#289](https://github.com/fooexec/countersign/issues/289): write the
 reference B in Lean from the RFC, ask whether the model of the code (A)
 agrees with it. The function is quic-go's `protocol.DecodePacketNumber`
 (`a02d451`), which implements RFC 9000 appendix A.3.
@@ -25,7 +25,7 @@ agrees with it. The function is quic-go's `protocol.DecodePacketNumber`
 ## What did not work: A against B
 
 The goals "congruent and in range" and "in the half window"
-(`goals-packet-number.json`) are quantifier-free, yet `go2lean prove` does not
+(`goals-packet-number.json`) are quantifier-free, yet `countersign prove` does not
 prove them:
 - **Automatic proof:** `(deterministic) timeout at whnf`, 4,000,000
   heartbeats, in `wp_auto` on the model of the function.

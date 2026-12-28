@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/go2lean/internal/contract"
+	"github.com/fooexec/countersign/internal/contract"
 )
 
 // scripted answers each call with the next response.
@@ -36,8 +36,8 @@ func TestRunCRepair(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "lib.c")
 	os.WriteFile(src, []byte("int twice(int x) { return 2 * x; }\n"), 0o644)
-	bad := "```c\n__attribute__((annotate(\"go2lean:spec\"))) int spec_twice(int x) { return twice(x) == x + x }\n```"
-	good := "```c\n__attribute__((annotate(\"go2lean:spec\"))) int spec_twice(int x) { return x > 1000 || x < -1000 || twice(x) == x + x; }\n```"
+	bad := "```c\n__attribute__((annotate(\"countersign:spec\"))) int spec_twice(int x) { return twice(x) == x + x }\n```"
+	good := "```c\n__attribute__((annotate(\"countersign:spec\"))) int spec_twice(int x) { return x > 1000 || x < -1000 || twice(x) == x + x; }\n```"
 	llm := &scripted{resps: []string{bad, good}}
 	var out bytes.Buffer
 	ws := contract.Workspace{Root: filepath.Join(dir, "ws")}
@@ -81,7 +81,7 @@ func TestRunCHeaderLibrary(t *testing.T) {
 	impl := filepath.Join(dir, "lib.c")
 	os.WriteFile(impl, []byte("#include \"lib.h\"\nint twice(MyInt x) { return 2 * x; }\n"), 0o644)
 	// types.h is found only through -I: the spec file does not compile without the flag.
-	spec := "```c\n__attribute__((annotate(\"go2lean:spec\"))) int spec_twice(int x) { return x > 1000 || x < -1000 || twice(x) == x + x; }\n```"
+	spec := "```c\n__attribute__((annotate(\"countersign:spec\"))) int spec_twice(int x) { return x > 1000 || x < -1000 || twice(x) == x + x; }\n```"
 	llm := &scripted{resps: []string{spec, spec}}
 	var out bytes.Buffer
 	ws := contract.Workspace{Root: filepath.Join(dir, "ws")}

@@ -36,7 +36,7 @@ static void set_number(struct number *n, double num) {
 }
 
 // An integer survives the trip through a double.
-__attribute__((annotate("go2lean:spec")))
+__attribute__((annotate("countersign:spec")))
 int spec_number(int32_t k) {
     struct number n;
     set_number(&n, (double)k);
@@ -45,7 +45,7 @@ int spec_number(int32_t k) {
 
 // A planted bug: halving rounds toward zero, so the round trip fails on odd
 // negative values.
-__attribute__((annotate("go2lean:spec")))
+__attribute__((annotate("countersign:spec")))
 int spec_halve(int32_t k) {
     double h = (double)(k / 2);
     return h * 2.0 == (double)k || k % 2 != 0 && k > 0;

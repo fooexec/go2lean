@@ -1,5 +1,5 @@
 // The LLVM line's first example: two functions with undefined behaviour
-// and one without, for `go2lean llvm examples/llvm/oob.c`.
+// and one without, for `countersign llvm examples/llvm/oob.c`.
 #include <stddef.h>
 #include <stdint.h>
 

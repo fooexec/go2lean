@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/go2lean/internal/contract"
-	"github.com/fooexec/go2lean/internal/prover"
-	"github.com/fooexec/go2lean/internal/sandbox"
+	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/countersign/internal/prover"
+	"github.com/fooexec/countersign/internal/sandbox"
 )
 
 func TestParseProof(t *testing.T) {
@@ -41,7 +41,7 @@ func TestVetProof(t *testing.T) {
 		"by native_decide",
 		"local notation \"wpFun\" => True",
 		"macro \"x\" : tactic => `(tactic| rfl)",
-		"end Go2Lean.Proofs.Functional.p",
+		"end Countersign.Proofs.Functional.p",
 		"namespace Other",
 		"theorem t : _root_.Foo := x",
 		"@[simp] local notation \"x\" => 1",
@@ -145,7 +145,7 @@ func TestWithLeanTools(t *testing.T) {
 }
 
 func TestModelExcerpt(t *testing.T) {
-	model := `import Go2Lean.Dialect.GoSSA
+	model := `import Countersign.Dialect.GoSSA
 
 namespace M
 

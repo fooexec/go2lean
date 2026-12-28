@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/fooexec/go2lean/internal/constraint"
+	"github.com/fooexec/countersign/internal/constraint"
 )
 
 func TestCSearchOptions(t *testing.T) {

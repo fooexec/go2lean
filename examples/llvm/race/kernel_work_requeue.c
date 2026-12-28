@@ -2,10 +2,10 @@
  * only cancels the work, as many drivers whose interrupt is a devm one do:
  * devres frees the interrupt after remove() returns, so the device can
  * raise the line between the cancel and that, the handler queues the work
- * again, and the work runs after devres has freed the chip. go2lean
+ * again, and the work runs after devres has freed the chip. countersign
  * reports a use after free in chip_work.
  */
-#include "g2l_kernel.h"
+#include "csn_kernel.h"
 
 struct chip {
   int irq;
@@ -29,7 +29,7 @@ static irqreturn_t chip_thread(int irq, void *data) {
 
 static void *device(void *arg) {
   (void)arg;
-  g2l_irq_fire(1);
+  csn_irq_fire(1);
   return 0;
 }
 
@@ -55,19 +55,19 @@ static void chip_remove(struct chip *c) {
 static void *unbind(void *arg) {
   (void)arg;
   chip_remove(chip);
-  g2l_devres_release();
+  csn_devres_release();
   return 0;
 }
 
 int main(void) {
-  g2l_thread_t dev, rm;
+  csn_thread_t dev, rm;
 
   if (chip_probe())
     return 1;
-  g2l_thread_create(&dev, device, 0);
-  g2l_thread_create(&rm, unbind, 0);
-  g2l_thread_join(&dev);
-  g2l_thread_join(&rm);
-  g2l_work_drain();
+  csn_thread_create(&dev, device, 0);
+  csn_thread_create(&rm, unbind, 0);
+  csn_thread_join(&dev);
+  csn_thread_join(&rm);
+  csn_work_drain();
   return 0;
 }

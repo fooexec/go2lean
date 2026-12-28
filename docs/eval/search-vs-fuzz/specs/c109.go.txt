@@ -19,7 +19,7 @@ func fnWord(s, fallback string) string {
 	return b.String()
 }
 
-// go2lean:sequence Markdown
+// countersign:sequence Markdown
 // SeqFootnotes: "Markdown is the main rendering function. It parses and
 // renders a block of markdown-encoded text ... extensions dictates which
 // non-standard extensions are enabled"; EXTENSION_FOOTNOTES enables

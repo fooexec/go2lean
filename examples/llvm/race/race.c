@@ -1,5 +1,5 @@
 /* Two threads increment a non-atomic counter: a data race. */
-#include "g2l.h"
+#include "csn.h"
 
 static int counter;
 
@@ -12,10 +12,10 @@ static void *worker(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t a, b;
-  g2l_thread_create(&a, worker, 0);
-  g2l_thread_create(&b, worker, 0);
-  g2l_thread_join(&a);
-  g2l_thread_join(&b);
+  csn_thread_t a, b;
+  csn_thread_create(&a, worker, 0);
+  csn_thread_create(&b, worker, 0);
+  csn_thread_join(&a);
+  csn_thread_join(&b);
   return counter;
 }

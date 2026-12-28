@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/go2lean/internal/lockspec"
+	"github.com/fooexec/countersign/internal/lockspec"
 	"tinygo.org/x/go-llvm"
 )
 

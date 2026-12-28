@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/go2lean/internal/sandbox"
+	"github.com/fooexec/countersign/internal/sandbox"
 )
 
 // buildAndCheck builds dir's package with the fuzzimport overlay plus a
-// companion TestGo2LeanCheck (its own source, calling the generated
-// Go2LeanFuzz_ functions and t.Fatal-ing on a wrong result), and runs it:
+// companion TestCountersignCheck (its own source, calling the generated
+// CountersignFuzz_ functions and t.Fatal-ing on a wrong result), and runs it:
 // this proves the generated spec not only compiles but behaves as the
 // original fuzz target would, not just that translation accepted it.
 func buildAndCheck(t *testing.T, dir string, overlay map[string][]byte, check string) {
@@ -29,7 +29,7 @@ func buildAndCheck(t *testing.T, dir string, overlay map[string][]byte, check st
 	if err != nil || exit != 0 {
 		t.Fatalf("build: exit=%d err=%v\n%s", exit, err, stderr)
 	}
-	stdout, stderr, exit, err := sandbox.Run(bin, dir, []string{"-test.run", "^TestGo2LeanCheck$", "-test.v"}, nil, sandbox.Default)
+	stdout, stderr, exit, err := sandbox.Run(bin, dir, []string{"-test.run", "^TestCountersignCheck$", "-test.v"}, nil, sandbox.Default)
 	if err != nil || exit != 0 || !strings.Contains(stdout, "PASS") {
 		t.Fatalf("run: exit=%d err=%v\nstdout:\n%s\nstderr:\n%s", exit, err, stdout, stderr)
 	}
@@ -142,11 +142,11 @@ func FuzzMagic(f *testing.F) {
 
 import "testing"
 
-func TestGo2LeanCheck(t *testing.T) {
-	if Go2LeanFuzz_FuzzMagic(7) {
+func TestCountersignCheck(t *testing.T) {
+	if CountersignFuzz_FuzzMagic(7) {
 		t.Fatal("expected fail for x=7, the hoisted magic constant")
 	}
-	if !Go2LeanFuzz_FuzzMagic(8) {
+	if !CountersignFuzz_FuzzMagic(8) {
 		t.Fatal("expected pass for x=8")
 	}
 }
@@ -186,7 +186,7 @@ func FuzzOuter(f *testing.F) {
 
 // #317's quic-go FuzzHeaderParser passes t to testify's require.Equal,
 // require.NoError, require.EqualError and require.NotEmpty, alongside
-// direct t.Fatal/t.Fatalf calls: a common shape that go2leanT, the
+// direct t.Fatal/t.Fatalf calls: a common shape that countersignT, the
 // stand-in for the fuzz target's *testing.T, keeps working for real
 // (require's own comparison and its real FailNow/Errorf), not a no-op.
 func TestKeepsAssertionCallsWorking(t *testing.T) {
@@ -201,7 +201,7 @@ replace github.com/stretchr/testify => ./teststub
 `,
 		"teststub/go.mod": "module github.com/stretchr/testify\n\ngo 1.22\n",
 		"teststub/require/require.go": `// Package require stands in for testify's own, just enough of it for
-// this test: a TestingT satisfied by go2leanT, and the one assertion
+// this test: a TestingT satisfied by countersignT, and the one assertion
 // FuzzDoubled uses.
 package require
 
@@ -248,11 +248,11 @@ func FuzzDoubled(f *testing.F) {
 
 import "testing"
 
-func TestGo2LeanCheck(t *testing.T) {
-	if !Go2LeanFuzz_FuzzDoubled(4) {
+func TestCountersignCheck(t *testing.T) {
+	if !CountersignFuzz_FuzzDoubled(4) {
 		t.Fatal("expected pass for x=4")
 	}
-	if Go2LeanFuzz_FuzzDoubled(5) {
+	if CountersignFuzz_FuzzDoubled(5) {
 		t.Fatal("expected fail for x=5: require.Equal should have failed")
 	}
 }
@@ -261,7 +261,7 @@ func TestGo2LeanCheck(t *testing.T) {
 
 // #317's quic-go FuzzFrames and FuzzTransportParameters each pass t to a
 // locally declared helper with a concrete *testing.T parameter
-// (checkFrameInvariants, fuzzTransportParameters): go2leanT cannot stand
+// (checkFrameInvariants, fuzzTransportParameters): countersignT cannot stand
 // in for t there (the helper's signature demands the real type), so the
 // target stays skipped, naming the helper rather than a generic reason.
 func TestReportsHelperFunctionByName(t *testing.T) {

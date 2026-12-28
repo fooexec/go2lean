@@ -1,249 +1,249 @@
 package stdaudit
 
-func go2leanProbe(label string, v string) {}
+func countersignProbe(label string, v string) {}
 
-// go2lean:spec HasPrefix
+// countersign:spec HasPrefix
 func SpecHasPrefixDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec HasSuffix
+// countersign:spec HasSuffix
 func SpecHasSuffixDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec Contains
+// countersign:spec Contains
 func SpecContainsDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec Index
+// countersign:spec Index
 func SpecIndexDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec LastIndex
+// countersign:spec LastIndex
 func SpecLastIndexDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec IndexByte
+// countersign:spec IndexByte
 func SpecIndexByteDiff(s string, c byte, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec LastIndexByte
+// countersign:spec LastIndexByte
 func SpecLastIndexByteDiff(s string, c byte, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec Count
+// countersign:spec Count
 func SpecCountDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec EqualFold
+// countersign:spec EqualFold
 func SpecEqualFoldDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec TrimSpace
+// countersign:spec TrimSpace
 func SpecTrimSpaceDiff(s string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec TrimPrefix
+// countersign:spec TrimPrefix
 func SpecTrimPrefixDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec TrimSuffix
+// countersign:spec TrimSuffix
 func SpecTrimSuffixDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec Trim
+// countersign:spec Trim
 func SpecTrimDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec TrimLeft
+// countersign:spec TrimLeft
 func SpecTrimLeftDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec TrimRight
+// countersign:spec TrimRight
 func SpecTrimRightDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec ToLower
+// countersign:spec ToLower
 func SpecToLowerDiff(s string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec ToUpper
+// countersign:spec ToUpper
 func SpecToUpperDiff(s string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec ReplaceAll
+// countersign:spec ReplaceAll
 func SpecReplaceAllDiff(s, t, u string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec Split
+// countersign:spec Split
 func SpecSplitDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec Fields
+// countersign:spec Fields
 func SpecFieldsDiff(s string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec Repeat
+// countersign:spec Repeat
 func SpecRepeatDiff(s string, n uint8, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec Cut
+// countersign:spec Cut
 func SpecCutDiff(s, t string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec Atoi
+// countersign:spec Atoi
 func SpecAtoiDiff(s string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec Itoa
+// countersign:spec Itoa
 func SpecItoaDiff(n int, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec ParseInt
+// countersign:spec ParseInt
 func SpecParseIntDiff(s string, base uint8, bits uint8, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec ParseUint
+// countersign:spec ParseUint
 func SpecParseUintDiff(s string, base uint8, bits uint8, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec ParseBool
+// countersign:spec ParseBool
 func SpecParseBoolDiff(s string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec FormatInt
+// countersign:spec FormatInt
 func SpecFormatIntDiff(n int64, base uint8, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec FormatUint
+// countersign:spec FormatUint
 func SpecFormatUintDiff(n uint64, base uint8, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec decodeRune
+// countersign:spec decodeRune
 func SpecDecodeRuneDiff(p []byte, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec decodeRuneInString
+// countersign:spec decodeRuneInString
 func SpecDecodeRuneInStringDiff(s string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec decodeLastRuneInString
+// countersign:spec decodeLastRuneInString
 func SpecDecodeLastRuneInStringDiff(s string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec runeCount
+// countersign:spec runeCount
 func SpecRuneCountDiff(p []byte, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec validString
+// countersign:spec validString
 func SpecValidStringDiff(s string, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec decode3
+// countersign:spec decode3
 func SpecDecode3Diff(a, c, d byte, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec decodeHi
+// countersign:spec decodeHi
 func SpecDecodeHiDiff(a, c, d byte, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec decodeStrHi
+// countersign:spec decodeStrHi
 func SpecDecodeStrHiDiff(a, c, d byte, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec Uvarint4
+// countersign:spec Uvarint4
 func SpecUvarint4Diff(a, c, d, e byte, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec Uvarint11
+// countersign:spec Uvarint11
 func SpecUvarint11Diff(a, e byte, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec Varint3
+// countersign:spec Varint3
 func SpecVarint3Diff(a, c, e byte, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }
 
-// go2lean:spec PutUvarint
+// countersign:spec PutUvarint
 func SpecPutUvarintDiff(x uint64, ret string) bool {
-	go2leanProbe("v", ret)
+	countersignProbe("v", ret)
 	return false
 }

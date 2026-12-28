@@ -1,26 +1,26 @@
 import Std.Tactic.BVDecide
-import Go2Lean.Proof.Simp
-import Go2Lean.Proof.Tactic
-import Go2Lean.Generated.gossa.github_com_fooexec_go2lean_examples_proofs
+import Countersign.Proof.Simp
+import Countersign.Proof.Tactic
+import Countersign.Generated.gossa.github_com_fooexec_countersign_examples_proofs
 
 /-! Functional proofs over the model of `examples/proofs` (issue #1): each
 theorem holds for every input, and its proof is checked by the kernel alone
 (`#print axioms` lists no `Lean.ofReduceBool`). The model is the deep
-embedding the search engines run; `Go2Lean.Proof.WP` reads a weakest
+embedding the search engines run; `Countersign.Proof.WP` reads a weakest
 precondition off it. Check from a workspace, as `OobClampIdentity.lean`:
 
-    go run ./cmd/go2lean compile -workspace out ./examples/proofs
+    go run ./cmd/countersign compile -workspace out ./examples/proofs
     cd out/lean && lake lean ../../lean/Proofs/Functional.lean
 
-Not part of the `Go2Lean` library build: the FuncIds below are the
+Not part of the `Countersign` library build: the FuncIds below are the
 generated model's. -/
 
-open Go2Lean.SSA Go2Lean.GoSSA Go2Lean.GoSSA.WP
-open Go2Lean.Generated.gossa.github_com_fooexec_go2lean_examples_proofs
+open Countersign.SSA Countersign.GoSSA Countersign.GoSSA.WP
+open Countersign.Generated.gossa.github_com_fooexec_countersign_examples_proofs
 
 set_option maxHeartbeats 1000000
 
-namespace Go2Lean.Proofs.Functional
+namespace Countersign.Proofs.Functional
 
 -- Every theorem holds for every memory oracle and every havoc function
 -- (the values the model does not know).
@@ -66,7 +66,7 @@ def countInv (n : BitVec 64) (env : Env Val) (s : HState Val) : Prop :=
   ∃ i : BitVec 64, env[1]? = some (.int 64 i) ∧ 0 ≤ i.toInt ∧ i.toInt ≤ max n.toInt 0
 
 /-- Every run that ends returns `max n 0` and takes no under-approximation
-(the form `go2lean prove` states: `s'.assumed = #[] ∧ post`). -/
+(the form `countersign prove` states: `s'.assumed = #[] ∧ post`). -/
 theorem countUp_correct (n : BitVec 64) :
     wp ⟨0, 0⟩ (fun v s' => s'.assumed = #[] ∧ v = .int 64 (if n.toInt < 0 then 0 else n))
       (bindParams (Array.replicate 6 default) [0] [.int 64 n]) {} := by
@@ -471,4 +471,4 @@ theorem insertionSort_correct (xs : List (BitVec 64)) (len : BitVec 64) (hlen : 
 #print axioms insertionSort_correct
 #print axioms max3_correct
 
-end Go2Lean.Proofs.Functional
+end Countersign.Proofs.Functional

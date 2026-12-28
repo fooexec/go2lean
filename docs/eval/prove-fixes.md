@@ -1,6 +1,6 @@
-# Evaluation 4: `go2lean prove` on panic fixes
+# Evaluation 4: `countersign prove` on panic fixes
 
-Can `go2lean prove` tell a Go function that panics from the same function
+Can `countersign prove` tell a Go function that panics from the same function
 after the panic was fixed? This page is the protocol. It is committed
 before `prove` runs on any pair; the results section is added afterwards,
 and the protocol is not edited after the run starts.
@@ -50,7 +50,7 @@ All 58 trees build.
 
 ## Tool
 
-**The build.** go2lean is frozen at the commit that adds this page (Go
+**The build.** countersign is frozen at the commit that adds this page (Go
 1.26, Lean v4.35.0), built once into a separate binary. It has the fixes
 from evaluation 3: typed havoc, `-deps` linking, the size bound as fuel,
 one goal per check.
@@ -58,7 +58,7 @@ one goal per check.
 **The run, per pair and side.**
 
 ```sh
-go2lean prove -module <tree> -func <F> -post True -deps \
+countersign prove -module <tree> -func <F> -post True -deps \
   -llm claude-code -lean-tools -rounds 4 -budget 10m <package>
 ```
 
@@ -114,7 +114,7 @@ Not done: a comparison with Gobra or another Go verifier.
 
 ## Expectations, written before the run
 
-- **No pre side proved.** Anything else is a bug in go2lean.
+- **No pre side proved.** Anything else is a bug in countersign.
 - **Post sides.**
   - Loop-free, byte-level functions (`isBadTrailer`, `revSquash`,
     `unwrap`, `Before`) should prove.
@@ -145,7 +145,7 @@ Not done: a comparison with Gobra or another Go verifier.
   timed out aborted `prove` (exit 137 on natsort).
 
 None of these runs proved a goal; nothing from them is counted. Fixed in
-[#34](https://github.com/fooexec/go2lean/pull/34):
+[#34](https://github.com/fooexec/countersign/pull/34):
 - the prompt carries only the function and what it reaches;
 - the recursion limits are raised;
 - a check that times out or runs out of memory (capped at 6 GB) leaves

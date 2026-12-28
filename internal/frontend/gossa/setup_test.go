@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/fooexec/go2lean/internal/ir"
+	"github.com/fooexec/countersign/internal/ir"
 )
 
 // A concurrent sequence harness ends its setup with a setupEnd before
@@ -25,7 +25,7 @@ func newDB(n int) *db { return &db{n: make([]int, n)} }
 
 func (d *db) add(v int) { d.n[0] += v }
 
-// go2lean:sequence db.add
+// countersign:sequence db.add
 func SeqConcAdd(a int, b int) bool {
 	d := newDB(64)
 	var wg sync.WaitGroup
@@ -36,7 +36,7 @@ func SeqConcAdd(a int, b int) bool {
 	return d.n[0] == a+b
 }
 
-// go2lean:sequence db.add
+// countersign:sequence db.add
 func SeqConcNoSetup(a int) bool {
 	var d db
 	d.n = []int{0}

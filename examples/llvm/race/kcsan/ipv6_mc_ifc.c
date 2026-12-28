@@ -12,7 +12,7 @@
  * flag this write as a candidate at all (its Coccinelle rule only
  * matches an unlock() followed by a write in the *same* function;
  * here the unguarded writer never locks anything, in a function of
- * its own -- tracked as #408), so this only exercises go2lean
+ * its own -- tracked as #408), so this only exercises countersign
  * lockdom (stage 2) directly, not the end-to-end funnel. Not under
  * examples/llvm/race/*.c: this directory is outside
  * scripts/llvm-regress.sh's glob, on purpose, same as
@@ -20,7 +20,7 @@
  * its own golden entry for no benefit this static check doesn't
  * already give.
  */
-#include "../g2l_kernel.h"
+#include "../csn_kernel.h"
 
 struct inet6_dev {
   struct mutex mc_lock;
@@ -57,12 +57,12 @@ static void *work_thread(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t a, b;
+  csn_thread_t a, b;
 
   mutex_init(&idev.mc_lock);
-  g2l_thread_create(&a, down_thread, 0);
-  g2l_thread_create(&b, work_thread, 0);
-  g2l_thread_join(&a);
-  g2l_thread_join(&b);
+  csn_thread_create(&a, down_thread, 0);
+  csn_thread_create(&b, work_thread, 0);
+  csn_thread_join(&a);
+  csn_thread_join(&b);
   return idev.mc_ifc_count;
 }

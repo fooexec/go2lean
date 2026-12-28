@@ -22,7 +22,7 @@ func token(s string) string {
 	return b.String()
 }
 
-// go2lean:sequence ToHTML
+// countersign:sequence ToHTML
 // SeqEmphasis: CommonMark, "Emphasis and strong emphasis": a delimiter run
 // of * or _ preceded by whitespace and not followed by whitespace is
 // left-flanking and can open emphasis; one followed by whitespace and not

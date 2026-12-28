@@ -1,6 +1,6 @@
 ---
 name: Bug
-about: go2lean failed, crashed, or did something it should not
+about: countersign failed, crashed, or did something it should not
 labels: bug
 ---
 
@@ -8,4 +8,4 @@ labels: bug
 <!-- The command, what you expected, and what happened (the output's last lines). -->
 
 **Environment**
-<!-- OS, `go version`, `go2lean version` (or the commit), and `go2lean doctor`'s output. -->
+<!-- OS, `go version`, `countersign version` (or the commit), and `countersign doctor`'s output. -->

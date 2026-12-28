@@ -1,4 +1,4 @@
-// Package checked is a ground-truth example for go2lean: functions with
+// Package checked is a ground-truth example for countersign: functions with
 // (T, error) results. Double reports overflow through its error result but
 // checks the wrong condition, so some overflowing inputs come back as
 // success with a wrong value.
@@ -24,7 +24,7 @@ func Half(n int) (int, error) {
 
 // SpecDoubleHalves: on success, halving the result gives n back.
 //
-// go2lean:spec Double
+// countersign:spec Double
 func SpecDoubleHalves(n int, ret0 int, ret1 error) bool {
 	if ret1 != nil {
 		return true
@@ -34,7 +34,7 @@ func SpecDoubleHalves(n int, ret0 int, ret1 error) bool {
 
 // SpecHalfNoError: Half never reports an error.
 //
-// go2lean:spec Half
+// countersign:spec Half
 func SpecHalfNoError(n int, ret0 int, ret1 error) bool {
 	return ret1 == nil
 }

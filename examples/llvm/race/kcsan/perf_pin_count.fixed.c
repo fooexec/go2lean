@@ -2,7 +2,7 @@
  * lock-discipline specs in kcsan.locks hold here and are violated in
  * perf_pin_count.c (#410).
  */
-#include "../g2l_kernel.h"
+#include "../csn_kernel.h"
 
 struct perf_event_context {
   spinlock_t lock;
@@ -42,13 +42,13 @@ static void *closer(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t a, b;
+  csn_thread_t a, b;
 
   spin_lock_init(&ctx.lock);
   ctx.pin_count = 1;
-  g2l_thread_create(&a, opener, 0);
-  g2l_thread_create(&b, closer, 0);
-  g2l_thread_join(&a);
-  g2l_thread_join(&b);
+  csn_thread_create(&a, opener, 0);
+  csn_thread_create(&b, closer, 0);
+  csn_thread_join(&a);
+  csn_thread_join(&b);
   return ctx.pin_count;
 }

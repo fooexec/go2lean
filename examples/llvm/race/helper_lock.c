@@ -11,10 +11,10 @@
  * is the shape of an interrupt thread that reads a timestamp register over
  * a locked bus and publishes it to an unlocked sysfs show.
  */
-#include "g2l.h"
+#include "csn.h"
 
 struct regs {
-  g2l_mutex_t lock;
+  csn_mutex_t lock;
   int reg[4];
 };
 
@@ -23,9 +23,9 @@ static int ts;
 static int ts_valid;
 
 static int reg_read(struct regs *r, int n, int *val) {
-  g2l_mutex_lock(&r->lock);
+  csn_mutex_lock(&r->lock);
   *val = r->reg[n];
-  g2l_mutex_unlock(&r->lock);
+  csn_mutex_unlock(&r->lock);
   return 0;
 }
 
@@ -52,13 +52,13 @@ static void *show(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t a, b;
+  csn_thread_t a, b;
 
-  g2l_mutex_init(&dev.lock);
+  csn_mutex_init(&dev.lock);
   dev.reg[2] = 0x1234;
-  g2l_thread_create(&a, irq_thread, 0);
-  g2l_thread_create(&b, show, 0);
-  g2l_thread_join(&a);
-  g2l_thread_join(&b);
+  csn_thread_create(&a, irq_thread, 0);
+  csn_thread_create(&b, show, 0);
+  csn_thread_join(&a);
+  csn_thread_join(&b);
   return 0;
 }

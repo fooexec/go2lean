@@ -5,13 +5,13 @@ package llvm
 import (
 	"errors"
 
-	"github.com/fooexec/go2lean/internal/lockspec"
+	"github.com/fooexec/countersign/internal/lockspec"
 )
 
 // Available says whether this binary was built with the LLVM frontend.
 const Available = false
 
-var errNoLLVM = errors.New("go2lean was built without the LLVM frontend: rebuild with -tags llvm18 (or the tag of your LLVM version)")
+var errNoLLVM = errors.New("countersign was built without the LLVM frontend: rebuild with -tags llvm18 (or the tag of your LLVM version)")
 
 // Gen is how the search generates one parameter.
 type Gen struct {

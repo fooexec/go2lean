@@ -1,4 +1,4 @@
-// Package oob is a ground-truth example for go2lean: Last has an off-by-one
+// Package oob is a ground-truth example for countersign: Last has an off-by-one
 // and indexes past the end of the slice.
 package oob
 
@@ -29,7 +29,7 @@ func Clamp(v, lo, hi int) int {
 
 // SpecClamp: the result lies within [lo, hi] whenever lo <= hi.
 //
-// go2lean:spec Clamp
+// countersign:spec Clamp
 func SpecClamp(v, lo, hi int, ret int) bool {
 	if lo > hi {
 		return true

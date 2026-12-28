@@ -4,7 +4,7 @@
 # the fix commit from truth.jsonl and prints nothing else from it.
 # usage: score.sh <results dir> [ids...]
 B=/tmp/claude-0/-home-user/2603d40b-be47-5ac1-abd7-f2d549bc2e2a/scratchpad/bench
-G=$B/tool/go2lean
+G=$B/tool/countersign
 export PATH=$HOME/.elan/bin:$PATH
 R=$(realpath "$1"); shift
 ids=("$@")
@@ -35,7 +35,7 @@ for l in open('$B/cases.jsonl'):
     if c['id']=='$id': print(c['module'])")" >/dev/null 2>&1 && GOFLAGS=-mod=mod go mod tidy >/dev/null 2>&1)
   fi
   [ -f "$wt/go.work" ] && gf="-vet=off"
-  cp "$B/specs/$id/go2lean_spec_test.go" "$wt/$pkgdir/"
+  cp "$B/specs/$id/countersign_spec_test.go" "$wt/$pkgdir/"
   # Arm A: replay its counterexample of the spec property on the fix.
   a="-"
   for v in "$R/$id"/ws/verdicts/*.json; do

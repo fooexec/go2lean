@@ -1,8 +1,8 @@
 # Findings
 
-Every defect in another project that go2lean found and that was then
+Every defect in another project that countersign found and that was then
 confirmed in the real program. In Go, by the replay stage's `go test`, by
-Go's fuzzer on a go2lean spec, or by a hand-written test. In C, by the
+Go's fuzzer on a countersign spec, or by a hand-written test. In C, by the
 replayed C program under ASan and UBSan. The evaluation reports in
 [`eval/`](eval/) give the details. This page lists the defects once each,
 with their status upstream.
@@ -26,7 +26,7 @@ hand.
   upstream since.
 
 By severity: **7 high, 20 medium, 35 low, 13 minor**. The severity is
-go2lean's own reading, not the project's (the advisories have their own
+countersign's own reading, not the project's (the advisories have their own
 scores):
 - **high**: an attacker's input breaks a security property (a spoofed
   client, a bypassed guard, an open redirect, a cross-origin read);
@@ -37,13 +37,13 @@ scores):
 - **minor**: precision, wording, documentation, or the project's own
   tests; also undefined behaviour with no memory error (a signed overflow,
   an out-of-range float conversion), which is not the memory-safety class
-  go2lean now looks for.
+  countersign now looks for.
 
 "How found" is one of:
 - **template**: a property the tool generates from the signature
   (`no_panic`, leaks, races), with no spec;
 - **spec from docs**: a spec written by hand from the documentation;
-- **agent spec**: a spec written by `go2lean agent`;
+- **agent spec**: a spec written by `countersign agent`;
 - **advisory spec**: an agent spec whose guidance is a project's security
   advisory;
 - **reading**: the agent's report, or a person, read the code; the defect

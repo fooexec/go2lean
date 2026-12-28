@@ -2,7 +2,7 @@ package snappy
 
 import "bytes"
 
-// go2lean:spec Decode
+// countersign:spec Decode
 // SpecDecodeDoc: "Decode returns the decoded form of src" and "Encode
 // returns the encoded form of src": decoding what Encode produced gives the
 // data back, and a block Decode accepts decodes to the length its preamble

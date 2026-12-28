@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/go2lean/internal/contract"
+	"github.com/fooexec/countersign/internal/contract"
 )
 
 func TestStatement(t *testing.T) {
@@ -19,7 +19,7 @@ func TestStatement(t *testing.T) {
 	}
 	for _, want := range []string{
 		"theorem F_spec (orc : Oracle) (hv : Havoc Val) (n : BitVec 32) (ok : Bool) (xs : List (BitVec 64)) (xs_len : BitVec 64) (xs_ref : Nat) (s : HState Val)",
-		"(h_hv : _root_.Go2Lean.GoSSA.WP.HavocTyped prog.havocWidths hv) (h_xs_len : xs_len.toInt = xs.length) (h_xs_ref : xs_ref ≠ 0) (h_xs : s.heap[xs_ref]? = some (.arr (xs.map (.int 64)))) (h_assumed : s.assumed = #[])",
+		"(h_hv : _root_.Countersign.GoSSA.WP.HavocTyped prog.havocWidths hv) (h_xs_len : xs_len.toInt = xs.length) (h_xs_ref : xs_ref ≠ 0) (h_xs : s.heap[xs_ref]? = some (.arr (xs.map (.int 64)))) (h_assumed : s.assumed = #[])",
 		"wpFun prog orc hv 7 [.int 32 n, .bool ok, .slice xs_ref 0 xs_len xs_len]",
 		"(fun ret s' => s'.assumed = #[] ∧ (ret = .int 64 0)) s",
 	} {
@@ -92,7 +92,7 @@ func TestSpecPost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "_root_.Go2Lean.GoSSA.WP.wpFun _root_.M.prog orc hv 9 [.int 64 v, .slice xs_ref 0 xs_len xs_len, ret] (fun r s'' => r = .bool true ∧ s''.assumed = #[]) s'"
+	want := "_root_.Countersign.GoSSA.WP.wpFun _root_.M.prog orc hv 9 [.int 64 v, .slice xs_ref 0 xs_len xs_len, ret] (fun r s'' => r = .bool true ∧ s''.assumed = #[]) s'"
 	if post != want {
 		t.Errorf("got  %s\nwant %s", post, want)
 	}
@@ -183,7 +183,7 @@ func TestUncovered(t *testing.T) {
 
 func TestChallengeHasNoAnswerText(t *testing.T) {
 	abi := &contract.ABI{GoFunc: "p.F", Params: []contract.ABIParam{{Go: "n", Kind: contract.ABIInt, Width: 64}}}
-	report := &contract.ModelReport{Package: "example.com/p", LeanModule: "Go2Lean.Generated.gossa.p"}
+	report := &contract.ModelReport{Package: "example.com/p", LeanModule: "Countersign.Generated.gossa.p"}
 	goals := []Goal{{Func: "F", Post: "True", Prelude: "axiom cheat : False", Proof: "  exact cheat.elim"}}
 	chal, err := ChallengeText(report, goals, []*contract.ABI{abi}, []int{0}, []int{0})
 	if err != nil {
@@ -203,8 +203,8 @@ func TestChallengeHasNoAnswerText(t *testing.T) {
 }
 
 func TestWithGenerated(t *testing.T) {
-	got, err := withGenerated([]byte("[[lean_lib]]\nglobs = [\"Go2Lean\"]\n"))
-	if err != nil || string(got) != "[[lean_lib]]\nglobs = [\"Go2Lean.Generated.+\", \"Go2Lean\"]\n" {
+	got, err := withGenerated([]byte("[[lean_lib]]\nglobs = [\"Countersign\"]\n"))
+	if err != nil || string(got) != "[[lean_lib]]\nglobs = [\"Countersign.Generated.+\", \"Countersign\"]\n" {
 		t.Errorf("%q %v", got, err)
 	}
 }

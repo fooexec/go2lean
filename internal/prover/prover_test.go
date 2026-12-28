@@ -3,11 +3,11 @@ package prover
 import (
 	"testing"
 
-	"github.com/fooexec/go2lean/internal/contract"
+	"github.com/fooexec/countersign/internal/contract"
 )
 
 func TestAxiomLine(t *testing.T) {
-	out := "warning: x\n'Go2Lean.Proofs.p.holds_all' depends on axioms: [propext,\n Classical.choice,\n Lean.ofReduceBool,\n Quot.sound]\n"
+	out := "warning: x\n'Countersign.Proofs.p.holds_all' depends on axioms: [propext,\n Classical.choice,\n Lean.ofReduceBool,\n Quot.sound]\n"
 	if a := axiomLine(out); a != "holds_all' depends on axioms: [propext, Classical.choice, Lean.ofReduceBool, Quot.sound]" {
 		t.Errorf("got %q", a)
 	}

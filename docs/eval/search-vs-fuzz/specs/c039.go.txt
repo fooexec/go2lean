@@ -28,7 +28,7 @@ func cie94(l1, a1, b1, l2, a2, b2 float64) float64 {
 	return math.Sqrt(dl*dl + (dc/sc)*(dc/sc) + dh2/(sh*sh))
 }
 
-// go2lean:spec Color.DistanceCIE94
+// countersign:spec Color.DistanceCIE94
 // SpecDistanceCIE94Formula: "Uses the CIE94 formula to calculate color
 // distance." The package's L*a*b* values are on a 0..1 scale for L* (Lab's
 // and Hcl's docs), so the formula is applied on the 0..100 scale and the

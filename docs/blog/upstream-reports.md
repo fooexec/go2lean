@@ -1,8 +1,8 @@
 # Upstream reports: drafts
 
-*Not posted. Collected here to be filed together, and the [blog draft](2026-11-go2lean.md) published, once there are enough. Every finding, reported or not, is listed in [findings](../findings.md).*
+*Not posted. Collected here to be filed together, and the [blog draft](2026-11-countersign.md) published, once there are enough. Every finding, reported or not, is listed in [findings](../findings.md).*
 
-Every defect below was found by go2lean and reproduced by hand with a
+Every defect below was found by countersign and reproduced by hand with a
 plain `go test` outside the tool. Each draft is written as the issue body
 to paste; none carries tool attribution beyond the last line. Before
 filing, check that the project's tracker still has no report, and that the
@@ -140,7 +140,7 @@ Possible fixes:
 Related but different: #374 was workers created above the capacity by a
 race; this needs no race and happens every time.
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ---
@@ -218,7 +218,7 @@ Sizes this large are unusual, but they come from config or from
 arithmetic on `int`, and nothing reports the wrap. A fix is to clamp to
 `math.MaxInt32`, or to return an error, in both places.
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ---
@@ -265,7 +265,7 @@ if r.body == nil {
 }
 ```
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ---
@@ -333,7 +333,7 @@ Two smaller things found the same way:
   `BackOffDelay` is exported as a `DelayTypeFunc`, and `FullJitterBackoffDelay`
   counts from 0. The `n--` came with #130. `if n > 0 { n-- }` would fix it.
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ---
@@ -455,7 +455,7 @@ Possible fixes, from least to most behaviour change:
   with a `*` that is not last;
 - match the text after the `*` as a suffix.
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ---
@@ -501,7 +501,7 @@ path only fixes both, e.g.
 `strings.TrimRight(r.URL.EscapedPath(), "/") + "/pprof/"`, plus the query
 if wanted.
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ---
@@ -548,7 +548,7 @@ if len(servers) == 0 {
 }
 ```
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ---
@@ -599,7 +599,7 @@ A smaller one of the same kind: `!=*` and `!=X` behave like `!= 0.0.0`
 (they accept `1.2.3` and reject `0.0.0`), where "not any version" would
 reject everything.
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ---
@@ -649,7 +649,7 @@ Smaller ones, if useful:
 - the lexer replaces an invalid UTF-8 error with a later one;
 - `Lexer.Offset` after `[` is the end of the class, not as documented.
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ---
@@ -714,7 +714,7 @@ Two smaller defects in the same code:
   `https://a*a.example.com` allows `https://a.example.com`. Adding
   `len(origin) >= len(prefix)+len(suffix)` fixes it.
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ---
@@ -752,7 +752,7 @@ if origin == "" {
 }
 ```
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ---
@@ -787,7 +787,7 @@ if c.echo != nil {
 }
 ```
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ---
@@ -843,7 +843,7 @@ if engine.RemoveExtraSlash {
 Related: #4923 fixes another way to reach the same `//host` redirect, a
 `X-Forwarded-Prefix` that `sanitizePathChars` empties.
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ---
@@ -912,7 +912,7 @@ Three smaller defects found in the same run, for a public issue:
 - The template helper `Substr(s, start, length)` overflows on
   `start + length` (`Substr(s, MaxInt, MaxInt)` panics with a slice bound).
 
-Found with go2lean, a tool that checks Go code against a model of its
+Found with countersign, a tool that checks Go code against a model of its
 semantics and replays each finding as a `go test`.
 
 ## nothings/stb
@@ -968,7 +968,7 @@ A possible fix is to do the IDCT's arithmetic in `unsigned int`, which
 wraps like the SIMD path and gives the same pixels, or to clamp the
 dequantised coefficients to the range a valid JPEG can hold.
 
-Found with go2lean, which checks C code against a model of its LLVM IR
+Found with countersign, which checks C code against a model of its LLVM IR
 and replays each finding as a C program under the sanitizers.
 
 ### Second issue
@@ -1010,7 +1010,7 @@ undefined behaviour (C11 6.3.1.4). The 16-bit branch above it does the
 same with `stbi__uint16`. Clamping the value to `[0, 255]` (`[0, 65535]`)
 before the conversion would fix both.
 
-Found with go2lean, which checks C code against a model of its LLVM IR
+Found with countersign, which checks C code against a model of its LLVM IR
 and replays each finding as a C program under the sanitizers.
 
 ## valyala/fasthttp
@@ -1070,7 +1070,7 @@ a literal `%` that a later decode re-reads), or fully resolve
 percent-encoded dot segments before removing dot segments so nothing that
 decodes to `..` can survive.
 
-Found with go2lean, which checks Go code against a model of its semantics
+Found with countersign, which checks Go code against a model of its semantics
 and replays each finding as a `go test`.
 
 

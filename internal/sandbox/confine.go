@@ -10,7 +10,7 @@ import (
 
 // ErrNoBwrap says that code which must not run outside a sandbox (Lean
 // text an agent wrote) cannot run here: there is no usable bwrap.
-var ErrNoBwrap = errors.New("bubblewrap (bwrap) with user namespaces is required to run Lean text an agent wrote; install bubblewrap, or set GO2LEAN_LEAN_SANDBOX=off to run it unconfined (the proof records that it was)")
+var ErrNoBwrap = errors.New("bubblewrap (bwrap) with user namespaces is required to run Lean text an agent wrote; install bubblewrap, or set COUNTERSIGN_LEAN_SANDBOX=off to run it unconfined (the proof records that it was)")
 
 var (
 	bwrapOnce sync.Once
@@ -18,15 +18,15 @@ var (
 )
 
 // Unconfined reports whether the user turned confinement of untrusted Lean
-// off (GO2LEAN_LEAN_SANDBOX=off): Confine then returns no prefix, and the
+// off (COUNTERSIGN_LEAN_SANDBOX=off): Confine then returns no prefix, and the
 // judge runs comparator without its sandbox. Every proof records it.
-func Unconfined() bool { return os.Getenv("GO2LEAN_LEAN_SANDBOX") == "off" }
+func Unconfined() bool { return os.Getenv("COUNTERSIGN_LEAN_SANDBOX") == "off" }
 
 // Confine returns the command prefix that runs untrusted code (Lean text an
 // agent wrote, and the tools it calls) in bubblewrap: the file system
 // read-only, the user's home directory hidden except the directories in ro
 // (read-only) and rw (writable), a private /tmp, no network, its own
-// namespaces, killed with go2lean. Directories under /tmp or the home
+// namespaces, killed with countersign. Directories under /tmp or the home
 // directory must be listed to be seen at all. There is no silent fallback:
 // without bwrap it returns ErrNoBwrap, unless Unconfined.
 func Confine(ro, rw []string, chdir string) ([]string, error) {
@@ -72,7 +72,7 @@ func Confine(ro, rw []string, chdir string) ([]string, error) {
 }
 
 // LeanReadOnly are the directories untrusted Lean code needs to read: the
-// Lean toolchains and go2lean's core library snapshots.
+// Lean toolchains and countersign's core library snapshots.
 func LeanReadOnly() []string {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -82,10 +82,10 @@ func LeanReadOnly() []string {
 	if e := os.Getenv("ELAN_HOME"); e != "" {
 		dirs = append(dirs, e)
 	}
-	if c := os.Getenv("GO2LEAN_CACHE"); c != "" {
+	if c := os.Getenv("COUNTERSIGN_CACHE"); c != "" {
 		dirs = append(dirs, c)
 	} else if c, err := os.UserCacheDir(); err == nil {
-		dirs = append(dirs, filepath.Join(c, "go2lean"))
+		dirs = append(dirs, filepath.Join(c, "countersign"))
 	}
 	return dirs
 }

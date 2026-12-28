@@ -11,7 +11,7 @@ WS=${1:?workdir}
 mkdir -p "$WS"
 WS=$(cd "$WS" && pwd)
 go run testdata/recompile/gen.go "$WS"
-(cd lean && lake build Go2Lean.Dialect.GoSSA > /dev/null && lake env lean --run "$WS/Check.lean" > "$WS/got.txt")
+(cd lean && lake build Countersign.Dialect.GoSSA > /dev/null && lake env lean --run "$WS/Check.lean" > "$WS/got.txt")
 python3 - "$WS" <<'PY'
 import sys
 ws = sys.argv[1]

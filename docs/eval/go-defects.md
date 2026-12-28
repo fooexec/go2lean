@@ -1,6 +1,6 @@
 # What defects Go code has
 
-A survey to decide what go2lean should look for (issue #37). Three sources:
+A survey to decide what countersign should look for (issue #37). Three sources:
 security advisories, published studies, and a sample of bug-fix commits.
 
 ## Security advisories (OSV, downloaded 2026-10-28)
@@ -105,6 +105,6 @@ of magnitude.
   them.
 - **Where the rest are found.** It takes an oracle: what the docs promise,
   or what a reference implementation does.
-- **What go2lean should do.** Its main path is blind specs from
+- **What countersign should do.** Its main path is blind specs from
   documentation and differential checks against references. Generic
   built-ins complement them.

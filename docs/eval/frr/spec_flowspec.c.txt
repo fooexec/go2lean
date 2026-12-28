@@ -1,7 +1,7 @@
-/* go2lean specs for bgpd's FlowSpec decoders: candidate from CVE-2026-37457. */
+/* countersign specs for bgpd's FlowSpec decoders: candidate from CVE-2026-37457. */
 #include "bgp_flowspec_util.c"
 
-#define SPEC __attribute__((annotate("go2lean:spec")))
+#define SPEC __attribute__((annotate("countersign:spec")))
 
 /* bgpd's PBR entry builder, which the file references from a function the
  * specs do not call. */

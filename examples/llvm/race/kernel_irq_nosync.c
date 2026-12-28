@@ -8,7 +8,7 @@
  */
 #include <stdlib.h>
 
-#include "g2l_kernel.h"
+#include "csn_kernel.h"
 
 struct chip {
   int irq;
@@ -32,7 +32,7 @@ static irqreturn_t chip_thread(int irq, void *data) {
 
 static void *device(void *arg) {
   (void)arg;
-  g2l_irq_fire(chip.irq);
+  csn_irq_fire(chip.irq);
   return 0;
 }
 
@@ -49,15 +49,15 @@ static void *unbind(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t dev, rm;
+  csn_thread_t dev, rm;
 
   chip.buf = calloc(1, sizeof *chip.buf);
   if (request_threaded_irq(chip.irq, chip_hard, chip_thread, IRQF_ONESHOT, "chip", &chip))
     return 1;
-  g2l_thread_create(&dev, device, 0);
-  g2l_thread_create(&rm, unbind, 0);
-  g2l_thread_join(&dev);
-  g2l_thread_join(&rm);
+  csn_thread_create(&dev, device, 0);
+  csn_thread_create(&rm, unbind, 0);
+  csn_thread_join(&dev);
+  csn_thread_join(&rm);
   free_irq(chip.irq, &chip);
   return 0;
 }

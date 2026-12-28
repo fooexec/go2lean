@@ -4,7 +4,7 @@ import "unicode/utf8"
 
 // Reading: documented to work on runes (Unicode code points), no normalization.
 
-// go2lean:spec ComputeDistance
+// countersign:spec ComputeDistance
 func SpecComputeDistanceLowerBound(a, b string, ret int) bool {
 	d := utf8.RuneCountInString(a) - utf8.RuneCountInString(b)
 	if d < 0 {
@@ -13,7 +13,7 @@ func SpecComputeDistanceLowerBound(a, b string, ret int) bool {
 	return ret >= d
 }
 
-// go2lean:spec ComputeDistance
+// countersign:spec ComputeDistance
 func SpecComputeDistanceUpperBound(a, b string, ret int) bool {
 	m := utf8.RuneCountInString(a)
 	n := utf8.RuneCountInString(b)
@@ -23,7 +23,7 @@ func SpecComputeDistanceUpperBound(a, b string, ret int) bool {
 	return ret <= m
 }
 
-// go2lean:spec ComputeDistance
+// countersign:spec ComputeDistance
 func SpecComputeDistanceEqualIsZero(a, b string, ret int) bool {
 	if a != b {
 		return true
@@ -31,7 +31,7 @@ func SpecComputeDistanceEqualIsZero(a, b string, ret int) bool {
 	return ret == 0
 }
 
-// go2lean:spec ComputeDistance
+// countersign:spec ComputeDistance
 // Restricted to valid UTF-8: distinct invalid bytes may decode to the same rune.
 func SpecComputeDistanceZeroOnlyIfEqual(a, b string, ret int) bool {
 	if !utf8.ValidString(a) || !utf8.ValidString(b) {
@@ -43,7 +43,7 @@ func SpecComputeDistanceZeroOnlyIfEqual(a, b string, ret int) bool {
 	return a == b
 }
 
-// go2lean:spec ComputeDistance
+// countersign:spec ComputeDistance
 func SpecComputeDistanceEmpty(a, b string, ret int) bool {
 	if a == "" {
 		return ret == utf8.RuneCountInString(b)
@@ -54,7 +54,7 @@ func SpecComputeDistanceEmpty(a, b string, ret int) bool {
 	return true
 }
 
-// go2lean:spec ComputeDistance
+// countersign:spec ComputeDistance
 func SpecComputeDistanceHammingBound(a, b string, ret int) bool {
 	if !utf8.ValidString(a) || !utf8.ValidString(b) {
 		return true

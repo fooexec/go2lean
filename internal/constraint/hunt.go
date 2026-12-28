@@ -19,12 +19,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/fooexec/go2lean/internal/builtin"
-	"github.com/fooexec/go2lean/internal/contract"
-	"github.com/fooexec/go2lean/internal/memgov"
-	"github.com/fooexec/go2lean/internal/prover"
-	"github.com/fooexec/go2lean/internal/repo"
-	"github.com/fooexec/go2lean/internal/ssaout"
+	"github.com/fooexec/countersign/internal/builtin"
+	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/countersign/internal/memgov"
+	"github.com/fooexec/countersign/internal/prover"
+	"github.com/fooexec/countersign/internal/repo"
+	"github.com/fooexec/countersign/internal/ssaout"
 )
 
 // Engine selects which counterexample engines Hunt runs.
@@ -108,7 +108,7 @@ func (o SearchOptions) withDefaults() SearchOptions {
 	return o
 }
 
-// searchResult is the JSON line Go2Lean.Search.run prints.
+// searchResult is the JSON line Countersign.Search.run prints.
 type searchResult struct {
 	Found        bool                       `json:"found"`
 	Trial        int                        `json:"trial"`
@@ -205,7 +205,7 @@ func typeTable(abi *contract.ABI, maxLen int) ([][]map[string]any, error) {
 }
 
 // gen describes the Search.Gen for one parameter as JSON; the shape is
-// decoded by `genOfJson` in lean/Go2Lean/Driver.lean.
+// decoded by `genOfJson` in lean/Countersign/Driver.lean.
 func gen(abi *contract.ABI, p contract.ABIParam, maxLen int) (map[string]any, error) {
 	g, err := genIn(abi, p, maxLen, nil)
 	if err == nil && p.Kind == contract.ABIOpaque && p.GoType == "context.Context" {
@@ -673,7 +673,7 @@ func Hunt(ws contract.Workspace, root string, prop *contract.Property, opts Sear
 	}
 	first := opts.Fuel
 	spec := map[string]any{
-		"prog": strings.TrimPrefix(report.LeanModule, "Go2Lean.Generated."), "prop": leanProp,
+		"prog": strings.TrimPrefix(report.LeanModule, "Countersign.Generated."), "prop": leanProp,
 		"gens": g, "extra": extra, "strs": strConsts, "table": table, "allowNil": opts.NilInputs,
 		"seed": opts.Seed, "trials": opts.Trials, "fuel": opts.Fuel,
 		"maxLen": opts.ExhaustLen, "limit": opts.ExhaustLimit,
@@ -791,7 +791,7 @@ func Hunt(ws contract.Workspace, root string, prop *contract.Property, opts Sear
 			// prover runs the sequential interpreter: not for a function that
 			// synchronises (its schedules were enumerated instead). First the
 			// bounded theorem by case split (integer and bool no_panic), then
-			// the weakest precondition (Go2Lean.Proof.WP: specs and integer
+			// the weakest precondition (Countersign.Proof.WP: specs and integer
 			// slices too, any fuel, kernel only) for loop-free functions.
 			if opts.Prove && status == contract.ProofExhausted && res.Schedules == 0 {
 				var why string
@@ -960,7 +960,7 @@ func wpEligible(report *contract.ModelReport, prop *contract.Property, abi *cont
 // oracle and havoc value, and every run that ends, checked by the kernel
 // alone. Lean's check of the file in the workspace is the first pass; the
 // proof judge (prover.Judge) decides: it holds the theorems to the
-// statements go2lean writes and replays them in Lean's kernel.
+// statements countersign writes and replays them in Lean's kernel.
 func proveWP(root string, ws contract.Workspace, leanDir string, report *contract.ModelReport, prop *contract.Property, abi *contract.ABI,
 	fid, sid int, opts SearchOptions) (*contract.ProofResult, string) {
 	g := prover.Goal{Func: abi.GoFunc, Name: "holds", Post: "True"}
@@ -1093,7 +1093,7 @@ func InvalidateDriver() {
 }
 
 // buildDriver links a workspace's native search driver against its
-// generated models once per compile: first go2lean's core library (shared
+// generated models once per compile: first countersign's core library (shared
 // by every workspace, so built under the core's lock), then the workspace's
 // project (under its own lock: a round's parallel hunts share it).
 func buildDriver(coreDir, leanDir string) (bool, error) {
@@ -1104,11 +1104,11 @@ func buildDriver(coreDir, leanDir string) (bool, error) {
 	}
 	if err := locked(coreDir, func() error {
 		if _, err := os.Stat(filepath.Join(coreDir, ".lake", "build", "lib")); err != nil {
-			// The first run on a machine builds go2lean's Lean runtime.
-			fmt.Fprintln(os.Stderr, "go2lean: building its Lean runtime, once per machine and version (a few minutes)...")
+			// The first run on a machine builds countersign's Lean runtime.
+			fmt.Fprintln(os.Stderr, "countersign: building its Lean runtime, once per machine and version (a few minutes)...")
 		}
-		if out, err := lake(coreDir, "build", "Go2Lean"); err != nil {
-			return fmt.Errorf("lake build Go2Lean (core): %w\n%s", err, out)
+		if out, err := lake(coreDir, "build", "Countersign"); err != nil {
+			return fmt.Errorf("lake build Countersign (core): %w\n%s", err, out)
 		}
 		return nil
 	}); err != nil {
@@ -1116,7 +1116,7 @@ func buildDriver(coreDir, leanDir string) (bool, error) {
 	}
 	if err := locked(leanDir, func() error {
 		for {
-			out, err := lake(leanDir, "build", "go2lean-search")
+			out, err := lake(leanDir, "build", "countersign-search")
 			if err == nil {
 				return nil
 			}
@@ -1125,13 +1125,13 @@ func buildDriver(coreDir, leanDir string) (bool, error) {
 			// say so, and build the rest.
 			failed := failedModels(out)
 			if len(failed) == 0 {
-				return fmt.Errorf("lake build go2lean-search: %w\n%s", err, out)
+				return fmt.Errorf("lake build countersign-search: %w\n%s", err, out)
 			}
 			for _, m := range failed {
 				if mvErr := excludeModel(leanDir, m); mvErr != nil {
-					return fmt.Errorf("lake build go2lean-search: %w\n%s", err, out)
+					return fmt.Errorf("lake build countersign-search: %w\n%s", err, out)
 				}
-				fmt.Fprintf(os.Stderr, "go2lean: Lean could not build the model of %s; its package is not searched (%s)\n", m, firstLeanError(out))
+				fmt.Fprintf(os.Stderr, "countersign: Lean could not build the model of %s; its package is not searched (%s)\n", m, firstLeanError(out))
 			}
 			if err := ssaout.WriteRegistry(leanDir); err != nil {
 				return err
@@ -1144,7 +1144,7 @@ func buildDriver(coreDir, leanDir string) (bool, error) {
 	return true, nil
 }
 
-var failedModelRe = regexp.MustCompile(`✖ \[\d+/\d+\] Building Go2Lean\.Generated\.gossa\.([A-Za-z0-9_]+)`)
+var failedModelRe = regexp.MustCompile(`✖ \[\d+/\d+\] Building Countersign\.Generated\.gossa\.([A-Za-z0-9_]+)`)
 
 // failedModels lists the generated models whose Lean build failed in a
 // lake log, once each.
@@ -1175,8 +1175,8 @@ func firstLeanError(out string) string {
 // excludeModel moves model m (its file and its parts) out of the
 // registry's directory, into Generated/excluded.
 func excludeModel(leanDir, m string) error {
-	src := filepath.Join(leanDir, "Go2Lean", "Generated", "gossa")
-	dst := filepath.Join(leanDir, "Go2Lean", "Generated", "excluded")
+	src := filepath.Join(leanDir, "Countersign", "Generated", "gossa")
+	dst := filepath.Join(leanDir, "Countersign", "Generated", "excluded")
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return err
 	}
@@ -1220,7 +1220,7 @@ func locked(dir string, f func() error) error {
 	if err := os.MkdirAll(filepath.Join(dir, ".lake"), 0o755); err != nil {
 		return err
 	}
-	lock, err := os.OpenFile(filepath.Join(dir, ".lake", "go2lean-build.lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	lock, err := os.OpenFile(filepath.Join(dir, ".lake", "countersign-build.lock"), os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return err
 	}
@@ -1248,7 +1248,7 @@ func runSearch(leanDir, name string, spec map[string]any, engine string) (*searc
 	if err := os.WriteFile(specFile, src, 0o644); err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(filepath.Join(leanDir, ".lake", "build", "bin", "go2lean-search"), specFile)
+	cmd := exec.Command(filepath.Join(leanDir, ".lake", "build", "bin", "countersign-search"), specFile)
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
@@ -1276,7 +1276,7 @@ func runSearch(leanDir, name string, spec map[string]any, engine string) (*searc
 		if killed.Load() {
 			return nil, &trialTimeout{budget: time.Duration(spec["budgetMs"].(int)) * time.Millisecond}
 		}
-		return nil, fmt.Errorf("go2lean-search %s: %w\n%s", specFile, err, buf.String())
+		return nil, fmt.Errorf("countersign-search %s: %w\n%s", specFile, err, buf.String())
 	}
 	line := lastLine(buf.String())
 	var res searchResult

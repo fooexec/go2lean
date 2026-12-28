@@ -2,7 +2,7 @@ package httpreq
 
 import "io"
 
-// go2lean:spec Build
+// countersign:spec Build
 // SpecBuildMethodDefaultsToGET: an empty method means GET (Go documents
 // "" as meaning "GET"), when the URL itself parses - Build can also fail
 // on the URL, independent of the method.
@@ -13,7 +13,7 @@ func SpecBuildMethodDefaultsToGET(method, rawURL string, body io.Reader, ret str
 	return true
 }
 
-// go2lean:spec Build
+// countersign:spec Build
 // SpecBuildRejectsNonTokenMethod: a method holding a byte outside RFC
 // 2616's token characters (the space and colon the search itself found,
 // #256) is never accepted.

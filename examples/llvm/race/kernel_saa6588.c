@@ -9,7 +9,7 @@
  * write. Same shape as ov8865's state->streaming, with a spinlock
  * instead of a mutex.
  */
-#include "g2l_kernel.h"
+#include "csn_kernel.h"
 
 struct saa6588 {
   spinlock_t lock;
@@ -51,12 +51,12 @@ static void *read_thread(void *arg) {
 }
 
 int main(void) {
-  g2l_thread_t a, b;
+  csn_thread_t a, b;
 
   spin_lock_init(&dev.lock);
-  g2l_thread_create(&a, poll_thread, 0);
-  g2l_thread_create(&b, read_thread, 0);
-  g2l_thread_join(&a);
-  g2l_thread_join(&b);
+  csn_thread_create(&a, poll_thread, 0);
+  csn_thread_create(&b, read_thread, 0);
+  csn_thread_join(&a);
+  csn_thread_join(&b);
   return dev.data_available_for_read;
 }
