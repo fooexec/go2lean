@@ -9,10 +9,10 @@ import (
 
 	"golang.org/x/tools/go/ssa"
 
-	"github.com/fooexec/countersign/internal/ir"
+	"github.com/fooexec/leanhunter/internal/ir"
 )
 
-// jsonTable collects the JSON descriptions (Countersign.GoSSA.JDesc) of the
+// jsonTable collects the JSON descriptions (LeanHunter.GoSSA.JDesc) of the
 // types a package encodes or decodes with encoding/json, and of the types
 // its interfaces may hold. The Lean module gets it as `jsonTable`; the
 // jsonMarshal / jsonDecode ops refer to entries by index.

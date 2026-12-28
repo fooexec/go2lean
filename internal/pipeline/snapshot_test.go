@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/builtin"
-	"github.com/fooexec/countersign/internal/constraint"
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/pipeline"
-	"github.com/fooexec/countersign/internal/sandbox"
+	"github.com/fooexec/leanhunter/internal/builtin"
+	"github.com/fooexec/leanhunter/internal/constraint"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/pipeline"
+	"github.com/fooexec/leanhunter/internal/sandbox"
 )
 
 func activatedOrder(t *testing.T, body string) (contract.Workspace, pipeline.Env, *contract.Property) {
@@ -19,7 +19,7 @@ func activatedOrder(t *testing.T, body string) (contract.Workspace, pipeline.Env
 	w, env := preparedOrder(t, body)
 	env.CompareOrder, env.Overlay = nil, nil
 	// This is not an installation/cache test; reuse the installed model core.
-	t.Setenv("COUNTERSIGN_CACHE", "")
+	t.Setenv("LEANHUNTER_CACHE", "")
 	env, err := pipeline.ConfigureCompareOrder(w, env, "Compare", ".")
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +176,7 @@ func TestBuiltinSnapshotRejectsStaleResumeCaches(t *testing.T) {
 // Requires actual Lean search and sandboxed Go replay. This planted unit
 // comparator is NOT external-project/release evidence; no witness is supplied.
 func TestBuiltinSearchReplayFromPersistedSnapshot(t *testing.T) {
-	if os.Getenv("COUNTERSIGN_REQUIRE_BUILTIN_TESTS") != "1" {
+	if os.Getenv("LEANHUNTER_REQUIRE_BUILTIN_TESTS") != "1" {
 		t.Skip("run the mandatory builtin integration CI gate")
 	}
 	if sandbox.Mode() != sandbox.ModeBwrap {

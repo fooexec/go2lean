@@ -1,4 +1,4 @@
-// Package convdiff checks countersign's model of strconv against Go: every
+// Package convdiff checks leanhunter's model of strconv against Go: every
 // spec here fails on every input, so each search trial is a counterexample
 // whose model value (a probe) M3 compares with the real one. Run with
 // PKG=testdata/convdiff scripts/json-diff.sh.

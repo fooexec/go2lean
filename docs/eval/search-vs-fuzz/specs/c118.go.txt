@@ -2,7 +2,7 @@ package color
 
 import "fmt"
 
-// countersign:spec RgbToHex
+// leanhunter:spec RgbToHex
 // SpecRgbToHexDoc: "RgbToHex convert RGB-code to hex-code ... hex :=
 // RgbToHex([]int{170, 187, 204}) // hex: "aabbcc"": two lowercase hex digits
 // per component, in order; and it is the inverse of HexToRgb ("rgb :=

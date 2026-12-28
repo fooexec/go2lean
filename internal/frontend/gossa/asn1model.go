@@ -34,9 +34,9 @@ var asn1Helpers string
 
 const (
 	asn1Pkg       = "encoding/asn1"
-	asn1File      = "zz_countersign_asn1.go"
-	asn1Dispatch  = "countersignASN1UnmarshalWithParams"
-	asn1Dispatch2 = "countersignASN1Unmarshal"
+	asn1File      = "zz_leanhunter_asn1.go"
+	asn1Dispatch  = "leanhunterASN1UnmarshalWithParams"
+	asn1Dispatch2 = "leanhunterASN1Unmarshal"
 )
 
 // asn1Overlay returns the generated files of the packages of pkgs whose
@@ -129,7 +129,7 @@ func asn1Retarget(sprog *ssa.Program) {
 	}
 	unmarshal, withParams := asn1.Func("Unmarshal"), asn1.Func("UnmarshalWithParams")
 	for f := range ssautil.AllFunctions(sprog) {
-		if f.Pkg == nil || strings.HasPrefix(f.Name(), "countersignASN1") {
+		if f.Pkg == nil || strings.HasPrefix(f.Name(), "leanhunterASN1") {
 			continue
 		}
 		d1, d2 := f.Pkg.Func(asn1Dispatch2), f.Pkg.Func(asn1Dispatch)
@@ -261,7 +261,7 @@ func (g *asn1Gen) qual(p *types.Package) string {
 	if !importableFrom(g.pkg.Path(), p.Path()) {
 		g.bad = true
 	}
-	a := fmt.Sprintf("csni%d", len(g.imports))
+	a := fmt.Sprintf("lhti%d", len(g.imports))
 	g.imports[p.Path()] = a
 	return a
 }
@@ -437,7 +437,7 @@ func (g *asn1Gen) decoder(t types.Type, params string) string {
 		return name
 	}
 	g.n++
-	name := fmt.Sprintf("countersignASN1dec%d", g.n)
+	name := fmt.Sprintf("leanhunterASN1dec%d", g.n)
 	g.names[key] = name
 	var b strings.Builder
 	g.emitDecoder(&b, name, t, parseASN1Params(params))
@@ -451,7 +451,7 @@ func (g *asn1Gen) sequenceOf(t types.Type) string {
 		return name
 	}
 	g.n++
-	name := fmt.Sprintf("countersignASN1seq%d", g.n)
+	name := fmt.Sprintf("leanhunterASN1seq%d", g.n)
 	g.names[key] = name
 	elem := t.Underlying().(*types.Slice).Elem()
 	var b strings.Builder
@@ -459,20 +459,20 @@ func (g *asn1Gen) sequenceOf(t types.Type) string {
 	w("\nfunc %s(bytes []byte, depth int) (ret %s, err error) {\n", name, g.typ(t))
 	matchAny, expectedTag, compound, ok := universal(elem)
 	if !ok {
-		w("\terr = csnasn1.StructuralError{Msg: \"unknown Go type for slice\"}\n\treturn\n}\n")
+		w("\terr = lhtasn1.StructuralError{Msg: \"unknown Go type for slice\"}\n\treturn\n}\n")
 		g.body.WriteString(b.String())
 		return name
 	}
 	w("\tnumElements := 0\n")
 	w("\tfor offset := 0; offset < len(bytes); {\n")
-	w("\t\tvar t csnATagAndLength\n\t\tt, offset, err = csnAParseTagAndLength(bytes, offset)\n\t\tif err != nil {\n\t\t\treturn\n\t\t}\n")
+	w("\t\tvar t lhtATagAndLength\n\t\tt, offset, err = lhtAParseTagAndLength(bytes, offset)\n\t\tif err != nil {\n\t\t\treturn\n\t\t}\n")
 	w("\t\tswitch t.tag {\n\t\tcase %d, %d, %d, %d, %d, %d:\n\t\t\tt.tag = %d\n\t\tcase %d, %d:\n\t\t\tt.tag = %d\n\t\t}\n",
 		tagIA5String, tagGeneralString, tagT61String, tagUTF8String, tagNumericString, tagBMPString, tagPrintableString,
 		tagGeneralizedTime, tagUTCTime, tagUTCTime)
 	if !matchAny {
-		w("\t\tif t.class != %d || t.isCompound != %v || t.tag != %d {\n\t\t\terr = csnasn1.StructuralError{Msg: \"sequence tag mismatch\"}\n\t\t\treturn\n\t\t}\n", classUniversal, compound, expectedTag)
+		w("\t\tif t.class != %d || t.isCompound != %v || t.tag != %d {\n\t\t\terr = lhtasn1.StructuralError{Msg: \"sequence tag mismatch\"}\n\t\t\treturn\n\t\t}\n", classUniversal, compound, expectedTag)
 	}
-	w("\t\tif csnAInvalidLength(offset, t.length, len(bytes)) {\n\t\t\terr = csnasn1.SyntaxError{Msg: \"truncated sequence\"}\n\t\t\treturn\n\t\t}\n")
+	w("\t\tif lhtAInvalidLength(offset, t.length, len(bytes)) {\n\t\t\terr = lhtasn1.SyntaxError{Msg: \"truncated sequence\"}\n\t\t\treturn\n\t\t}\n")
 	w("\t\toffset += t.length\n\t\tnumElements++\n\t}\n")
 	dec := g.decoder(elem, "")
 	w("\tret = make(%s, 0, numElements)\n", g.typ(t))
@@ -488,7 +488,7 @@ func (g *asn1Gen) emitDecoder(b *strings.Builder, name string, t types.Type, p a
 	w := func(format string, args ...any) { fmt.Fprintf(b, format, args...) }
 	T := g.typ(t)
 	w("\nfunc %s(v *%s, bytes []byte, initOffset int, depth int) (offset int, err error) {\n", name, T)
-	w("\tdepth++\n\tif depth > 10000 {\n\t\treturn initOffset, csnasn1.StructuralError{Msg: \"nesting depth exceeded\"}\n\t}\n")
+	w("\tdepth++\n\tif depth > 10000 {\n\t\treturn initOffset, lhtasn1.StructuralError{Msg: \"nesting depth exceeded\"}\n\t}\n")
 	w("\toffset = initOffset\n")
 	_, isIntKind := intKind(t)
 	// setDefaultValue, as code: ok says whether the field was optional.
@@ -501,7 +501,7 @@ func (g *asn1Gen) emitDecoder(b *strings.Builder, name string, t types.Type, p a
 	if p.optional {
 		setDefault("\t\t")
 	} else {
-		w("\t\terr = csnasn1.SyntaxError{Msg: \"sequence truncated\"}\n")
+		w("\t\terr = lhtasn1.SyntaxError{Msg: \"sequence truncated\"}\n")
 	}
 	w("\t\treturn\n\t}\n")
 	// optionalOrErr: the tags did not match; an optional field keeps its
@@ -511,28 +511,28 @@ func (g *asn1Gen) emitDecoder(b *strings.Builder, name string, t types.Type, p a
 			setDefault(indent)
 			w("%soffset = initOffset\n", indent)
 		} else {
-			w("%serr = csnasn1.StructuralError{Msg: %q}\n", indent, msg)
+			w("%serr = lhtasn1.StructuralError{Msg: %q}\n", indent, msg)
 		}
 		w("%sreturn\n", indent)
 	}
 	if it, ok := t.Underlying().(*types.Interface); ok && it.NumMethods() == 0 {
-		w("\tvar t csnATagAndLength\n\tt, offset, err = csnAParseTagAndLength(bytes, offset)\n\tif err != nil {\n\t\treturn\n\t}\n")
-		w("\tif csnAInvalidLength(offset, t.length, len(bytes)) {\n\t\terr = csnasn1.SyntaxError{Msg: \"data truncated\"}\n\t\treturn\n\t}\n")
+		w("\tvar t lhtATagAndLength\n\tt, offset, err = lhtAParseTagAndLength(bytes, offset)\n\tif err != nil {\n\t\treturn\n\t}\n")
+		w("\tif lhtAInvalidLength(offset, t.length, len(bytes)) {\n\t\terr = lhtasn1.SyntaxError{Msg: \"data truncated\"}\n\t\treturn\n\t}\n")
 		w("\tvar result any\n\tif !t.isCompound && t.class == %d {\n\t\tinnerBytes := bytes[offset : offset+t.length]\n\t\tswitch t.tag {\n", classUniversal)
 		for _, c := range []struct {
 			tag int
 			fn  string
-		}{{tagBoolean, "csnAParseBool"}, {tagPrintableString, "csnAParsePrintableString"}, {tagNumericString, "csnAParseNumericString"},
-			{tagIA5String, "csnAParseIA5String"}, {tagT61String, "csnAParseT61String"}, {tagUTF8String, "csnAParseUTF8String"},
-			{tagInteger, "csnAParseInt64"}, {tagBitString, "csnAParseBitString"}, {tagOID, "csnAParseObjectIdentifier"},
-			{tagUTCTime, "csnAParseUTCTime"}, {tagGeneralizedTime, "csnAParseGeneralizedTime"}, {tagBMPString, "csnAParseBMPString"}} {
+		}{{tagBoolean, "lhtAParseBool"}, {tagPrintableString, "lhtAParsePrintableString"}, {tagNumericString, "lhtAParseNumericString"},
+			{tagIA5String, "lhtAParseIA5String"}, {tagT61String, "lhtAParseT61String"}, {tagUTF8String, "lhtAParseUTF8String"},
+			{tagInteger, "lhtAParseInt64"}, {tagBitString, "lhtAParseBitString"}, {tagOID, "lhtAParseObjectIdentifier"},
+			{tagUTCTime, "lhtAParseUTCTime"}, {tagGeneralizedTime, "lhtAParseGeneralizedTime"}, {tagBMPString, "lhtAParseBMPString"}} {
 			w("\t\tcase %d:\n\t\t\tresult, err = %s(innerBytes)\n", c.tag, c.fn)
 		}
 		w("\t\tcase %d:\n\t\t\tresult = innerBytes\n\t\t}\n\t}\n", tagOctetString)
 		w("\toffset += t.length\n\tif err != nil {\n\t\treturn\n\t}\n\tif result != nil {\n\t\t*v = %s(result)\n\t}\n\treturn\n}\n", T)
 		return
 	}
-	w("\tvar t csnATagAndLength\n\tt, offset, err = csnAParseTagAndLength(bytes, offset)\n\tif err != nil {\n\t\treturn\n\t}\n")
+	w("\tvar t lhtATagAndLength\n\tt, offset, err = lhtAParseTagAndLength(bytes, offset)\n\tif err != nil {\n\t\treturn\n\t}\n")
 	isRawValue := namedIs(t, asn1Pkg, "RawValue")
 	isFlag := namedIs(t, asn1Pkg, "Flag")
 	if p.explicit {
@@ -540,14 +540,14 @@ func (g *asn1Gen) emitDecoder(b *strings.Builder, name string, t types.Type, p a
 		if p.application {
 			expectedClass = classApplication
 		}
-		w("\tif offset == len(bytes) {\n\t\terr = csnasn1.StructuralError{Msg: \"explicit tag has no child\"}\n\t\treturn\n\t}\n")
+		w("\tif offset == len(bytes) {\n\t\terr = lhtasn1.StructuralError{Msg: \"explicit tag has no child\"}\n\t\treturn\n\t}\n")
 		w("\tif t.class == %d && t.tag == %d && (t.length == 0 || t.isCompound) {\n", expectedClass, *p.tag)
 		if !isRawValue {
-			w("\t\tif t.length > 0 {\n\t\t\tt, offset, err = csnAParseTagAndLength(bytes, offset)\n\t\t\tif err != nil {\n\t\t\t\treturn\n\t\t\t}\n\t\t} else {\n")
+			w("\t\tif t.length > 0 {\n\t\t\tt, offset, err = lhtAParseTagAndLength(bytes, offset)\n\t\t\tif err != nil {\n\t\t\t\treturn\n\t\t\t}\n\t\t} else {\n")
 			if isFlag {
 				w("\t\t\t*v = true\n\t\t\treturn\n")
 			} else {
-				w("\t\t\terr = csnasn1.StructuralError{Msg: \"zero length explicit tag was not an asn1.Flag\"}\n\t\t\treturn\n")
+				w("\t\t\terr = lhtasn1.StructuralError{Msg: \"zero length explicit tag was not an asn1.Flag\"}\n\t\t\treturn\n")
 			}
 			w("\t\t}\n")
 		}
@@ -557,7 +557,7 @@ func (g *asn1Gen) emitDecoder(b *strings.Builder, name string, t types.Type, p a
 	}
 	matchAny, universalTag, compound, ok := universal(t)
 	if !ok {
-		w("\terr = csnasn1.StructuralError{Msg: %q}\n\treturn\n}\n", "unknown Go type: "+types.TypeString(t, (*types.Package).Name))
+		w("\terr = lhtasn1.StructuralError{Msg: %q}\n\treturn\n}\n", "unknown Go type: "+types.TypeString(t, (*types.Package).Name))
 		return
 	}
 	w("\tuniversalTag := %d\n", universalTag)
@@ -603,67 +603,67 @@ func (g *asn1Gen) emitDecoder(b *strings.Builder, name string, t types.Type, p a
 		optionalOrErr("\t\t", "tags don't match")
 		w("\t}\n")
 	}
-	w("\tif csnAInvalidLength(offset, t.length, len(bytes)) {\n\t\terr = csnasn1.SyntaxError{Msg: \"data truncated\"}\n\t\treturn\n\t}\n")
+	w("\tif lhtAInvalidLength(offset, t.length, len(bytes)) {\n\t\terr = lhtasn1.SyntaxError{Msg: \"data truncated\"}\n\t\treturn\n\t}\n")
 	w("\tinnerBytes := bytes[offset : offset+t.length]\n\toffset += t.length\n\t_ = innerBytes\n")
 	switch {
 	case isRawValue:
-		w("\t*v = csnasn1.RawValue{Class: t.class, Tag: t.tag, IsCompound: t.isCompound, Bytes: innerBytes, FullBytes: bytes[initOffset:offset]}\n\treturn\n}\n")
+		w("\t*v = lhtasn1.RawValue{Class: t.class, Tag: t.tag, IsCompound: t.isCompound, Bytes: innerBytes, FullBytes: bytes[initOffset:offset]}\n\treturn\n}\n")
 		return
 	case namedIs(t, asn1Pkg, "ObjectIdentifier"):
-		w("\t*v, err = csnAParseObjectIdentifier(innerBytes)\n\treturn\n}\n")
+		w("\t*v, err = lhtAParseObjectIdentifier(innerBytes)\n\treturn\n}\n")
 		return
 	case namedIs(t, asn1Pkg, "BitString"):
-		w("\t*v, err = csnAParseBitString(innerBytes)\n\treturn\n}\n")
+		w("\t*v, err = lhtAParseBitString(innerBytes)\n\treturn\n}\n")
 		return
 	case namedIs(t, "time", "Time"):
-		w("\tif universalTag == %d {\n\t\t*v, err = csnAParseUTCTime(innerBytes)\n\t\treturn\n\t}\n\t*v, err = csnAParseGeneralizedTime(innerBytes)\n\treturn\n}\n", tagUTCTime)
+		w("\tif universalTag == %d {\n\t\t*v, err = lhtAParseUTCTime(innerBytes)\n\t\treturn\n\t}\n\t*v, err = lhtAParseGeneralizedTime(innerBytes)\n\treturn\n}\n", tagUTCTime)
 		return
 	case namedIs(t, asn1Pkg, "Enumerated"):
-		w("\tparsedInt, err1 := csnAParseInt32(innerBytes)\n\tif err1 == nil {\n\t\t*v = csnasn1.Enumerated(parsedInt)\n\t}\n\terr = err1\n\treturn\n}\n")
+		w("\tparsedInt, err1 := lhtAParseInt32(innerBytes)\n\tif err1 == nil {\n\t\t*v = lhtasn1.Enumerated(parsedInt)\n\t}\n\terr = err1\n\treturn\n}\n")
 		return
 	case isFlag:
 		w("\t*v = true\n\treturn\n}\n")
 		return
 	case isBigIntPtr(t):
-		w("\tparsedInt, err1 := csnAParseBigInt(innerBytes)\n\tif err1 == nil {\n\t\t*v = parsedInt\n\t}\n\terr = err1\n\treturn\n}\n")
+		w("\tparsedInt, err1 := lhtAParseBigInt(innerBytes)\n\tif err1 == nil {\n\t\t*v = parsedInt\n\t}\n\terr = err1\n\treturn\n}\n")
 		return
 	}
 	switch u := t.Underlying().(type) {
 	case *types.Basic:
 		switch u.Kind() {
 		case types.Bool:
-			w("\tparsedBool, err1 := csnAParseBool(innerBytes)\n\tif err1 == nil {\n\t\t*v = %s(parsedBool)\n\t}\n\terr = err1\n\treturn\n}\n", T)
+			w("\tparsedBool, err1 := lhtAParseBool(innerBytes)\n\tif err1 == nil {\n\t\t*v = %s(parsedBool)\n\t}\n\terr = err1\n\treturn\n}\n", T)
 			return
 		case types.Int32:
-			w("\tparsedInt, err1 := csnAParseInt32(innerBytes)\n\tif err1 == nil {\n\t\t*v = %s(parsedInt)\n\t}\n\terr = err1\n\treturn\n}\n", T)
+			w("\tparsedInt, err1 := lhtAParseInt32(innerBytes)\n\tif err1 == nil {\n\t\t*v = %s(parsedInt)\n\t}\n\terr = err1\n\treturn\n}\n", T)
 			return
 		case types.Int, types.Int64:
-			w("\tparsedInt, err1 := csnAParseInt64(innerBytes)\n\tif err1 == nil {\n\t\t*v = %s(parsedInt)\n\t}\n\terr = err1\n\treturn\n}\n", T)
+			w("\tparsedInt, err1 := lhtAParseInt64(innerBytes)\n\tif err1 == nil {\n\t\t*v = %s(parsedInt)\n\t}\n\terr = err1\n\treturn\n}\n", T)
 			return
 		case types.String:
 			w("\tvar s string\n\tswitch universalTag {\n")
 			for _, c := range []struct {
 				tag int
 				fn  string
-			}{{tagPrintableString, "csnAParsePrintableString"}, {tagNumericString, "csnAParseNumericString"},
-				{tagIA5String, "csnAParseIA5String"}, {tagT61String, "csnAParseT61String"}, {tagUTF8String, "csnAParseUTF8String"},
-				{tagGeneralString, "csnAParseT61String"}, {tagBMPString, "csnAParseBMPString"}} {
+			}{{tagPrintableString, "lhtAParsePrintableString"}, {tagNumericString, "lhtAParseNumericString"},
+				{tagIA5String, "lhtAParseIA5String"}, {tagT61String, "lhtAParseT61String"}, {tagUTF8String, "lhtAParseUTF8String"},
+				{tagGeneralString, "lhtAParseT61String"}, {tagBMPString, "lhtAParseBMPString"}} {
 				w("\tcase %d:\n\t\ts, err = %s(innerBytes)\n", c.tag, c.fn)
 			}
-			w("\tdefault:\n\t\terr = csnasn1.SyntaxError{Msg: \"internal error: unknown string type\"}\n\t}\n")
+			w("\tdefault:\n\t\terr = lhtasn1.SyntaxError{Msg: \"internal error: unknown string type\"}\n\t}\n")
 			w("\tif err == nil {\n\t\t*v = %s(s)\n\t}\n\treturn\n}\n", T)
 			return
 		}
 	case *types.Struct:
 		for i := 0; i < u.NumFields(); i++ {
 			if !u.Field(i).Exported() {
-				w("\terr = csnasn1.StructuralError{Msg: \"struct contains unexported fields\"}\n\treturn\n}\n")
+				w("\terr = lhtasn1.StructuralError{Msg: \"struct contains unexported fields\"}\n\treturn\n}\n")
 				return
 			}
 		}
 		start := 0
 		if u.NumFields() > 0 && namedIs(u.Field(0).Type(), asn1Pkg, "RawContent") {
-			w("\tv.%s = csnasn1.RawContent(bytes[initOffset:offset])\n", u.Field(0).Name())
+			w("\tv.%s = lhtasn1.RawContent(bytes[initOffset:offset])\n", u.Field(0).Name())
 			start = 1
 		}
 		w("\tinnerOffset := 0\n\t_ = innerOffset\n")
@@ -683,7 +683,7 @@ func (g *asn1Gen) emitDecoder(b *strings.Builder, name string, t types.Type, p a
 		w("\tnewSlice, err1 := %s(innerBytes, depth)\n\tif err1 == nil {\n\t\t*v = newSlice\n\t}\n\terr = err1\n\treturn\n}\n", seq)
 		return
 	}
-	w("\terr = csnasn1.StructuralError{Msg: %q}\n\treturn\n}\n", "unsupported: "+types.TypeString(t, (*types.Package).Name))
+	w("\terr = lhtasn1.StructuralError{Msg: %q}\n\treturn\n}\n", "unsupported: "+types.TypeString(t, (*types.Package).Name))
 }
 
 // file is the generated source, or "" when no root type was kept.
@@ -692,8 +692,8 @@ func (g *asn1Gen) file() string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "// Code generated by countersign for the model (#356). DO NOT EDIT.\n\npackage %s\n\nimport (\n", g.pkg.Name())
-	std := map[string]string{"encoding/asn1": "csnasn1", "math/big": "csnbig", "errors": "csnerrors", "fmt": "csnfmt", "math": "csnmath", "time": "csntime", "unicode/utf16": "csnutf16", "unicode/utf8": "csnutf8"}
+	fmt.Fprintf(&b, "// Code generated by leanhunter for the model (#356). DO NOT EDIT.\n\npackage %s\n\nimport (\n", g.pkg.Name())
+	std := map[string]string{"encoding/asn1": "lhtasn1", "math/big": "lhtbig", "errors": "lhterrors", "fmt": "lhtfmt", "math": "lhtmath", "time": "lhttime", "unicode/utf16": "lhtutf16", "unicode/utf8": "lhtutf8"}
 	var paths []string
 	for p := range std {
 		paths = append(paths, p)
@@ -712,16 +712,16 @@ func (g *asn1Gen) file() string {
 	}
 	b.WriteString(")\n\n")
 	// Every import is used once, whatever the decoders need.
-	b.WriteString("var _ = csnfmt.Sprintf\nvar _ = csnmath.MaxInt\nvar _ csntime.Time\nvar _ = csnutf16.Decode\nvar _ = csnutf8.ValidString\nvar _ csnbig.Int\n\n")
+	b.WriteString("var _ = lhtfmt.Sprintf\nvar _ = lhtmath.MaxInt\nvar _ lhttime.Time\nvar _ = lhtutf16.Decode\nvar _ = lhtutf8.ValidString\nvar _ lhtbig.Int\n\n")
 	fmt.Fprintf(&b, "func %s(b []byte, val any) ([]byte, error) {\n\treturn %s(b, val, \"\")\n}\n\n", asn1Dispatch2, asn1Dispatch)
 	fmt.Fprintf(&b, "func %s(b []byte, val any, params string) ([]byte, error) {\n\tswitch v := val.(type) {\n", asn1Dispatch)
 	for _, pt := range g.caseOrder {
-		fmt.Fprintf(&b, "\tcase %s:\n\t\tif v == nil {\n\t\t\treturn nil, csnerrors.New(\"asn1: Unmarshal recipient value is nil\")\n\t\t}\n", pt)
+		fmt.Fprintf(&b, "\tcase %s:\n\t\tif v == nil {\n\t\t\treturn nil, lhterrors.New(\"asn1: Unmarshal recipient value is nil\")\n\t\t}\n", pt)
 		for _, c := range g.cases[pt] {
 			b.WriteString(c)
 		}
 	}
-	b.WriteString("\t}\n\treturn csnasn1.UnmarshalWithParams(b, val, params)\n}\n")
+	b.WriteString("\t}\n\treturn lhtasn1.UnmarshalWithParams(b, val, params)\n}\n")
 	b.WriteString(g.body.String())
 	b.WriteString("\n")
 	// The helpers, after their header comment.

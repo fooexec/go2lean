@@ -2,7 +2,7 @@ package ansi
 
 import "github.com/rivo/uniseg"
 
-// countersign:spec StringWidth
+// leanhunter:spec StringWidth
 // SpecStringWidthDoc: "StringWidth returns the width of a string in cells.
 // This is the number of cells that the string will occupy when printed in a
 // terminal. ANSI escape codes are ignored and wide characters (such as East

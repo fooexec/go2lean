@@ -8,13 +8,13 @@ import (
 	"github.com/quic-go/quic-go/internal/protocol"
 )
 
-// countersignHexBytes decodes a hex string that may contain spaces, exactly as
+// leanhunterHexBytes decodes a hex string that may contain spaces, exactly as
 // the RFC 9001 Appendix A.1 / RFC 9369 §3.3.1/§3.3.3 test vectors below are
 // quoted (and as quic-go's own initial_aead_test.go/retry_test.go already
 // quote them via splitHexString). A decode failure here is a typo in this
 // file, not a result from the code under test, so it panics rather than
 // returning an error.
-func countersignHexBytes(s string) []byte {
+func leanhunterHexBytes(s string) []byte {
 	b, err := hex.DecodeString(strings.ReplaceAll(s, " ", ""))
 	if err != nil {
 		panic(err)
@@ -22,7 +22,7 @@ func countersignHexBytes(s string) []byte {
 	return b
 }
 
-// countersign:spec computeSecrets
+// leanhunter:spec computeSecrets
 // SpecComputeSecretsVersionIsolation pins computeSecrets's output, for the
 // connection ID RFC 9001 Appendix A.1 uses for its worked example, to the
 // exact client/server Initial secrets RFC 9001 §A.1 (v1) and RFC 9369
@@ -42,11 +42,11 @@ func countersignHexBytes(s string) []byte {
 // the fixed RFC connection ID for both versions, so coverage comes from
 // mutating computeSecrets, not from varying these inputs.
 func SpecComputeSecretsVersionIsolation(connID protocol.ConnectionID, v protocol.Version, clientSecret, serverSecret []byte) bool {
-	fixedConnID := protocol.ParseConnectionID(countersignHexBytes("8394c8f03e515708"))
-	wantClientV1 := countersignHexBytes("c00cf151ca5be075ed0ebfb5c80323c4 2d6b7db67881289af4008f1f6c357aea")
-	wantServerV1 := countersignHexBytes("3c199828fd139efd216c155ad844cc81 fb82fa8d7446fa7d78be803acdda951b")
-	wantClientV2 := countersignHexBytes("14ec9d6eb9fd7af83bf5a668bc17a7e2 83766aade7ecd0891f70f9ff7f4bf47b")
-	wantServerV2 := countersignHexBytes("0263db1782731bf4588e7e4d93b74639 07cb8cd8200b5da55a8bd488eafc37c1")
+	fixedConnID := protocol.ParseConnectionID(leanhunterHexBytes("8394c8f03e515708"))
+	wantClientV1 := leanhunterHexBytes("c00cf151ca5be075ed0ebfb5c80323c4 2d6b7db67881289af4008f1f6c357aea")
+	wantServerV1 := leanhunterHexBytes("3c199828fd139efd216c155ad844cc81 fb82fa8d7446fa7d78be803acdda951b")
+	wantClientV2 := leanhunterHexBytes("14ec9d6eb9fd7af83bf5a668bc17a7e2 83766aade7ecd0891f70f9ff7f4bf47b")
+	wantServerV2 := leanhunterHexBytes("0263db1782731bf4588e7e4d93b74639 07cb8cd8200b5da55a8bd488eafc37c1")
 
 	c1, s1 := computeSecrets(fixedConnID, protocol.Version1)
 	c2, s2 := computeSecrets(fixedConnID, protocol.Version2)
@@ -54,7 +54,7 @@ func SpecComputeSecretsVersionIsolation(connID protocol.ConnectionID, v protocol
 		bytes.Equal(c2, wantClientV2) && bytes.Equal(s2, wantServerV2)
 }
 
-// countersign:spec computeInitialKeyAndIV
+// leanhunter:spec computeInitialKeyAndIV
 // SpecComputeInitialKeyAndIVVersionIsolation pins computeInitialKeyAndIV's
 // output, for the Initial secrets derived above, to the exact key/IV RFC
 // 9001 §A.1 (v1) and RFC 9369 §3.3.1 (v2) give for them. Same rationale as
@@ -63,20 +63,20 @@ func SpecComputeSecretsVersionIsolation(connID protocol.ConnectionID, v protocol
 // mere "differs" check, since the two versions still end up with two
 // different, merely mislabeled, keys.
 func SpecComputeInitialKeyAndIVVersionIsolation(secret []byte, v protocol.Version, key, iv []byte) bool {
-	clientSecretV1 := countersignHexBytes("c00cf151ca5be075ed0ebfb5c80323c4 2d6b7db67881289af4008f1f6c357aea")
-	serverSecretV1 := countersignHexBytes("3c199828fd139efd216c155ad844cc81 fb82fa8d7446fa7d78be803acdda951b")
-	clientSecretV2 := countersignHexBytes("14ec9d6eb9fd7af83bf5a668bc17a7e2 83766aade7ecd0891f70f9ff7f4bf47b")
-	serverSecretV2 := countersignHexBytes("0263db1782731bf4588e7e4d93b74639 07cb8cd8200b5da55a8bd488eafc37c1")
+	clientSecretV1 := leanhunterHexBytes("c00cf151ca5be075ed0ebfb5c80323c4 2d6b7db67881289af4008f1f6c357aea")
+	serverSecretV1 := leanhunterHexBytes("3c199828fd139efd216c155ad844cc81 fb82fa8d7446fa7d78be803acdda951b")
+	clientSecretV2 := leanhunterHexBytes("14ec9d6eb9fd7af83bf5a668bc17a7e2 83766aade7ecd0891f70f9ff7f4bf47b")
+	serverSecretV2 := leanhunterHexBytes("0263db1782731bf4588e7e4d93b74639 07cb8cd8200b5da55a8bd488eafc37c1")
 
-	wantClientKeyV1 := countersignHexBytes("1f369613dd76d5467730efcbe3b1a22d")
-	wantClientIVV1 := countersignHexBytes("fa044b2f42a3fd3b46fb255c")
-	wantServerKeyV1 := countersignHexBytes("cf3a5331653c364c88f0f379b6067e37")
-	wantServerIVV1 := countersignHexBytes("0ac1493ca1905853b0bba03e")
+	wantClientKeyV1 := leanhunterHexBytes("1f369613dd76d5467730efcbe3b1a22d")
+	wantClientIVV1 := leanhunterHexBytes("fa044b2f42a3fd3b46fb255c")
+	wantServerKeyV1 := leanhunterHexBytes("cf3a5331653c364c88f0f379b6067e37")
+	wantServerIVV1 := leanhunterHexBytes("0ac1493ca1905853b0bba03e")
 
-	wantClientKeyV2 := countersignHexBytes("8b1a0bc121284290a29e0971b5cd045d")
-	wantClientIVV2 := countersignHexBytes("91f73e2351d8fa91660e909f")
-	wantServerKeyV2 := countersignHexBytes("82db637861d55e1d011f19ea71d5d2a7")
-	wantServerIVV2 := countersignHexBytes("dd13c276499c0249d3310652")
+	wantClientKeyV2 := leanhunterHexBytes("8b1a0bc121284290a29e0971b5cd045d")
+	wantClientIVV2 := leanhunterHexBytes("91f73e2351d8fa91660e909f")
+	wantServerKeyV2 := leanhunterHexBytes("82db637861d55e1d011f19ea71d5d2a7")
+	wantServerIVV2 := leanhunterHexBytes("dd13c276499c0249d3310652")
 
 	ck1, civ1 := computeInitialKeyAndIV(clientSecretV1, protocol.Version1)
 	sk1, siv1 := computeInitialKeyAndIV(serverSecretV1, protocol.Version1)
@@ -89,7 +89,7 @@ func SpecComputeInitialKeyAndIVVersionIsolation(secret []byte, v protocol.Versio
 		bytes.Equal(sk2, wantServerKeyV2) && bytes.Equal(siv2, wantServerIVV2)
 }
 
-// countersign:spec GetRetryIntegrityTag
+// leanhunter:spec GetRetryIntegrityTag
 // SpecGetRetryIntegrityTagVersionVectors pins GetRetryIntegrityTag's
 // output, for the Retry-packet bytes and origDestConnID RFC 9001 §A.4
 // (v1) and RFC 9369 §3.3.3 (v2) use for their worked examples, to the
@@ -102,9 +102,9 @@ func SpecComputeInitialKeyAndIVVersionIsolation(secret []byte, v protocol.Versio
 // specs above - only a check against the literal RFC vectors, not mere
 // non-collision, would catch a swap.
 func SpecGetRetryIntegrityTagVersionVectors(retry []byte, origDestConnID protocol.ConnectionID, version protocol.Version, tag *[16]byte) bool {
-	fixedConnID := protocol.ParseConnectionID(countersignHexBytes("8394c8f03e515708"))
-	v1Full := countersignHexBytes("ff000000010008f067a5502a4262b574 6f6b656e04a265ba2eff4d829058fb3f 0f2496ba")
-	v2Full := countersignHexBytes("cf6b3343cf0008f067a5502a4262b574 6f6b656ec8646ce8bfe33952d9555436 65dcc7b6")
+	fixedConnID := protocol.ParseConnectionID(leanhunterHexBytes("8394c8f03e515708"))
+	v1Full := leanhunterHexBytes("ff000000010008f067a5502a4262b574 6f6b656e04a265ba2eff4d829058fb3f 0f2496ba")
+	v2Full := leanhunterHexBytes("cf6b3343cf0008f067a5502a4262b574 6f6b656ec8646ce8bfe33952d9555436 65dcc7b6")
 
 	v1Retry, v1Tag := v1Full[:len(v1Full)-16], v1Full[len(v1Full)-16:]
 	v2Retry, v2Tag := v2Full[:len(v2Full)-16], v2Full[len(v2Full)-16:]

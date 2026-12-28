@@ -1,4 +1,4 @@
-name: Set up countersign
+name: Set up leanhunter
 description: Go, the Lean toolchain and the core build (cached), bubblewrap, and the Lean core built.
 
 runs:
@@ -13,9 +13,9 @@ runs:
       with:
         path: |
           ~/.elan
-          ~/.cache/countersign
+          ~/.cache/leanhunter
           lean/.lake
-        key: lean-${{ hashFiles('lean/lean-toolchain') }}-${{ hashFiles('lean/lakefile.toml', 'lean/Countersign/**/*.lean', 'lean/Countersign.lean') }}
+        key: lean-${{ hashFiles('lean/lean-toolchain') }}-${{ hashFiles('lean/lakefile.toml', 'lean/LeanHunter/**/*.lean', 'lean/LeanHunter.lean') }}
         restore-keys: lean-${{ hashFiles('lean/lean-toolchain') }}-
 
     - name: Install elan

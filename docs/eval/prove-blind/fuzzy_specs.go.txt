@@ -7,7 +7,7 @@ import "unicode/utf8"
 // UTF-8 inputs and return true otherwise. The *Fold specs are restricted to
 // ASCII inputs, where "case-insensitive" is unambiguous.
 
-// countersign:spec Match
+// leanhunter:spec Match
 func SpecMatchOnlyIfSubsequence(source, target string, ret bool) bool {
 	if !ret {
 		return true
@@ -33,7 +33,7 @@ func SpecMatchOnlyIfSubsequence(source, target string, ret bool) bool {
 	return true
 }
 
-// countersign:spec Match
+// leanhunter:spec Match
 func SpecMatchLength(source, target string, ret bool) bool {
 	if !ret {
 		return true
@@ -44,7 +44,7 @@ func SpecMatchLength(source, target string, ret bool) bool {
 	return utf8.RuneCountInString(source) <= utf8.RuneCountInString(target)
 }
 
-// countersign:spec MatchFold
+// leanhunter:spec MatchFold
 func SpecMatchFoldOnlyIfFoldedSubsequenceASCII(source, target string, ret bool) bool {
 	if !ret {
 		return true
@@ -84,12 +84,12 @@ func SpecMatchFoldOnlyIfFoldedSubsequenceASCII(source, target string, ret bool) 
 	return true
 }
 
-// countersign:spec RankMatch
+// leanhunter:spec RankMatch
 func SpecRankMatchRange(source, target string, ret int) bool {
 	return ret >= -1
 }
 
-// countersign:spec RankMatch
+// leanhunter:spec RankMatch
 func SpecRankMatchMatchedImpliesSubsequence(source, target string, ret int) bool {
 	if ret == -1 {
 		return true
@@ -115,7 +115,7 @@ func SpecRankMatchMatchedImpliesSubsequence(source, target string, ret int) bool
 	return true
 }
 
-// countersign:spec RankMatch
+// leanhunter:spec RankMatch
 // When source is a subsequence of target, the Levenshtein distance is exactly
 // the number of deleted characters: runes(target) - runes(source).
 func SpecRankMatchValueIsDeletionCount(source, target string, ret int) bool {
@@ -128,12 +128,12 @@ func SpecRankMatchValueIsDeletionCount(source, target string, ret int) bool {
 	return ret == utf8.RuneCountInString(target)-utf8.RuneCountInString(source)
 }
 
-// countersign:spec RankMatchFold
+// leanhunter:spec RankMatchFold
 func SpecRankMatchFoldRange(source, target string, ret int) bool {
 	return ret >= -1
 }
 
-// countersign:spec RankMatchFold
+// leanhunter:spec RankMatchFold
 func SpecRankMatchFoldASCII(source, target string, ret int) bool {
 	if ret == -1 {
 		return true
@@ -173,7 +173,7 @@ func SpecRankMatchFoldASCII(source, target string, ret int) bool {
 	return ret == len(target)-len(source)
 }
 
-// countersign:spec LevenshteinDistance
+// leanhunter:spec LevenshteinDistance
 func SpecLevenshteinDistanceLowerBound(s, t string, ret int) bool {
 	d := utf8.RuneCountInString(s) - utf8.RuneCountInString(t)
 	if d < 0 {
@@ -182,7 +182,7 @@ func SpecLevenshteinDistanceLowerBound(s, t string, ret int) bool {
 	return ret >= d
 }
 
-// countersign:spec LevenshteinDistance
+// leanhunter:spec LevenshteinDistance
 func SpecLevenshteinDistanceUpperBound(s, t string, ret int) bool {
 	m := utf8.RuneCountInString(s)
 	n := utf8.RuneCountInString(t)
@@ -192,7 +192,7 @@ func SpecLevenshteinDistanceUpperBound(s, t string, ret int) bool {
 	return ret <= m
 }
 
-// countersign:spec LevenshteinDistance
+// leanhunter:spec LevenshteinDistance
 func SpecLevenshteinDistanceEqualIsZero(s, t string, ret int) bool {
 	if s != t {
 		return true
@@ -200,7 +200,7 @@ func SpecLevenshteinDistanceEqualIsZero(s, t string, ret int) bool {
 	return ret == 0
 }
 
-// countersign:spec LevenshteinDistance
+// leanhunter:spec LevenshteinDistance
 func SpecLevenshteinDistanceZeroOnlyIfEqual(s, t string, ret int) bool {
 	if !utf8.ValidString(s) || !utf8.ValidString(t) {
 		return true
@@ -211,7 +211,7 @@ func SpecLevenshteinDistanceZeroOnlyIfEqual(s, t string, ret int) bool {
 	return s == t
 }
 
-// countersign:spec LevenshteinDistance
+// leanhunter:spec LevenshteinDistance
 func SpecLevenshteinDistanceEmpty(s, t string, ret int) bool {
 	if s == "" {
 		return ret == utf8.RuneCountInString(t)
@@ -222,7 +222,7 @@ func SpecLevenshteinDistanceEmpty(s, t string, ret int) bool {
 	return true
 }
 
-// countersign:spec LevenshteinDistance
+// leanhunter:spec LevenshteinDistance
 // Equal rune length: substituting each differing position is one edit script.
 func SpecLevenshteinDistanceHammingBound(s, t string, ret int) bool {
 	if !utf8.ValidString(s) || !utf8.ValidString(t) {

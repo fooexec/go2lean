@@ -1,5 +1,5 @@
 // Package refinedeep is a dependency of examples/refine whose answer is
-// computed seven calls deep, past the depth (4) that countersign -deps
+// computed seven calls deep, past the depth (4) that leanhunter -deps
 // translates by default: its fifth call is havoc until the refinement loop
 // translates it, with its own callees (#85). Each level has a loop, so
 // none is a small helper (those are translated at any depth).

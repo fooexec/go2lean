@@ -7,7 +7,7 @@ package sharedep
 import (
 	"sync"
 
-	"github.com/fooexec/countersign/testdata/sharedep"
+	"github.com/fooexec/leanhunter/testdata/sharedep"
 )
 
 // HitTwice hits from two goroutines. Bug: a data race on the dependency's

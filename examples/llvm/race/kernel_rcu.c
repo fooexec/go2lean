@@ -8,7 +8,7 @@
  */
 #include <stdlib.h>
 
-#include "csn_kernel.h"
+#include "lht_kernel.h"
 
 struct cfg {
   int val;
@@ -26,19 +26,19 @@ static void *update(void *arg) {
 }
 
 int main(void) {
-  csn_thread_t t;
+  lht_thread_t t;
   struct cfg *c, *p;
   int v = 0;
 
   c = malloc(sizeof *c);
   c->val = 7;
   RCU_INIT_POINTER(gp, c);
-  csn_thread_create(&t, update, 0);
+  lht_thread_create(&t, update, 0);
   rcu_read_lock();
   p = rcu_dereference(gp);
   if (p)
     v = p->val;
   rcu_read_unlock();
-  csn_thread_join(&t);
+  lht_thread_join(&t);
   return v == 7 ? 0 : v;
 }

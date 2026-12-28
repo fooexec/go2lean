@@ -49,7 +49,7 @@ jobs:
               echo code=false
             fi
             # The LLVM line, and the shared core and IR it is built on.
-            if grep -qE '^(internal/frontend/llvm/|internal/llvmhunt/|internal/ir/|lean-llvm/|lean/Countersign/(SSA|Search)|examples/llvm/|testdata/regress/llvm|scripts/llvm-regress\.sh|cmd/countersign/|\.github/workflows/ci\.yml|go\.mod)' <<< "$files"; then
+            if grep -qE '^(internal/frontend/llvm/|internal/llvmhunt/|internal/ir/|lean-llvm/|lean/LeanHunter/(SSA|Search)|examples/llvm/|testdata/regress/llvm|scripts/llvm-regress\.sh|cmd/leanhunter/|\.github/workflows/ci\.yml|go\.mod)' <<< "$files"; then
               echo llvm=true
             else
               echo llvm=false
@@ -69,17 +69,17 @@ jobs:
         run: go vet ./...
 
       - name: Unit tests
-        run: go test ./internal/... ./cmd/countersign
+        run: go test ./internal/... ./cmd/leanhunter
 
       - name: Sandbox integration (missing isolation must fail, not skip)
         env:
-          COUNTERSIGN_REQUIRE_SANDBOX_TESTS: "1"
+          LEANHUNTER_REQUIRE_SANDBOX_TESTS: "1"
         run: go test ./internal/sandbox ./internal/poc -count=1 -v
 
       - name: Builtin snapshot model search and independent Go replay
         env:
-          COUNTERSIGN_REQUIRE_SANDBOX_TESTS: "1"
-          COUNTERSIGN_REQUIRE_BUILTIN_TESTS: "1"
+          LEANHUNTER_REQUIRE_SANDBOX_TESTS: "1"
+          LEANHUNTER_REQUIRE_BUILTIN_TESTS: "1"
         run: go test ./internal/pipeline -run TestBuiltinSearchReplayFromPersistedSnapshot -count=1 -v
 
       - name: Installed binary with checkout hidden (packaging only)
@@ -198,18 +198,18 @@ jobs:
       - name: Install LLVM 18 development files and sanitizer runtime
         run: |
           sudo apt-get install -y -qq llvm-18-dev libclang-rt-18-dev clang-18
-          # opt and clang without a version suffix, as countersign llvm calls them.
+          # opt and clang without a version suffix, as leanhunter llvm calls them.
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
 
       - name: Cache the LLVM line's Lean build (VeIR)
         uses: actions/cache@v4
         with:
           path: lean-llvm/.lake
-          key: lean-llvm-${{ hashFiles('lean/lean-toolchain', 'lean-llvm/lake-manifest.json') }}-${{ hashFiles('lean-llvm/**/*.lean', 'lean/Countersign/SSA/**/*.lean') }}
+          key: lean-llvm-${{ hashFiles('lean/lean-toolchain', 'lean-llvm/lake-manifest.json') }}-${{ hashFiles('lean-llvm/**/*.lean', 'lean/LeanHunter/SSA/**/*.lean') }}
           restore-keys: lean-llvm-${{ hashFiles('lean/lean-toolchain', 'lean-llvm/lake-manifest.json') }}-
 
       - name: Unit tests (llvm18 tag)
-        run: go test -tags llvm18 ./internal/frontend/llvm ./internal/llvmhunt ./cmd/countersign
+        run: go test -tags llvm18 ./internal/frontend/llvm ./internal/llvmhunt ./cmd/leanhunter
 
       - name: C examples against testdata/regress/llvm.golden
         run: scripts/llvm-regress.sh "$RUNNER_TEMP/llvm-regress"

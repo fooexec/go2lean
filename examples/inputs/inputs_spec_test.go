@@ -1,12 +1,12 @@
 package inputs
 
-// countersign:spec Count
+// leanhunter:spec Count
 // SpecCountBounded: never more than there are entries.
 func SpecCountBounded(extras map[string]any, ret int) bool {
 	return ret >= 0 && ret <= len(extras)
 }
 
-// countersign:spec Text
+// leanhunter:spec Text
 // SpecTextShorter: a decoded string is shorter than its JSON literal by at
 // least the two quotes (escapes only shrink), and null decodes to "".
 func SpecTextShorter(raw []byte, ret string) bool {

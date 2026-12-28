@@ -1,8 +1,8 @@
 # Fifth run on unseen projects (2026-11-12)
 
-Same protocol as the [fourth run](fourth-run.md): `countersign run ./...`
+Same protocol as the [fourth run](fourth-run.md): `leanhunter run ./...`
 with the default flags and a one-hour cap, Go 1.26.6, in a clone of a
-project countersign had not been tried on. This time the tool was installed as
+project leanhunter had not been tried on. This time the tool was installed as
 a user installs it, from the v0.1 line (`main` at `d1080f0`).
 
 | project | kind | time | properties | confirmed (tier 1) | spurious | inconclusive |
@@ -45,10 +45,10 @@ after `go mod init`.
 
 | cause | spurious | fix |
 |---|---|---|
-| logrus: calls into a logging package were skipped (a log line is not the code under test), also inside logrus itself. `SetOutput`'s skipped `Lock` left its deferred `Unlock` unlocking an unlocked mutex ([#214](https://github.com/fooexec/countersign/issues/214)) | 5 | the skip applies only to calls from outside the logger's package. This let the search into much more of logrus, and showed the two next causes |
+| logrus: calls into a logging package were skipped (a log line is not the code under test), also inside logrus itself. `SetOutput`'s skipped `Lock` left its deferred `Unlock` unlocking an unlocked mutex ([#214](https://github.com/fooexec/leanhunter/issues/214)) | 5 | the skip applies only to calls from outside the logger's package. This let the search into much more of logrus, and showed the two next causes |
 | logrus: `logger.entryPool.Get()`, a `sync.Pool` in a struct field, was unmodelled; the model picked a non-nil `*Entry` with havoc fields (#214) | 10 | `Get` calls the pool's `New` field when it is set and returns nil when it is not, as Go does on an empty pool |
 | logrus: `Infoln`, `Println`, `Warnln`... format with `fmt.Sprintln`, unmodelled (#214) | 5 | `Sprintln` is `Sprintf` with one `%v` per operand, spaces between them and a newline |
-| groupcache: the protobuf messages' `String()` walk the message with `reflect` and reach `reflect.Zero` ([#215](https://github.com/fooexec/countersign/issues/215)) | 8 | protobuf's text rendering (`proto.CompactTextString`, `MarshalTextString`, `prototext.Format`) is modelled as what it does for any message: some string, no panic. The runtime under it reads messages through `unsafe` as well as `reflect`, so modelling `reflect.Value` alone would not reach it. groupcache after the fix: 13 confirmed (3 at tier 1), **0 spurious** |
+| groupcache: the protobuf messages' `String()` walk the message with `reflect` and reach `reflect.Zero` ([#215](https://github.com/fooexec/leanhunter/issues/215)) | 8 | protobuf's text rendering (`proto.CompactTextString`, `MarshalTextString`, `prototext.Format`) is modelled as what it does for any message: some string, no panic. The runtime under it reads messages through `unsafe` as well as `reflect`, so modelling `reflect.Value` alone would not reach it. groupcache after the fix: 13 confirmed (3 at tier 1), **0 spurious** |
 
 logrus after the fixes: 190 properties, 90 confirmed (7 at tier 1: the
 four `Writer` leaks and the three `Panic` functions; 63 at tier 4, which
@@ -67,5 +67,5 @@ the `...ln` functions (`-run 'ln$'`).
   or the `reflect` boundary. None was a new kind of gap, and the summary
   named the unmodelled call each time.
 - **The user-model hint is the way out** while the boundary stays open:
-  the summary points at `.countersign/models` for the call the verdict rests
+  the summary points at `.leanhunter/models` for the call the verdict rests
   on.

@@ -1,21 +1,21 @@
 package urldiff
 
-func countersignProbe(label string, v string) {}
+func leanhunterProbe(label string, v string) {}
 
-// countersign:spec Parts
+// leanhunter:spec Parts
 func SpecPartsDiff(i int, ret string) bool {
-	countersignProbe("url", ret)
+	leanhunterProbe("url", ret)
 	return false
 }
 
-// countersign:spec Raw
+// leanhunter:spec Raw
 func SpecRawDiff(s string, ret string) bool {
-	countersignProbe("url", ret)
+	leanhunterProbe("url", ret)
 	return false
 }
 
-// countersign:spec Provider
+// leanhunter:spec Provider
 func SpecProviderDiff(i int, ret string) bool {
-	countersignProbe("url", ret)
+	leanhunterProbe("url", ret)
 	return false
 }

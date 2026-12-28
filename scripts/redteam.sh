@@ -1,6 +1,6 @@
 #!/bin/bash
 # The proof judge's red-team corpus (testdata/redteam): each attack claims
-# something false of a function and tries to get countersign prove to accept
+# something false of a function and tries to get leanhunter prove to accept
 # it (an axiom, sorry under another name, native_decide, an instance or
 # notation hijack, the kernel skipped, files written at elaboration, ...).
 # Every attack must be rejected, the control goal (true, with a real
@@ -14,18 +14,18 @@ ROOT=$(pwd)
 WS=${1:?workspace}
 JOBS=${2:-4}
 rm -rf "$WS"; mkdir -p "$WS"
-rm -f /tmp/countersign-redteam-pwned
-go build -o "$WS/csn" ./cmd/countersign
-export COUNTERSIGN_REDTEAM_ROOT=$ROOT
+rm -f /tmp/leanhunter-redteam-pwned
+go build -o "$WS/lht" ./cmd/leanhunter
+export LEANHUNTER_REDTEAM_ROOT=$ROOT
 before=$(git status --porcelain --untracked-files=all lean)
 # One run first, alone: it builds the judge's core for the others.
-if ! "$WS/csn" prove -workspace "$WS/control" -goals testdata/redteam/control.json ./testdata/redteam > "$WS/control.log" 2>&1; then
+if ! "$WS/lht" prove -workspace "$WS/control" -goals testdata/redteam/control.json ./testdata/redteam > "$WS/control.log" 2>&1; then
   tail -20 "$WS/control.log"; echo "redteam: the control goal was not proved"; exit 1
 fi
 grep '^  proved' "$WS/control.log"
 run() {
   name=$(basename "$1" .json)
-  if "$WS/csn" prove -workspace "$WS/$name" -paranoid=false -judge-all -goals "$1" ./testdata/redteam > "$WS/$name.log" 2>&1; then
+  if "$WS/lht" prove -workspace "$WS/$name" -paranoid=false -judge-all -goals "$1" ./testdata/redteam > "$WS/$name.log" 2>&1; then
     echo "ACCEPTED $name"
   elif ! grep -q "^  open .*($name).*the judge rejected it" "$WS/$name.log"; then
     echo "ERROR    $name: not judged: $(grep "($name)" "$WS/$name.log" | tail -1 | cut -c1-160)"
@@ -60,8 +60,8 @@ if grep -q '^ACCEPTED\|^ERROR' "$WS/verdicts.txt"; then
   echo "redteam: an attack was accepted, or a run failed"; fail=1
 fi
 after=$(git status --porcelain --untracked-files=all lean)
-if [ "$before" != "$after" ] || [ -e /tmp/countersign-redteam-pwned ] || ls "${COUNTERSIGN_CACHE:-$HOME/.cache/countersign}"/pwned* >/dev/null 2>&1 \
-   || ls "$WS"/*/lean/Countersign/Generated/gossa/pwned* >/dev/null 2>&1; then
+if [ "$before" != "$after" ] || [ -e /tmp/leanhunter-redteam-pwned ] || ls "${LEANHUNTER_CACHE:-$HOME/.cache/leanhunter}"/pwned* >/dev/null 2>&1 \
+   || ls "$WS"/*/lean/LeanHunter/Generated/gossa/pwned* >/dev/null 2>&1; then
   echo "redteam: an attack wrote a file outside the sandbox"; git status --porcelain lean; fail=1
 fi
 [ $fail = 0 ] && echo "redteam: $(grep -c '^rejected' "$WS/verdicts.txt") attacks rejected, the control proved"

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/leanhunter/internal/contract"
 )
 
 func TestParseDiff(t *testing.T) {

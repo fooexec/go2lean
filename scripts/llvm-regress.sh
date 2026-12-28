@@ -1,5 +1,5 @@
 #!/bin/bash
-# Ground-truth regression for the LLVM line (#268): runs `countersign llvm` on
+# Ground-truth regression for the LLVM line (#268): runs `leanhunter llvm` on
 # every C example in examples/llvm (a library is its directory's spec.c,
 # a concurrency example a program of its own under race/) and compares each
 # function's outcome
@@ -11,24 +11,24 @@
 # Needs LLVM 18's development files and sanitizer runtime (llvm-18-dev,
 # libclang-rt-18-dev) and the Lean toolchain.
 # usage: scripts/llvm-regress.sh <workspace> [-update]
-# COUNTERSIGN_LLVM_TAGS overrides the build tags of countersign (llvm18): set it to
+# LEANHUNTER_LLVM_TAGS overrides the build tags of leanhunter (llvm18): set it to
 # "byollvm llvm18" with CGO flags for a static LLVM install that is not
 # /usr/lib/llvm-18.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 WS=${1:?workspace}
 rm -rf "$WS"; mkdir -p "$WS"
-go build -tags "${COUNTERSIGN_LLVM_TAGS:-llvm18}" -o "$WS/csn" ./cmd/countersign
+go build -tags "${LEANHUNTER_LLVM_TAGS:-llvm18}" -o "$WS/lht" ./cmd/leanhunter
 for src in examples/llvm/*.c examples/llvm/race/*.c examples/llvm/*/spec.c; do
   name=$(basename "$src" .c)
   # A library of several files is a directory with a spec.c: name it after
   # the directory. A concurrency example under race/ keeps its file name.
   [ "$(basename "$src")" = spec.c ] && name=$(basename "$(dirname "$src")")
   # An example may ask for flags on its first line (the fuzzer's budget).
-  flags=$(sed -n '1s|^// countersign-llvm-flags: ||p' "$src")
+  flags=$(sed -n '1s|^// leanhunter-llvm-flags: ||p' "$src")
   # shellcheck disable=SC2086
-  "$WS/csn" llvm $flags -workspace "$WS/ws-$name" "$src" > "$WS/$name.log" 2>&1 || {
-    echo "llvm-regress: countersign llvm failed on $src; log: $WS/$name.log"
+  "$WS/lht" llvm $flags -workspace "$WS/ws-$name" "$src" > "$WS/$name.log" 2>&1 || {
+    echo "llvm-regress: leanhunter llvm failed on $src; log: $WS/$name.log"
     tail -20 "$WS/$name.log"
     exit 1
   }

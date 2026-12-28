@@ -44,12 +44,12 @@ func Name(c *sdk.Client) string {
 	return v
 }
 `)
-	models := filepath.Join(dir, ".countersign", "models")
-	write(".countersign/models/sdk.go", `package models
+	models := filepath.Join(dir, ".leanhunter", "models")
+	write(".leanhunter/models/sdk.go", `package models
 
 import "example.com/m/sdk"
 
-//countersign:model example.com/m/sdk.(*Client).Get
+//leanhunter:model example.com/m/sdk.(*Client).Get
 func ClientGet(c *sdk.Client, key string) (string, error) { return "v-" + key, nil }
 `)
 	progs, _, err := TranslateAllOpts(dir, Options{Deps: true, Models: models}, "./app")
@@ -70,19 +70,19 @@ func ClientGet(c *sdk.Client, key string) (string, error) { return "v-" + key, n
 		t.Errorf("app's call of (*sdk.Client).Get does not go to the user model")
 	}
 
-	write(".countersign/models/sdk.go", `package models
+	write(".leanhunter/models/sdk.go", `package models
 
 import "example.com/m/sdk"
 
-//countersign:model example.com/m/sdk.(*Client).Get
+//leanhunter:model example.com/m/sdk.(*Client).Get
 func ClientGet(c *sdk.Client, key int) (string, error) { return "", nil }
 `)
 	if _, _, err := TranslateAllOpts(dir, Options{Deps: true, Models: models}, "./app"); err == nil || !strings.Contains(err.Error(), "want func") {
 		t.Errorf("a mismatched signature: err = %v", err)
 	}
-	write(".countersign/models/sdk.go", `package models
+	write(".leanhunter/models/sdk.go", `package models
 
-//countersign:model example.com/m/sdk.(*Client).Put
+//leanhunter:model example.com/m/sdk.(*Client).Put
 func ClientPut() {}
 `)
 	if _, _, err := TranslateAllOpts(dir, Options{Deps: true, Models: models}, "./app"); err == nil || !strings.Contains(err.Error(), "no method Put") {

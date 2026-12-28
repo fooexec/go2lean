@@ -6,7 +6,7 @@
  * guards free the lock on every exit, so the run ends: a guard that kept
  * it would deadlock the second call.
  */
-#include "csn_kernel.h"
+#include "lht_kernel.h"
 
 struct dev {
   struct mutex lock;
@@ -38,13 +38,13 @@ static void *writer(void *arg) {
 }
 
 int main(void) {
-  csn_thread_t t;
+  lht_thread_t t;
   int m;
 
   mutex_init(&d.lock);
-  csn_thread_create(&t, writer, 0);
+  lht_thread_create(&t, writer, 0);
   m = get_mode(&d);
   m += get_mode(&d);
-  csn_thread_join(&t);
+  lht_thread_join(&t);
   return m;
 }

@@ -49,7 +49,7 @@ type ptoEvent struct {
 	B    int64
 }
 
-// countersign:sequence sentPacketHandler.getScaledPTO
+// leanhunter:sequence sentPacketHandler.getScaledPTO
 // SeqScaledPTOBackoff: after any RTT history and any PTO count, the scaled PTO
 // equals the RFC 9002 6.2.1 backoff (capped at 60 s), is positive, never
 // above the cap, and one more consecutive PTO never shortens it.
@@ -163,7 +163,7 @@ func specRefPTO(h *sentPacketHandler, now monotime.Time) (monotime.Time, protoco
 	return t, lvl
 }
 
-// countersign:sequence sentPacketHandler.getPTOTimeAndSpace
+// leanhunter:sequence sentPacketHandler.getPTOTimeAndSpace
 // SeqLossAndPTOTimers: over reachable handshake states (Initial dropped
 // before Handshake, the handshake confirmed when Handshake is dropped), the
 // loss timer and the PTO timer pick the time and space RFC 9002 A.8 gives;
@@ -275,7 +275,7 @@ func specRanges(pns []protocol.PacketNumber) []wire.AckRange {
 
 const specMaxAckDelay = 25 * time.Millisecond
 
-// countersign:sequence sentPacketHandler.ReceivedAck
+// leanhunter:sequence sentPacketHandler.ReceivedAck
 // SeqSentPacketHandler1RTT drives a server's handler after the handshake
 // (address validated, Initial and Handshake dropped, ECN on, max_ack_delay
 // 25 ms) through 1-RTT packets sent with the ECN marking it asks for, ACKs

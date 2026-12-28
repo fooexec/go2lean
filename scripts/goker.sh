@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run countersign on the GoKer kernels of GoBench (docs/concurrency.md): every
+# Run leanhunter on the GoKer kernels of GoBench (docs/concurrency.md): every
 # kernel's test function is a target (-tests), one workspace per kernel,
 # and a table of outcomes at the end.
 # usage: scripts/goker.sh <gobench checkout> <output dir> [jobs] [kernel dir glob]
@@ -13,11 +13,11 @@ JOBS=${3:-4}
 GLOB=${4:-"gobench/goker/*/*/*"}
 mkdir -p "$OUT/logs" "$OUT/ws"
 OUT=$(cd "$OUT" && pwd)
-go build -o "$OUT/csn" ./cmd/countersign
+go build -o "$OUT/lht" ./cmd/leanhunter
 run_one() {
   k=$1; name=$(echo "$k" | sed 's|gobench/goker/||; s|/|_|g')
   ws=$OUT/ws/$name; rm -rf "${ws:?}"
-  (cd "$ROOT" && timeout 900 "$OUT/csn" run -tests -unexported -module "$GB" -workspace "$ws" "./$k") > "$OUT/logs/$name.log" 2>&1
+  (cd "$ROOT" && timeout 900 "$OUT/lht" run -tests -unexported -module "$GB" -workspace "$ws" "./$k") > "$OUT/logs/$name.log" 2>&1
   echo "exit $?" >> "$OUT/logs/$name.log"
   rm -rf "${ws:?}/lean" # the Lean build: ~100 MB per kernel
 }

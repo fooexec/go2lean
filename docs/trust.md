@@ -1,14 +1,14 @@
 # Proofs: threat model and trust base
 
-What a `proved` record from `countersign prove`, or from the WP route of the spec & search stage, asserts. Which parts of
-countersign and Lean that assertion rests on. What an agent writing the proof
+What a `proved` record from `leanhunter prove`, or from the WP route of the spec & search stage, asserts. Which parts of
+leanhunter and Lean that assertion rests on. What an agent writing the proof
 can and cannot do to it. Issue
-[#22](https://github.com/fooexec/countersign/issues/22).
+[#22](https://github.com/fooexec/leanhunter/issues/22).
 
 ## What a `proved` record asserts
 
 A goal names a function `f` (model id `N`) of a package and a postcondition
-`P` over the parameters, `ret` and `s'`. `P` is Lean text, or a Go spec run in the model. countersign writes the statement;
+`P` over the parameters, `ret` and `s'`. `P` is Lean text, or a Go spec run in the model. leanhunter writes the statement;
 for a function `f(a int, xs []int) int` it is
 
 ```lean
@@ -65,7 +65,7 @@ This page is not about that route.
 |---|---|---|
 | Lean's kernel, and with `-paranoid` (the `prove` default) the external checkers bundled with Lean v4.35 (`leanchecker-paranoid`, lean4lean, nanoda, con-leche, con-ron) | they decide that a proof term has the stated type | independent implementations must agree |
 | `lake comparator` and `leanexport` (Lean v4.35) | they compare the solution's theorem type with the challenge's and export the environment the kernels replay | Lean's own code |
-| The model's semantics (`lean/Countersign/SSA`, `lean/Countersign/Dialect/GoSSA.lean`), including `wpFun` | the statement means what they define | differential tests against Go (`docs/validation.md`); fuzz and replay of proved properties |
+| The model's semantics (`lean/LeanHunter/SSA`, `lean/LeanHunter/Dialect/GoSSA.lean`), including `wpFun` | the statement means what they define | differential tests against Go (`docs/validation.md`); fuzz and replay of proved properties |
 | The frontend (go/ssa, `internal/ir`, `internal/ssaout`), including each havoc site's type (`havocWidths`, a hypothesis of the theorem) and the linking of dependencies (`ir.Link`, with `prove -deps`) | the model of `f` is what it prints | the same differential tests |
 | The statement generator (`internal/prover/functional.go`: `statement`, `SpecPost`, `Companions`) | it turns a goal into the theorem above | this page; unit tests; mutants of proved functions must fail to prove |
 | The judge (`internal/prover/judge.go`) | it builds the trusted project and reads comparator's exit status | the red-team corpus |
@@ -78,7 +78,7 @@ The judge builds its project only from these inputs:
 - the model file, copied only if its SHA-256 matches the one the compile
   stage recorded (a model over 4 MB is written as part modules, hashed in
   order with it);
-- countersign's own statements, in `Challenge.lean`.
+- leanhunter's own statements, in `Challenge.lean`.
 
 The trusted modules are built before any answer text is in the project.
 
@@ -88,7 +88,7 @@ The trusted modules are built before any answer text is in the project.
   invariants), the proof, and whatever its Lean tools run.
 - **Lean's elaboration of that text.** This covers tactics, macros,
   instances, `#eval` and options. The proof library's tactics
-  (`Countersign.Proof.Tactic`) and lemmas (`Countersign.Proof.WP`, checked by the
+  (`LeanHunter.Proof.Tactic`) and lemmas (`LeanHunter.Proof.WP`, checked by the
   kernel) are also untrusted, except the definitions the statement names.
 - **Lean's output.** `#print axioms` and error messages are read only to
   give the agent feedback (`CheckGoals`). The verdict does not depend on
@@ -113,13 +113,13 @@ What it controls:
 What it does not control:
 
 - the goals (the user's), the postcondition, the imports, the statement;
-- the model and countersign's sources.
+- the model and leanhunter's sources.
 
 Where its text runs:
 
 - **Agent rounds.** `CheckGoals` runs `lake lean` on the workspace file
   under `bwrap`: the file system read-only, the home directory hidden
-  except the toolchain and countersign's cache (both read-only), a private
+  except the toolchain and leanhunter's cache (both read-only), a private
   `/tmp`, no network. The library and model it imports are built before,
   outside. The inherited environment is cleared: only PATH, ELAN_HOME,
   a private HOME/TMPDIR and a fixed locale are provided. Host credentials
@@ -131,19 +131,19 @@ Where its text runs:
   writable directory.
 - **Verdict.** `lake comparator` builds and exports the solution in its own
   `bwrap` sandbox, where the project is read-only. Nothing the agent wrote
-  is ever loaded into countersign's process.
+  is ever loaded into leanhunter's process.
 
-There is no silent fallback. Without a usable bwrap, countersign refuses to run
-Lean on an agent's text unless `COUNTERSIGN_LEAN_SANDBOX=off`. Each certificate
+There is no silent fallback. Without a usable bwrap, leanhunter refuses to run
+Lean on an agent's text unless `LEANHUNTER_LEAN_SANDBOX=off`. Each certificate
 then records `"sandbox": "off"`, and the judge runs comparator with
 `--inadvisably-no-sandbox`.
 
 ## The verdict
 
-countersign writes two files and runs `lake comparator` (with `--paranoid` by
+leanhunter writes two files and runs `lake comparator` (with `--paranoid` by
 default for `prove`) in a fresh project:
 
-- **Challenge:** countersign's statements with `sorry`.
+- **Challenge:** leanhunter's statements with `sorry`.
 - **Solution:** the full file. It holds the answers' preludes and proofs.
   Goals that are not candidates get `sorry`.
 
@@ -164,7 +164,7 @@ A theorem is accepted only if all three hold:
    When that is the only fault, every other checker ran and accepted (Lean's
    paranoid and default kernels, lean4lean, con-leche, con-ron), the proof
    is accepted, and the certificate's `unrun_checkers` says that nanoda did
-   not run, which `countersign prove` also prints after the goal. A rejection by
+   not run, which `leanhunter prove` also prints after the goal. A rejection by
    any checker, a timeout, another exit code, or a second error is still a
    rejection (`acceptedWithoutNanoda`, `judge_nanoda_test.go`). On a host
    with the memory, nanoda runs and the field is empty.
@@ -202,7 +202,7 @@ judge's directory and in the proof record. It holds:
   whole solution files, which may import Lean's metaprogramming (an answer
   cannot): an unchecked `addDecl` and a tactic that assigns an ill-typed
   proof with the kernel off. Results: `docs/eval/proof-trust.md`.
-- **Differential checks**. The properties `countersign prove` proves on the
+- **Differential checks**. The properties `leanhunter prove` proves on the
   examples are restated in Go and run on random, boundary and fuzzed
   inputs (`examples/*/proved_test.go`). A semantic mutant of each proved
   function must fail that test and fail to prove (`scripts/mutants.sh`).

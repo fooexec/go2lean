@@ -1,4 +1,4 @@
-// Package numdiff checks countersign's model of JSON numbers decoded into
+// Package numdiff checks leanhunter's model of JSON numbers decoded into
 // interfaces and float64 fields, then encoded again, against Go: every spec
 // here fails on every input, so each search trial is a counterexample whose
 // model value (a probe) M3 compares with the real one. Run with

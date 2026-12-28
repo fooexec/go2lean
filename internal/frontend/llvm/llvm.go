@@ -1,6 +1,6 @@
 //go:build llvm15 || llvm16 || llvm17 || llvm18 || llvm19 || llvm20 || llvm21 || llvm22 || llvm23
 
-// Package llvm is countersign's LLVM frontend: it reads LLVM IR (bitcode or
+// Package llvm is leanhunter's LLVM frontend: it reads LLVM IR (bitcode or
 // text, as clang emits it at -O0 with mem2reg applied) with go-llvm and
 // prints each defined function as a Lean model over the LLVM dialect of
 // lean-llvm/, whose instruction semantics are VeIR's.
@@ -27,7 +27,7 @@ import (
 const Available = true
 
 // Gen is how the search generates one parameter; the shape mirrors
-// Countersign.LLVM.Search.Gen.
+// LeanHunter.LLVM.Search.Gen.
 type Gen struct {
 	K      string `json:"k"`
 	Name   string `json:"name"`
@@ -53,11 +53,11 @@ type Func struct {
 	// as the Go line leaves out unexported functions, since its callers'
 	// invariants are not in its parameters.
 	Internal bool
-	// Builtin is a model function countersign supplies (C's malloc and free),
+	// Builtin is a model function leanhunter supplies (C's malloc and free),
 	// never a search target.
 	Builtin bool
 	// Spec is a spec function (#270): marked
-	// __attribute__((annotate("countersign:spec"))), it returns an int that
+	// __attribute__((annotate("leanhunter:spec"))), it returns an int that
 	// is non-zero when the property holds; a run where it returns 0 is a
 	// violation, as undefined behaviour is.
 	Spec bool
@@ -77,7 +77,7 @@ type Model struct {
 	// and `prog`.
 	Lean string
 	// Concurrent: the module reaches the concurrency shim, so the search
-	// runs the concurrent machine (CountersignLLVM.Conc) on main.
+	// runs the concurrent machine (LeanHunterLLVM.Conc) on main.
 	Concurrent bool
 }
 
@@ -110,7 +110,7 @@ type Options struct {
 }
 
 // specFuncs are the functions llvm.global.annotations marks
-// "countersign:spec" (clang's __attribute__((annotate(...)))): each entry is
+// "leanhunter:spec" (clang's __attribute__((annotate(...)))): each entry is
 // { ptr @f, ptr @.str, ptr @file, i32 line, ptr args }.
 func specFuncs(m llvm.Module) map[string]bool {
 	out := map[string]bool{}
@@ -135,7 +135,7 @@ func specFuncs(m llvm.Module) map[string]bool {
 		if init.IsNil() || !init.IsConstantString() {
 			continue
 		}
-		if a := strings.TrimRight(init.ConstGetAsString(), "\x00"); a == "countersign:spec" || strings.HasPrefix(a, "countersign:spec ") {
+		if a := strings.TrimRight(init.ConstGetAsString(), "\x00"); a == "leanhunter:spec" || strings.HasPrefix(a, "leanhunter:spec ") {
 			out[fn.Name()] = true
 		}
 	}
@@ -307,7 +307,7 @@ func Load(path string, opts Options) (*Model, error) {
 	}
 	for k, name := range synth {
 		i := len(defs) + k
-		fmt.Fprintf(&b, "def f%d : Countersign.LLVM.Func := {\n  name := %q, %s }\n\n", i, name, heapModels[name])
+		fmt.Fprintf(&b, "def f%d : LeanHunter.LLVM.Func := {\n  name := %q, %s }\n\n", i, name, heapModels[name])
 		model.Funcs = append(model.Funcs, Func{Name: name, Index: i, Builtin: true})
 		names = append(names, fmt.Sprintf("f%d", i))
 	}
@@ -321,7 +321,7 @@ func Load(path string, opts Options) (*Model, error) {
 	for i, w := range l.havoc {
 		widths[i] = fmt.Sprint(w)
 	}
-	fmt.Fprintf(&b, "def prog : Countersign.LLVM.Prog := { funcs := #[%s], havocWidths := #[%s] }\n\n",
+	fmt.Fprintf(&b, "def prog : LeanHunter.LLVM.Prog := { funcs := #[%s], havocWidths := #[%s] }\n\n",
 		strings.Join(names, ", "), strings.Join(widths, ", "))
 	// One definition per global, its bytes as hex: the module of a
 	// package that pulls in the standard library has hundreds.
@@ -335,26 +335,26 @@ func Load(path string, opts Options) (*Model, error) {
 		for k, r := range g.relocs {
 			rs[k] = fmt.Sprintf("(%d, %d, %s)", r[0], r[1], lint(r[2]))
 		}
-		fmt.Fprintf(&b, "def g%d : Countersign.LLVM.GlobalInit := { size := %d, bytes := Countersign.LLVM.hexBytes %q, relocs := [%s] }\n",
+		fmt.Fprintf(&b, "def g%d : LeanHunter.LLVM.GlobalInit := { size := %d, bytes := LeanHunter.LLVM.hexBytes %q, relocs := [%s] }\n",
 			i, g.size, hex.EncodeToString(g.bytes[:end]), strings.Join(rs, ", "))
 		gs = append(gs, fmt.Sprintf("g%d", i))
 	}
-	fmt.Fprintf(&b, "\ndef globals : List Countersign.LLVM.GlobalInit := #[%s].toList\n", strings.Join(gs, ", "))
+	fmt.Fprintf(&b, "\ndef globals : List LeanHunter.LLVM.GlobalInit := #[%s].toList\n", strings.Join(gs, ", "))
 	model.Lean += b.String()
 	model.Concurrent = l.concurrent
 	return model, nil
 }
 
-// WriteModule writes the model as module `Countersign.Generated.llvm.<key>`.
+// WriteModule writes the model as module `LeanHunter.Generated.llvm.<key>`.
 func WriteModule(model *Model, leanDir, key string) error {
-	dir := filepath.Join(leanDir, "Countersign", "Generated", "llvm")
+	dir := filepath.Join(leanDir, "LeanHunter", "Generated", "llvm")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	mod := "Countersign.Generated.llvm." + key
+	mod := "LeanHunter.Generated.llvm." + key
 	// Functions of the standard library and the runtime are long array
 	// literals: raise the elaborator's depth and step limits for them.
-	src := fmt.Sprintf("import CountersignLLVM.Dialect\n\nnamespace %s\n\nopen Countersign.SSA Countersign.LLVM\n\nset_option maxRecDepth 100000\nset_option maxHeartbeats 2000000\n\n%s\nend %s\n", mod, model.Lean, mod)
+	src := fmt.Sprintf("import LeanHunterLLVM.Dialect\n\nnamespace %s\n\nopen LeanHunter.SSA LeanHunter.LLVM\n\nset_option maxRecDepth 100000\nset_option maxHeartbeats 2000000\n\n%s\nend %s\n", mod, model.Lean, mod)
 	return os.WriteFile(filepath.Join(dir, key+".lean"), []byte(src), 0o644)
 }
 
@@ -1349,7 +1349,7 @@ func (l *lowerer) function(f llvm.Value, index int) (string, Func) {
 		l.concurrent = true
 	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "def f%d : Countersign.LLVM.Func := {\n  name := %q, params := %s, nvals := %d, entry := 0, sync := %t,\n  blocks := #[\n", index, f.Name(), list(params), t.next, t.conc)
+	fmt.Fprintf(&sb, "def f%d : LeanHunter.LLVM.Func := {\n  name := %q, params := %s, nvals := %d, entry := 0, sync := %t,\n  blocks := #[\n", index, f.Name(), list(params), t.next, t.conc)
 	for i, blk := range t.blocks {
 		sep := ","
 		if i == len(t.blocks)-1 {
@@ -1563,7 +1563,7 @@ func (t *fnState) instr(in llvm.Value) {
 		t.vars[in] = t.fresh()
 		if atomic(in) && ty.TypeKind() == llvm.IntegerTypeKind {
 			// A C11 atomic load (_Atomic, atomic_load, __atomic_load_n):
-			// the dialect's atomic load, as csn_atomic_load's, so it is
+			// the dialect's atomic load, as lht_atomic_load's, so it is
 			// no race candidate (#455).
 			t.emit(t.vars[in], fmt.Sprintf("(.atomicLoad %d)", bitWidth(ty)), p)
 			return
@@ -1750,44 +1750,44 @@ func (t *fnState) atomicRMW(in llvm.Value) {
 	t.emit(t.fresh(), fmt.Sprintf("(.atomicStore %d)", w), nv, p)
 }
 
-// csnCall lowers the concurrency shim's calls (examples/llvm/race/csn.h).
-// A thread start, a join, a mutex lock/unlock and csn_preempt() end the
+// lhtCall lowers the concurrency shim's calls (examples/llvm/race/lht.h).
+// A thread start, a join, a mutex lock/unlock and lht_preempt() end the
 // block in a sync terminator; an atomic load or store is the dialect's atomic op; the
 // mutex initialiser and the fence leave no state in the model.
-func (t *fnState) csnCall(in llvm.Value, name string) {
+func (t *fnState) lhtCall(in llvm.Value, name string) {
 	d, sync := t.syncPrep(in)
 	switch name {
-	case "__csn_thread_create":
+	case "__lht_thread_create":
 		fv := t.fresh()
 		t.emit(fv, "(.resolveFn fnTable)", t.val(in.Operand(1)))
 		sync(".threadCreate", fv, t.val(in.Operand(0)), t.val(in.Operand(2)))
-	case "__csn_thread_join":
+	case "__lht_thread_join":
 		sync(".threadJoin", t.val(in.Operand(0)))
-	case "__csn_mutex_lock":
+	case "__lht_mutex_lock":
 		sync(".lock", t.val(in.Operand(0)))
-	case "__csn_mutex_unlock":
+	case "__lht_mutex_unlock":
 		sync(".unlock", t.val(in.Operand(0)))
-	case "__csn_mutex_init":
+	case "__lht_mutex_init":
 		// A fresh mutex is unheld: the machine's holder map starts empty.
-	case "__csn_fence":
+	case "__lht_fence":
 		// Not modelled: the model orders nothing through a fence.
-	case "__csn_yield":
-		// csn_preempt(): a scheduling point that orders nothing (#436).
+	case "__lht_yield":
+		// lht_preempt(): a scheduling point that orders nothing (#436).
 		sync(".yield")
-	case "__csn_serial":
-		// csn_serial_result(x): a value the linearizability oracle
+	case "__lht_serial":
+		// lht_serial_result(x): a value the linearizability oracle
 		// compares with the serial orders' (#472); the concurrent machine
 		// files it under the thread that ran it.
-		t.cur.instrs = append(t.cur.instrs, fmt.Sprintf(".probe %q %d", "csn_serial", t.val(in.Operand(0))))
-	case "__csn_atomic_load4", "__csn_atomic_load8":
+		t.cur.instrs = append(t.cur.instrs, fmt.Sprintf(".probe %q %d", "lht_serial", t.val(in.Operand(0))))
+	case "__lht_atomic_load4", "__lht_atomic_load8":
 		w := 32
-		if name == "__csn_atomic_load8" {
+		if name == "__lht_atomic_load8" {
 			w = 64
 		}
 		t.emit(d, fmt.Sprintf("(.atomicLoad %d)", w), t.val(in.Operand(0)))
-	case "__csn_atomic_store4", "__csn_atomic_store8":
+	case "__lht_atomic_store4", "__lht_atomic_store8":
 		w := 32
-		if name == "__csn_atomic_store8" {
+		if name == "__lht_atomic_store8" {
 			w = 64
 		}
 		t.emit(t.fresh(), fmt.Sprintf("(.atomicStore %d)", w),
@@ -1804,8 +1804,8 @@ func (t *fnState) csnCall(in llvm.Value, name string) {
 }
 
 // kernelSyncCall recognises a handful of real kernel and pthread
-// synchronisation symbols, lowering them the same way csnCall lowers
-// csn.h's shim (examples/llvm/race/csn_kernel.h is the same table as C
+// synchronisation symbols, lowering them the same way lhtCall lowers
+// lht.h's shim (examples/llvm/race/lht_kernel.h is the same table as C
 // macros, for a model built against the shim instead of a real tree).
 // A module built straight from a real tree's own build system, with no
 // source edits and no header swap, keeps the kernel's own names
@@ -1830,7 +1830,7 @@ func (t *fnState) csnCall(in llvm.Value, name string) {
 //     atomic_t increment on this architecture; another architecture, or
 //     a debug config that keeps these out of line, may differ.
 //   - pthread_create/pthread_join are not here: pthread_create's handle
-//     argument is a pointer, matching csn.h's "the handle is the
+//     argument is a pointer, matching lht.h's "the handle is the
 //     address of the variable" identity scheme, but pthread_join takes
 //     the pthread_t by value, not its address, so the join side has no
 //     address left to match the create side's identity by. Threads in
@@ -1856,17 +1856,17 @@ func (t *fnState) kernelSyncCall(in llvm.Value, name string) bool {
 
 // lockCallKind names the lock/unlock calls kernelSyncCall recognises
 // (#395's kernel/pthread family) plus the concurrency shim's own names
-// (examples/llvm/race/csn.h's __csn_mutex_lock/_unlock): lockdom.go's
+// (examples/llvm/race/lht.h's __lht_mutex_lock/_unlock): lockdom.go's
 // stage-2 analysis (#397) needs the shim names too, to run against this
-// repo's own shim-based ground truth, but call()'s __csn_ prefix check
-// dispatches those to csnCall before kernelSyncCall ever sees them, so
+// repo's own shim-based ground truth, but call()'s __lht_ prefix check
+// dispatches those to lhtCall before kernelSyncCall ever sees them, so
 // listing them here does not change kernelSyncCall's own behaviour.
 func lockCallKind(name string) (isLock, isUnlock bool) {
 	switch name {
-	case "mutex_lock", "pthread_mutex_lock", "__csn_mutex_lock",
+	case "mutex_lock", "pthread_mutex_lock", "__lht_mutex_lock",
 		"_raw_spin_lock", "_raw_spin_lock_bh", "_raw_spin_lock_irq", "_raw_spin_lock_irqsave":
 		return true, false
-	case "mutex_unlock", "pthread_mutex_unlock", "__csn_mutex_unlock",
+	case "mutex_unlock", "pthread_mutex_unlock", "__lht_mutex_unlock",
 		"_raw_spin_unlock", "_raw_spin_unlock_bh", "_raw_spin_unlock_irq", "_raw_spin_unlock_irqrestore":
 		return false, true
 	}
@@ -1937,8 +1937,8 @@ func (t *fnState) call(in llvm.Value) {
 	}
 	// Only the shim's markers, which have no body in the model build; a
 	// helper the shim defines under the same prefix is an ordinary call.
-	if strings.HasPrefix(name, "__csn_") && callee.IsDeclaration() {
-		t.csnCall(in, name)
+	if strings.HasPrefix(name, "__lht_") && callee.IsDeclaration() {
+		t.lhtCall(in, name)
 		return
 	}
 	if t.kernelSyncCall(in, name) {

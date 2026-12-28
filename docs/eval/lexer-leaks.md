@@ -13,7 +13,7 @@ so this run looked for them.
 Template and expression libraries were cloned and searched for a lexer
 that runs in a goroutine and sends on a channel. Each one found was
 checked by hand (100 failed parses, goroutines counted), and the leaking
-ones were then given to `countersign run ./...` with the default flags, to
+ones were then given to `leanhunter run ./...` with the default flags, to
 see whether the tool finds the leak by itself.
 
 | library | goroutine lexer | leaks on a parse error |
@@ -39,7 +39,7 @@ neither will be told: both are archived (aymerick/raymond in June 2025,
 the mailgun fork in March 2024), so the leak is not reported. Projects
 that import raymond keep it.
 
-**What countersign found, and what it took.** The first `countersign run` found
+**What leanhunter found, and what it took.** The first `leanhunter run` found
 the leak only through `lexer.Scan` (tier 1). `Parse` and `Render` were
 spurious: the model's lexer and parser parted from Go's on the way to
 the error. Five gaps, each fixed:
@@ -67,7 +67,7 @@ the error. Five gaps, each fixed:
    context holding a `[]interface{}`, were ranked as forged inputs; a type
    literal is no package's type.
 
-With these, `countersign run ./...` on raymond (537 s, 121 properties) gives
+With these, `leanhunter run ./...` on raymond (537 s, 121 properties) gives
 the leak at tier 1 through `raymond.Parse`, `parser.Parse` and
 `Template.PrintAST`, on the input `{{~\nelse\n~}}`, and through `Render`
 and `Template.Exec`. Spurious verdicts go from 10 to 3.

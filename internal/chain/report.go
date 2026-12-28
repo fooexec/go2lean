@@ -115,7 +115,7 @@ func (r Report) Markdown(dir string) string {
 		fmt.Fprintf(&b, "| %d | %s | `%s` | %s | `%s` → `%s` | %s | %s |\n",
 			c.Score, strings.Join(c.Chains, ", "), c.Function, site, c.Source, c.Sink, c.Role, guard)
 	}
-	b.WriteString("\nScores are a ranking aid, not a verdict: read the site, then let the Lean model check the path (`countersign llvm`).\n")
+	b.WriteString("\nScores are a ranking aid, not a verdict: read the site, then let the Lean model check the path (`leanhunter llvm`).\n")
 	return b.String()
 }
 

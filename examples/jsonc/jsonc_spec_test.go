@@ -1,6 +1,6 @@
 package jsonc
 
-// countersign:spec RoundTrip
+// leanhunter:spec RoundTrip
 // SpecRoundTripKeeps: the members survive a round trip (an unexported field
 // does not, by design).
 func SpecRoundTripKeeps(m Msg, ret Msg) bool {
@@ -15,13 +15,13 @@ func SpecRoundTripKeeps(m Msg, ret Msg) bool {
 	return (ret.Reply == nil) == (m.Reply == nil)
 }
 
-// countersign:spec Reload
+// leanhunter:spec Reload
 // SpecReloadKeeps: what was stored is what is loaded.
 func SpecReloadKeeps(l Limit, ret Limit) bool {
 	return ret.Max == l.Max
 }
 
-// countersign:spec Quote
+// leanhunter:spec Quote
 // SpecQuotePlain: a string without quotes, backslashes or control
 // characters is its own JSON body.
 func SpecQuotePlain(s string, ret string) bool {

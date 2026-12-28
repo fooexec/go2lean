@@ -15,7 +15,7 @@ import (
 //   icost == dcost. Only non-negative costs are considered. Costs and lengths
 //   are capped at 1<<20 solely so the spec's own arithmetic cannot overflow.
 
-// countersign:spec Soundex
+// leanhunter:spec Soundex
 func SpecSoundexEmpty(s string, ret string) bool {
 	if s != "" {
 		return true
@@ -23,7 +23,7 @@ func SpecSoundexEmpty(s string, ret string) bool {
 	return ret == ""
 }
 
-// countersign:spec Soundex
+// leanhunter:spec Soundex
 func SpecSoundexFormat(s string, ret string) bool {
 	if len(s) == 0 {
 		return true
@@ -53,7 +53,7 @@ func SpecSoundexFormat(s string, ret string) bool {
 	return true
 }
 
-// countersign:spec Soundex
+// leanhunter:spec Soundex
 // Standard Soundex: digits are codes 1-6, padded at the end with 0.
 func SpecSoundexDigitsStandard(s string, ret string) bool {
 	if len(s) == 0 {
@@ -83,7 +83,7 @@ func SpecSoundexDigitsStandard(s string, ret string) bool {
 	return true
 }
 
-// countersign:spec Soundex
+// leanhunter:spec Soundex
 // Standard Soundex: vowels and h, w, y are not coded, so a letter followed only
 // by such letters encodes as <letter>000 (includes the single-letter case).
 func SpecSoundexUncodedLetters(s string, ret string) bool {
@@ -104,7 +104,7 @@ func SpecSoundexUncodedLetters(s string, ret string) bool {
 
 // ---------------- WagnerFischer ----------------
 
-// countersign:spec WagnerFischer
+// leanhunter:spec WagnerFischer
 func SpecWagnerFischerNonNegative(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost < 0 || dcost < 0 || scost < 0 {
 		return true
@@ -112,7 +112,7 @@ func SpecWagnerFischerNonNegative(a, b string, icost, dcost, scost int, ret int)
 	return ret >= 0
 }
 
-// countersign:spec WagnerFischer
+// leanhunter:spec WagnerFischer
 func SpecWagnerFischerEqualIsZero(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost < 0 || dcost < 0 || scost < 0 || a != b {
 		return true
@@ -120,7 +120,7 @@ func SpecWagnerFischerEqualIsZero(a, b string, icost, dcost, scost int, ret int)
 	return ret == 0
 }
 
-// countersign:spec WagnerFischer
+// leanhunter:spec WagnerFischer
 func SpecWagnerFischerLengthLowerBound(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost < 0 || dcost < 0 || scost < 0 || icost > 1<<20 || dcost > 1<<20 || scost > 1<<20 {
 		return true
@@ -149,7 +149,7 @@ func SpecWagnerFischerLengthLowerBound(a, b string, icost, dcost, scost int, ret
 	return ret >= d*m
 }
 
-// countersign:spec WagnerFischer
+// leanhunter:spec WagnerFischer
 // Deleting all of one string and inserting all of the other is an edit script.
 func SpecWagnerFischerIndelUpperBound(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost < 0 || dcost < 0 || scost < 0 || icost > 1<<20 || dcost > 1<<20 || scost > 1<<20 {
@@ -175,7 +175,7 @@ func SpecWagnerFischerIndelUpperBound(a, b string, icost, dcost, scost int, ret 
 	return ret <= (len(a)+len(b))*m
 }
 
-// countersign:spec WagnerFischer
+// leanhunter:spec WagnerFischer
 func SpecWagnerFischerHammingBound(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost < 0 || dcost < 0 || scost < 0 || icost > 1<<20 || dcost > 1<<20 || scost > 1<<20 {
 		return true
@@ -195,7 +195,7 @@ func SpecWagnerFischerHammingBound(a, b string, icost, dcost, scost int, ret int
 	return ret <= diff*scost
 }
 
-// countersign:spec WagnerFischer
+// leanhunter:spec WagnerFischer
 // With icost == dcost the direction ambiguity disappears: from/to the empty
 // string only insertions (or deletions) are possible.
 func SpecWagnerFischerEmpty(a, b string, icost, dcost, scost int, ret int) bool {
@@ -224,7 +224,7 @@ func SpecWagnerFischerEmpty(a, b string, icost, dcost, scost int, ret int) bool 
 	return true
 }
 
-// countersign:spec WagnerFischer
+// leanhunter:spec WagnerFischer
 // Normal costs (1,1,2): distance is 0 exactly when the strings are equal.
 func SpecWagnerFischerNormalZeroIffEqual(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost != 1 || dcost != 1 || scost != 2 {
@@ -236,7 +236,7 @@ func SpecWagnerFischerNormalZeroIffEqual(a, b string, icost, dcost, scost int, r
 	return (ret == 0) == (a == b)
 }
 
-// countersign:spec WagnerFischer
+// leanhunter:spec WagnerFischer
 // Normal costs (1,1,2): substitution = insertion + deletion, so the distance
 // is len(a)+len(b)-2*LCS and has the parity of len(a)+len(b).
 func SpecWagnerFischerNormalParity(a, b string, icost, dcost, scost int, ret int) bool {
@@ -261,7 +261,7 @@ func SpecWagnerFischerNormalParity(a, b string, icost, dcost, scost int, ret int
 
 // ---------------- Ukkonen ----------------
 
-// countersign:spec Ukkonen
+// leanhunter:spec Ukkonen
 func SpecUkkonenNonNegative(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost < 0 || dcost < 0 || scost < 0 {
 		return true
@@ -269,7 +269,7 @@ func SpecUkkonenNonNegative(a, b string, icost, dcost, scost int, ret int) bool 
 	return ret >= 0
 }
 
-// countersign:spec Ukkonen
+// leanhunter:spec Ukkonen
 func SpecUkkonenEqualIsZero(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost < 0 || dcost < 0 || scost < 0 || a != b {
 		return true
@@ -277,7 +277,7 @@ func SpecUkkonenEqualIsZero(a, b string, icost, dcost, scost int, ret int) bool 
 	return ret == 0
 }
 
-// countersign:spec Ukkonen
+// leanhunter:spec Ukkonen
 func SpecUkkonenLengthLowerBound(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost < 0 || dcost < 0 || scost < 0 || icost > 1<<20 || dcost > 1<<20 || scost > 1<<20 {
 		return true
@@ -306,7 +306,7 @@ func SpecUkkonenLengthLowerBound(a, b string, icost, dcost, scost int, ret int) 
 	return ret >= d*m
 }
 
-// countersign:spec Ukkonen
+// leanhunter:spec Ukkonen
 func SpecUkkonenIndelUpperBound(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost < 0 || dcost < 0 || scost < 0 || icost > 1<<20 || dcost > 1<<20 || scost > 1<<20 {
 		return true
@@ -331,7 +331,7 @@ func SpecUkkonenIndelUpperBound(a, b string, icost, dcost, scost int, ret int) b
 	return ret <= (len(a)+len(b))*m
 }
 
-// countersign:spec Ukkonen
+// leanhunter:spec Ukkonen
 func SpecUkkonenHammingBound(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost < 0 || dcost < 0 || scost < 0 || icost > 1<<20 || dcost > 1<<20 || scost > 1<<20 {
 		return true
@@ -351,7 +351,7 @@ func SpecUkkonenHammingBound(a, b string, icost, dcost, scost int, ret int) bool
 	return ret <= diff*scost
 }
 
-// countersign:spec Ukkonen
+// leanhunter:spec Ukkonen
 func SpecUkkonenEmpty(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost < 0 || dcost < 0 || scost < 0 || icost > 1<<20 || dcost > 1<<20 || scost > 1<<20 {
 		return true
@@ -378,7 +378,7 @@ func SpecUkkonenEmpty(a, b string, icost, dcost, scost int, ret int) bool {
 	return true
 }
 
-// countersign:spec Ukkonen
+// leanhunter:spec Ukkonen
 func SpecUkkonenNormalZeroIffEqual(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost != 1 || dcost != 1 || scost != 2 {
 		return true
@@ -389,7 +389,7 @@ func SpecUkkonenNormalZeroIffEqual(a, b string, icost, dcost, scost int, ret int
 	return (ret == 0) == (a == b)
 }
 
-// countersign:spec Ukkonen
+// leanhunter:spec Ukkonen
 func SpecUkkonenNormalParity(a, b string, icost, dcost, scost int, ret int) bool {
 	if icost != 1 || dcost != 1 || scost != 2 {
 		return true

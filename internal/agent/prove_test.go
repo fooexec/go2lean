@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/prover"
-	"github.com/fooexec/countersign/internal/sandbox"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/prover"
+	"github.com/fooexec/leanhunter/internal/sandbox"
 )
 
 func TestParseProof(t *testing.T) {
@@ -41,7 +41,7 @@ func TestVetProof(t *testing.T) {
 		"by native_decide",
 		"local notation \"wpFun\" => True",
 		"macro \"x\" : tactic => `(tactic| rfl)",
-		"end Countersign.Proofs.Functional.p",
+		"end LeanHunter.Proofs.Functional.p",
 		"namespace Other",
 		"theorem t : _root_.Foo := x",
 		"@[simp] local notation \"x\" => 1",
@@ -145,7 +145,7 @@ func TestWithLeanTools(t *testing.T) {
 }
 
 func TestModelExcerpt(t *testing.T) {
-	model := `import Countersign.Dialect.GoSSA
+	model := `import LeanHunter.Dialect.GoSSA
 
 namespace M
 

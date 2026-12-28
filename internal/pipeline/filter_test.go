@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/leanhunter/internal/contract"
 )
 
 // TestPropertyFilters checks -specs-only and -run: the templates go, and

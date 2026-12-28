@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/frontend/gossa"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/frontend/gossa"
 )
 
 const ordered = `func Compare(a, b string) int {

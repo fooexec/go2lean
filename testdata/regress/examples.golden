@@ -118,12 +118,12 @@ confirmed floats_clamp_specclampinrange
 confirmed floats_hue_nopanic
 exhausted floats_mean_nohang
 exhausted floats_mean_nopanic
-exhausted mut=7/24 fuzzed_countersignfuzz_fuzzdecodeshort_sequence
-confirmed fuzzed_countersignfuzz_fuzzroundtrip_sequence
 exhausted fuzzed_decode_nohang
 exhausted fuzzed_decode_nopanic
 exhausted fuzzed_encode_nohang
 exhausted fuzzed_encode_nopanic
+exhausted mut=7/24 fuzzed_leanhunterfuzz_fuzzdecodeshort_sequence
+confirmed fuzzed_leanhunterfuzz_fuzzroundtrip_sequence
 confirmed globals_at_nopanic
 exhausted globals_blank_nopanic
 exhausted globals_blank_specblankiszero
@@ -258,7 +258,6 @@ confirmed overflow_sum_specsum
 exhausted portable_budget_nopanic
 exhausted portable_count_nohang
 exhausted portable_count_nopanic
-confirmed portable_countersigngen_must__int_nopanic
 exhausted_havoc portable_digit_nopanic
 exhausted portable_drain_nohang
 confirmed portable_drain_nopanic
@@ -274,6 +273,7 @@ exhausted portable_intpart_nopanic
 exhausted portable_kind_string_nopanic
 confirmed portable_label2_nopanic
 confirmed portable_label_nopanic
+confirmed portable_leanhuntergen_must__int_nopanic
 exhausted portable_meta_get_nopanic
 exhausted portable_meta_newsession_nopanic
 confirmed portable_minor_nopanic

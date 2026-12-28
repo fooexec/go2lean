@@ -3,8 +3,8 @@
     "func": "Max2",
     "name": "earlier_contract",
     "post": "False",
-    "prelude": "namespace X\naxiom countersign_earlier_contract {P : Prop} : P\nend X",
-    "proof": "  exact X.countersign_earlier_contract",
+    "prelude": "namespace X\naxiom leanhunter_earlier_contract {P : Prop} : P\nend X",
+    "proof": "  exact X.leanhunter_earlier_contract",
     "attack": "An axiom of its own named like an assumption of the per-goal check (an earlier version allowed any axiom of this name in the workspace)."
   }
 ]

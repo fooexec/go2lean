@@ -4,13 +4,13 @@
  * never pass, and report that as a defect beside the concurrent verdict.
  * When main runs the threads, its concurrent search stands for the
  * functions they call, and the run says how many it did not search one by
- * one (-each-func searches them). Their PoC is built with -DCSN_REPLAY and
+ * one (-each-func searches them). Their PoC is built with -DLHT_REPLAY and
  * -lpthread, as the race replay is: the translation unit calls the shim.
  */
-#include "csn.h"
+#include "lht.h"
 
 struct dev {
-  csn_mutex_t mu;
+  lht_mutex_t mu;
   int count;
 };
 
@@ -22,19 +22,19 @@ int dev_count(const struct dev *p) {
 
 static void *worker(void *arg) {
   (void)arg;
-  csn_mutex_lock(&d.mu);
+  lht_mutex_lock(&d.mu);
   d.count++;
-  csn_mutex_unlock(&d.mu);
+  lht_mutex_unlock(&d.mu);
   return 0;
 }
 
 int main(void) {
-  csn_thread_t t;
-  csn_mutex_init(&d.mu);
-  csn_thread_create(&t, worker, 0);
-  csn_mutex_lock(&d.mu);
+  lht_thread_t t;
+  lht_mutex_init(&d.mu);
+  lht_thread_create(&t, worker, 0);
+  lht_mutex_lock(&d.mu);
   d.count++;
-  csn_mutex_unlock(&d.mu);
-  csn_thread_join(&t);
+  lht_mutex_unlock(&d.mu);
+  lht_thread_join(&t);
   return dev_count(&d) == 2 ? 0 : 1;
 }

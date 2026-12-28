@@ -4,20 +4,20 @@
  * transaction (atomic), so nothing races, but a second reader that selects
  * its own channel during the sleep makes the first read the other
  * channel's result. In the kernel another thread runs during every sleep;
- * msleep() is therefore a scheduling point in the model (csn_kernel.h),
+ * msleep() is therefore a scheduling point in the model (lht_kernel.h),
  * and the search finds the schedule on which main's check fails. The fix
  * holds the driver's lock across the select, the sleep and the read
- * (kernel_sleep_window_fixed.c). With CSN_SLEEP_NO_PREEMPT the sleep is
+ * (kernel_sleep_window_fixed.c). With LHT_SLEEP_NO_PREEMPT the sleep is
  * inside the step and the model cannot see the window.
  */
 #include <stdlib.h>
 
-#include "csn_kernel.h"
+#include "lht_kernel.h"
 
 static atomic_t reg; /* the selected channel; the result reads ch * 100 */
 static DEFINE_MUTEX(lock);
 static int other;
-static csn_thread_t t;
+static lht_thread_t t;
 
 static int read_channel(int ch) {
   int v;
@@ -41,9 +41,9 @@ static void *reader(void *arg) {
 
 int main(void) {
   int v;
-  csn_thread_create(&t, reader, 0);
+  lht_thread_create(&t, reader, 0);
   v = read_channel(1);
-  csn_thread_join(&t);
+  lht_thread_join(&t);
   if (v != 100 || other != 200)
     abort(); /* a reading of the other channel */
   return 0;

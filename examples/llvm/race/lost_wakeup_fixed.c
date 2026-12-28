@@ -1,4 +1,4 @@
-// countersign-llvm-flags: -conc-after-race
+// leanhunter-llvm-flags: -conc-after-race
 /* lost_wakeup.c with the fix (#430): the completion is re-armed before
  * the device is started, so the device's complete() is ordered after the
  * re-arm by the thread start. No data race, and the wait never times out
@@ -6,20 +6,20 @@
  * neither.
  */
 #include <stdlib.h>
-#include "csn.h"
+#include "lht.h"
 
 struct completion {
-  csn_mutex_t lock;
+  lht_mutex_t lock;
   int done;
 };
 
 static struct completion xfer;
-static csn_thread_t dev;
+static lht_thread_t dev;
 
 static void complete(struct completion *c) {
-  csn_mutex_lock(&c->lock);
+  lht_mutex_lock(&c->lock);
   c->done++;
-  csn_mutex_unlock(&c->lock);
+  lht_mutex_unlock(&c->lock);
 }
 
 static void reinit_completion(struct completion *c) { c->done = 0; }
@@ -29,12 +29,12 @@ static void reinit_completion(struct completion *c) { c->done = 0; }
  * on how long a schedule lets main wait. */
 static int wait_for_completion_timeout(struct completion *c) {
   int ret;
-  csn_thread_join(&dev);
-  csn_mutex_lock(&c->lock);
+  lht_thread_join(&dev);
+  lht_mutex_lock(&c->lock);
   ret = c->done ? 0 : -1;
   if (c->done)
     c->done--;
-  csn_mutex_unlock(&c->lock);
+  lht_mutex_unlock(&c->lock);
   return ret;
 }
 
@@ -45,13 +45,13 @@ static void *device(void *arg) {
 }
 
 static void start_transfer(void) {
-  csn_thread_create(&dev, device, 0); /* the doorbell write */
-  csn_preempt();
+  lht_thread_create(&dev, device, 0); /* the doorbell write */
+  lht_preempt();
 }
 
 int main(void) {
   int ret;
-  csn_mutex_init(&xfer.lock);
+  lht_mutex_init(&xfer.lock);
   reinit_completion(&xfer); /* re-arm first */
   start_transfer();         /* then start the transfer */
   ret = wait_for_completion_timeout(&xfer);

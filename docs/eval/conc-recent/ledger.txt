@@ -46,7 +46,7 @@
      assume SeqConcChannelClose: call github.com/rabbitmq/amqp091-go.newSession (callee stuck) #1: assumed a pointer to a fresh github.com/rabbitmq/amqp
      assume SeqConcChannelClose: deferred call invoke t5.Close() ignored (effects not modelled)
      note the model chose the results of calls it does not model: bufio.NewWriter, io.ReadFull, reflect.Indirect; a choice Go does not make gives a spurious counterexampl
-  B: violated countersign: SeqConcChannelClose is false
+  B: violated leanhunter: SeqConcChannelClose is false
 == k012
   A: inconclusive race_not_observed model=panic:data_race havoc=22
      havoc x22 schedule: schedule
@@ -68,7 +68,7 @@
   B: violated fuzz: elapsed: 3s, execs: 17 (6/sec), new interesting: 6 (total: 6)
 == k016
   A: no counterexample; proof=-; random: none in 2000 trials (2000 out of fuel, 0 moot/stuck); exhaustive: skipped (domain too large: 4.63e+09 > 300000); mutation: no mutant of the code under test fails the spec (24 tried): it checks
-  B: violated countersign: SeqConcAppendSeries is false
+  B: violated leanhunter: SeqConcAppendSeries is false
 == k017
   A: confirmed  model=panic:data_race havoc=141
      havoc x135 schedule: schedule
@@ -92,7 +92,7 @@
      assume SeqConcReconnectClose: call bufio.NewWriter: assumed a pointer to a fresh bufio.Writer with havoc fields (not modelled)
      assume Reconnect: call to t35 ignored (no result, effects not modelled)
      assume a call through a function value the model does not know: its effects are not modelled
-  B: violated countersign: SeqConcReconnectClose is false
+  B: violated leanhunter: SeqConcReconnectClose is false
 == k030
   A: confirmed  model=panic:data_race havoc=17
      havoc x17 schedule: schedule
@@ -128,7 +128,7 @@
      assume NewInternalPrinter: call github.com/cockroachdb/redact/internal.newPrinter: assumed a pointer to a fresh github.com/cockroachdb/redact/inter
      assume DoPrintf: call to (*github.com/cockroachdb/redact/internal.pp).doPrintf ignored (no result, effects not modelled)
      note the model chose the results of calls it does not model: github.com/cockroachdb/redact/internal.newPrinter, github.com/cockroachdb/redact/internal.GetState, gith
-  B: violated countersign: SeqConcProviderSync is false
+  B: violated leanhunter: SeqConcProviderSync is false
 == k039
   A: spurious oracle_holds_in_real_run model=ok:false havoc=22
      havoc x17 schedule: schedule
@@ -137,7 +137,7 @@
      havoc x1 unmodeled-call: AwaitAndTransition: call (*sync/atomic.Uint32).CompareAndSwap
      assume NewConnStateMachine: call container/list.New: assumed a pointer to a fresh container/list.List with havoc fields (not modelled)
      note the model chose the results of calls it does not model: container/list.New, (*sync/atomic.Uint32).CompareAndSwap, (*container/list.List).Len; a choice Go does n
-  B: violated countersign: SeqConcConnStateAwait is false
+  B: violated leanhunter: SeqConcConnStateAwait is false
 == k042
   A: no counterexample; proof=-; random: none in 2000 trials (1005 out of fuel, 0 moot/stuck); spec checked 995, vacuous 0 []; exhaustive: no certificate, 278 inputs ran out of fuel; mutation: no mutant of the code under test fails t
   B: violated fuzz: elapsed: 12s, execs: 625 (41/sec), new interesting: 14 (total: 14)
@@ -165,7 +165,7 @@
      assume Open: call github.com/creack/pty.open #0: assumed a pointer to a fresh os.File with havoc fields (not modelled)
      assume Open: call github.com/creack/pty.open #1: assumed a pointer to a fresh os.File with havoc fields (not modelled)
      note the model chose the results of calls it does not model: os/exec.Command, github.com/creack/pty.open, (*os/exec.Cmd).Start, (*os.File).Close, (*os.Process).Wait 
-  B: violated countersign: SeqConcExpectFailFast is false
+  B: violated leanhunter: SeqConcExpectFailFast is false
 == k047
   A: confirmed  model=panic:deadlock havoc=15
      havoc x15 schedule: schedule

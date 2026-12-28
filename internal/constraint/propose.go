@@ -9,8 +9,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/geninst"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/geninst"
 )
 
 var nonIdent = regexp.MustCompile(`[^A-Za-z0-9_]`)

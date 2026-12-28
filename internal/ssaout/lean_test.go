@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/ir"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/ir"
 )
 
 // bigProg has n functions of about 1 KB of model text each.
@@ -39,7 +39,7 @@ func TestPrintPartsSmall(t *testing.T) {
 // module imports them all and defines the program.
 func TestPrintPartsLarge(t *testing.T) {
 	p := bigProg(6000)
-	const m = "Countersign.Generated.gossa.example_com_big"
+	const m = "LeanHunter.Generated.gossa.example_com_big"
 	main, parts := PrintParts(p, m)
 	if len(parts) < 3 {
 		t.Fatalf("got %d parts, want at least 3", len(parts))
@@ -49,7 +49,7 @@ func TestPrintPartsLarge(t *testing.T) {
 		if len(part) > partBytes+4096 {
 			t.Errorf("part %d is %d bytes", i, len(part))
 		}
-		want := "import Countersign.Dialect.GoSSA\n"
+		want := "import LeanHunter.Dialect.GoSSA\n"
 		if i > 0 {
 			want = "import " + PartModule(m, 0) + "\n"
 		}
@@ -106,11 +106,11 @@ func TestEmitParts(t *testing.T) {
 	if got := fmt.Sprintf("%x", h.Sum(nil)); got != r.LeanSHA256 {
 		t.Errorf("hash %s, recorded %s", got, r.LeanSHA256)
 	}
-	reg, err := os.ReadFile(filepath.Join(leanDir, "Countersign", "Generated", "Registry.lean"))
+	reg, err := os.ReadFile(filepath.Join(leanDir, "LeanHunter", "Generated", "Registry.lean"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(reg), "Countersign.Generated.gossa.example_com_big.jsonTable") {
+	if !strings.Contains(string(reg), "LeanHunter.Generated.gossa.example_com_big.jsonTable") {
 		t.Errorf("registry misses the split model's table:\n%s", reg)
 	}
 	r, err = Emit(bigProg(5), leanDir, ws, "example.com/big")
@@ -120,7 +120,7 @@ func TestEmitParts(t *testing.T) {
 	if len(r.LeanParts) != 0 {
 		t.Errorf("small model has parts %v", r.LeanParts)
 	}
-	if _, err := os.Stat(filepath.Join(leanDir, "Countersign", "Generated", "gossa", "example_com_big")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(leanDir, "LeanHunter", "Generated", "gossa", "example_com_big")); !os.IsNotExist(err) {
 		t.Errorf("old part directory left behind (%v)", err)
 	}
 }

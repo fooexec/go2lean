@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 WS=${1:?workspace}
 JOBS=${2:-2}
 mkdir -p "$WS"
-go build -o "$WS/csn" ./cmd/countersign
+go build -o "$WS/lht" ./cmd/leanhunter
 go list std | grep -vE '^(cmd/|vendor/)|(^|/)internal(/|$)|^runtime|^syscall|^unsafe$|^plugin$' > "$WS/packages.txt"
 compile() {
   d="$WS/pkgs/${1//\//_}"
@@ -18,7 +18,7 @@ compile() {
   rm -rf "$d"; mkdir -p "$d"
   s=$(date +%s)
   rc=0
-  timeout 600 "$WS/csn" compile -deps -workspace "$d/ws" "$1" > "$d/log" 2>&1 || rc=$?
+  timeout 600 "$WS/lht" compile -deps -workspace "$d/ws" "$1" > "$d/log" 2>&1 || rc=$?
   echo "$1 $rc $(( $(date +%s) - s ))" > "$d/done"
   rm -rf "$d/ws/lean"
 }

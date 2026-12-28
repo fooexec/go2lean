@@ -8,16 +8,16 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/fuzzexport"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/fuzzexport"
 )
 
-const systemPrompt = `You are the property-proposal agent of countersign, a tool that finds bugs in Go
+const systemPrompt = `You are the property-proposal agent of leanhunter, a tool that finds bugs in Go
 functions by translating them into a Lean model, searching the model for
 counterexamples, and verifying each counterexample with a real Go test.
 
 Your job: write *spec-in-Go* functions for the modelled functions of a package.
-A spec is an executable oracle. countersign compiles it into the model with the same
+A spec is an executable oracle. leanhunter compiles it into the model with the same
 pipeline as the function it specifies, searches for inputs where the function's
 result makes the spec return false, and then runs the real Go code on those
 inputs. A spec that returns false on a real run is a confirmed bug.
@@ -30,10 +30,10 @@ Rules for a spec function:
 - For a method T.M (value or pointer receiver), the target is written T.M in
   the marker, the spec is named SpecTM<Suffix>, and its parameters start with
   the receiver (same type as the method's receiver) before M's parameters.
-- The marker line // countersign:spec <Target> is part of the doc comment of EACH
+- The marker line // leanhunter:spec <Target> is part of the doc comment of EACH
   spec function: directly above its func line, no blank line in between. Example:
 
-      // countersign:spec Clamp
+      // leanhunter:spec Clamp
       // SpecClampInRange: the result lies within [lo, hi] whenever lo <= hi.
       func SpecClampInRange(v, lo, hi int, ret int) bool {
           if lo > hi {
@@ -71,9 +71,9 @@ Sequence specs: some properties are about a sequence of calls, not one
 call (a stream converter that must end up emitting the whole message, an
 invariant that must hold after every event, a state machine that must never
 reach a bad state). Write them as a sequence spec:
-- Marker: // countersign:sequence <Target> in the doc comment, where Target is
+- Marker: // leanhunter:sequence <Target> in the doc comment, where Target is
   the function or method the spec drives (for example
-  // countersign:sequence streamState.processEvent).
+  // leanhunter:sequence streamState.processEvent).
 - Signature: free. Take the events as a slice of a small struct or of
   integers (plus any other input you need), build the state the way the
   package does, call Target once per event, and return bool.
@@ -86,7 +86,7 @@ reach a bad state). Write them as a sequence spec:
   sequence of up to 3 events over the constants of the code; a false
   verdict is replayed in Go with the same sequence.
 
-      // countersign:sequence Converter.Process
+      // leanhunter:sequence Converter.Process
       // SeqComplete: every byte received is in the message when the stream ends.
       func SeqComplete(events []Event) bool {
           var c Converter
@@ -153,10 +153,10 @@ How to write a spec that finds bugs rather than one that passes:
   fallback path with a struct literal.
 
 Output exactly one fenced Go code block containing the complete contents of a
-file named countersign_specs_test.go, starting with the package clause of the
+file named leanhunter_specs_test.go, starting with the package clause of the
 target package. Outside the block, at most a few short lines of rationale.`
 
-const reportPrompt = `You are the reporting agent of countersign. You will get the package source, the
+const reportPrompt = `You are the reporting agent of leanhunter. You will get the package source, the
 properties that were checked and the verdicts the pipeline produced. Write a
 concise Markdown report for the package's maintainers, grounded in the source
 (point at the actual line that is wrong, not a guess):
@@ -173,11 +173,11 @@ concise Markdown report for the package's maintainers, grounded in the source
    Say so, and restate such specs so that they constrain the result.
 
 Suggested fixes to the package belong in prose or in a Go block that contains
-no "countersign:spec" or "countersign:sequence" comment.
+no "leanhunter:spec" or "leanhunter:sequence" comment.
 
 If some spec should be restated, you may also output one fenced Go code block
-with a revised countersign_specs_test.go; the pipeline will run it again. It is
-recognised by its "countersign:spec" and "countersign:sequence" comments. The file must follow the same
+with a revised leanhunter_specs_test.go; the pipeline will run it again. It is
+recognised by its "leanhunter:spec" and "leanhunter:sequence" comments. The file must follow the same
 rules as before: the package clause of the target package (given below),
 imports only for the types in spec signatures, spec functions only, never a
 copy of a package function, plain ASCII, inside the modelled subset. Omit
@@ -191,14 +191,14 @@ var goBlock = regexp.MustCompile("(?ms)^[ \\t]*```go[ \\t]*$\\n(.*?)\\n[ \\t]*``
 // goFence matches the opening fence of a Go block.
 var goFence = regexp.MustCompile("(?m)^[ \\t]*```go[ \\t]*$\\n")
 
-// hasMarker says whether Go text carries a spec marker (countersign:spec or
-// countersign:sequence): such a block is the spec file.
+// hasMarker says whether Go text carries a spec marker (leanhunter:spec or
+// leanhunter:sequence): such a block is the spec file.
 func hasMarker(s string) bool {
-	return strings.Contains(s, "countersign:spec") || strings.Contains(s, "countersign:sequence")
+	return strings.Contains(s, "leanhunter:spec") || strings.Contains(s, "leanhunter:sequence")
 }
 
 // extractGo returns the spec file in a response: the last fenced Go block
-// that carries a countersign:spec comment, so that fix suggestions in other Go
+// that carries a leanhunter:spec comment, so that fix suggestions in other Go
 // blocks are not mistaken for it. Without such a block it falls back to the
 // first Go block; "" when there is none. A spec block cut off at the end of
 // the response keeps its complete top-level declarations.
@@ -323,9 +323,9 @@ func proposePrompt(pkgPath, pkgName, source string, r *contract.ModelReport) str
 
 Source:
 %s
-Model report (which functions countersign could model, and how):
+Model report (which functions leanhunter could model, and how):
 %s
-Write countersign_specs_test.go for this package.`, pkgPath, pkgName, fence(source), reportSummary(r))
+Write leanhunter_specs_test.go for this package.`, pkgPath, pkgName, fence(source), reportSummary(r))
 }
 
 // guidanceSection appends the user's guidance (bug classes seen in the
@@ -346,7 +346,7 @@ func reportUserPrompt(pkgPath, pkgName, source, spec, verdicts string) string {
 
 Source:
 %s
-The spec file that was checked (countersign_specs_test.go; a revision replaces it
+The spec file that was checked (leanhunter_specs_test.go; a revision replaces it
 whole, so keep the specs that should stay):
 %s
 %s`, pkgPath, pkgName, fence(source), fence(spec), verdicts)
@@ -365,7 +365,7 @@ func normalizeSpec(spec, pkgName string) string {
 
 func repairPrompt(issues []string, previous string) string {
 	var b strings.Builder
-	b.WriteString("Your previous countersign_specs_test.go could not be fully modelled:\n")
+	b.WriteString("Your previous leanhunter_specs_test.go could not be fully modelled:\n")
 	for _, is := range issues {
 		fmt.Fprintf(&b, "- %s\n", is)
 	}
@@ -376,7 +376,7 @@ func repairPrompt(issues []string, previous string) string {
 // seedRepairPrompt sends specs back that fail on the fuzzer's seed input.
 func seedRepairPrompt(bad []fuzzexport.Result, previous string) string {
 	var b strings.Builder
-	b.WriteString("These specs of your previous countersign_specs_test.go are false on the fuzzer's seed input (the zero value of every parameter: empty strings, empty slices, 0), before any search:\n")
+	b.WriteString("These specs of your previous leanhunter_specs_test.go are false on the fuzzer's seed input (the zero value of every parameter: empty strings, empty slices, 0), before any search:\n")
 	for _, r := range bad {
 		fmt.Fprintf(&b, "- %s: %s\n", r.Fuzz, strings.TrimSpace(r.Message))
 	}

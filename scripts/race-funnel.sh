@@ -9,8 +9,8 @@
 # confirming it only when no lock is held on every path reaching the
 # write -- the precise step that drops this stage's false positives. The
 # analysis itself is internal/frontend/llvm.CheckWrites
-# (internal/frontend/llvm/lockdom.go), reachable as `countersign lockdom`
-# (cmd/countersign/lockdom.go). RACE_FUNNEL_CONFIRM=1 runs it on each
+# (internal/frontend/llvm/lockdom.go), reachable as `leanhunter lockdom`
+# (cmd/leanhunter/lockdom.go). RACE_FUNNEL_CONFIRM=1 runs it on each
 # CANDIDATE here. By default the flagged file is compiled alone with
 # plain clang, which confirms a candidate whose file compiles standalone
 # (every example under examples/llvm/race, or a driver copied out under
@@ -22,10 +22,10 @@
 # target
 # to make -- bypassing the obj-$(CONFIG) gating but still using the
 # tree's generated headers and config -- then re-run the exact command
-# kbuild recorded with -emit-llvm at -O0 -g (`countersign lockdom -kbuild`).
+# kbuild recorded with -emit-llvm at -O0 -g (`leanhunter lockdom -kbuild`).
 # A file that fails to compile either way is reported unconfirmed, not
 # dropped: stage 1's own candidate still stands.
-# COUNTERSIGN_LLVM_TAGS overrides the countersign build tags used by
+# LEANHUNTER_LLVM_TAGS overrides the leanhunter build tags used by
 # RACE_FUNNEL_CONFIRM (llvm18), as in scripts/llvm-regress.sh: set it to
 # "byollvm llvm18" with CGO flags for a static LLVM install that is not
 # found through llvm-config.
@@ -52,14 +52,14 @@ JOBS=${RACE_FUNNEL_JOBS:-$(nproc 2>/dev/null || echo 1)}
 WRITE_RULE=scripts/race-funnel-unguarded-write.cocci
 LOCKED_RULE=scripts/race-funnel-locked-field.cocci
 
-COUNTERSIGN_BIN=""
+LEANHUNTER_BIN=""
 if [ -n "${RACE_FUNNEL_CONFIRM:-}" ]; then
-  command -v go >/dev/null || { echo "race-funnel: RACE_FUNNEL_CONFIRM needs Go to build countersign" >&2; exit 1; }
-  COUNTERSIGN_TMP=$(mktemp -d)
-  trap 'rm -rf "$COUNTERSIGN_TMP"' EXIT
-  COUNTERSIGN_BIN="$COUNTERSIGN_TMP/countersign"
-  go build -tags "${COUNTERSIGN_LLVM_TAGS:-llvm18}" -o "$COUNTERSIGN_BIN" ./cmd/countersign \
-    || { echo "race-funnel: building countersign -tags ${COUNTERSIGN_LLVM_TAGS:-llvm18} failed" >&2; exit 1; }
+  command -v go >/dev/null || { echo "race-funnel: RACE_FUNNEL_CONFIRM needs Go to build leanhunter" >&2; exit 1; }
+  LEANHUNTER_TMP=$(mktemp -d)
+  trap 'rm -rf "$LEANHUNTER_TMP"' EXIT
+  LEANHUNTER_BIN="$LEANHUNTER_TMP/leanhunter"
+  go build -tags "${LEANHUNTER_LLVM_TAGS:-llvm18}" -o "$LEANHUNTER_BIN" ./cmd/leanhunter \
+    || { echo "race-funnel: building leanhunter -tags ${LEANHUNTER_LLVM_TAGS:-llvm18} failed" >&2; exit 1; }
 fi
 
 targets=()
@@ -122,15 +122,15 @@ while IFS= read -r line; do
   found=1
   echo "CANDIDATE: unguarded write at $loc (field=$field)"
   echo "$matches" | sed 's/^LOCKED /  racing locked access at /'
-  if [ -n "$COUNTERSIGN_BIN" ]; then
+  if [ -n "$LEANHUNTER_BIN" ]; then
     wline=${loc##*:}
     lockdom_args=(lockdom -query "$wfile:$wline:$field")
     # A real kernel file needs kbuild's generated headers; #395's path
     # asks make for the file's own .o target and re-runs the recorded
-    # command with -emit-llvm (countersign lockdom -kbuild).
+    # command with -emit-llvm (leanhunter lockdom -kbuild).
     [ -n "${RACE_FUNNEL_KBUILD:-}" ] && lockdom_args+=(-kbuild "$RACE_FUNNEL_KBUILD")
     lockdom_args+=("$wfile")
-    if verdict=$("$COUNTERSIGN_BIN" "${lockdom_args[@]}" 2>&1); then
+    if verdict=$("$LEANHUNTER_BIN" "${lockdom_args[@]}" 2>&1); then
       echo "  stage 2: $verdict"
     else
       echo "  stage 2: unconfirmed ($(echo "$verdict" | tail -1))"

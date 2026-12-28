@@ -1,6 +1,6 @@
 # Symbolic execution (2026-11-21)
 
-`countersign symexec` ([usage](../usage.md#symbolic-execution)) is a bounded
+`leanhunter symexec` ([usage](../usage.md#symbolic-execution)) is a bounded
 symbolic executor for Go functions over `go/ssa`, with Z3 as the solver. It
 exists because the engines of the search stage run concrete inputs: a random
 search with mined constants, an exhaustive search over small domains, and
@@ -29,7 +29,7 @@ the kind occurs in real code.
 | engine | found | time |
 |---|---|---|
 | Go's fuzzer, 25 s per function | 6 of 12 (B02, B03, B08, B09, B11, B12) | 5 min |
-| countersign `run` (random with mined constants, exhaustive, mutation), 20 s per property | 2 of 12 (B04, B10) | 4 min |
+| leanhunter `run` (random with mined constants, exhaustive, mutation), 20 s per property | 2 of 12 (B04, B10) | 4 min |
 | the two together | 8 of 12 | |
 | `symexec` | 12 of 12, each reproduced on the real code | about 1 s per function |
 
@@ -114,8 +114,8 @@ support, and calls into the runtime and the standard library. What it costs is
 the setup (Ghidra 11.3.1, pyhidra, GDB with ptrace, binutils headers, `libz3`,
 a Rust build) and minutes per target.
 
-`countersign zorya run -dir <checkout> -ghidra <dir> <binary>` runs it and runs
-the binary on every report (`countersign zorya replay` does the replay for a
+`leanhunter zorya run -dir <checkout> -ghidra <dir> <binary>` runs it and runs
+the binary on every report (`leanhunter zorya replay` does the replay for a
 results file you already have): a report is `PANICS`, `does not panic`, or
 `not replayed` when the input needs a zero byte. To run it by hand: build Zorya (`make -C external/pcode-generator all`, then
 `cargo build --release` with `binutils-dev libz3-dev clang`), unpack Ghidra,

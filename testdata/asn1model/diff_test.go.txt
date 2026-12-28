@@ -12,7 +12,7 @@ import (
 func check[T any](t *testing.T, in []byte, params string) bool {
 	var a, b T
 	ra, ea := asn1.UnmarshalWithParams(in, &a, params)
-	rb, eb := countersignASN1UnmarshalWithParams(in, &b, params)
+	rb, eb := leanhunterASN1UnmarshalWithParams(in, &b, params)
 	if (ea == nil) != (eb == nil) {
 		t.Fatalf("%T %q: on %x encoding/asn1 says %v, the generated decoder %v", a, params, in, ea, eb)
 	}

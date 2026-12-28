@@ -17,7 +17,7 @@ func Clamp(v, lo, hi int) int {
 
 // SpecClamp: for lo <= hi the result lies in [lo, hi].
 //
-// countersign:spec Clamp
+// leanhunter:spec Clamp
 func SpecClamp(v, lo, hi int, ret int) bool {
 	if lo > hi {
 		return true
@@ -34,7 +34,7 @@ func ClampAll(xs []int, lo, hi int) {
 
 // SpecClampAll: for lo <= hi every element ends in [lo, hi].
 //
-// countersign:spec ClampAll
+// leanhunter:spec ClampAll
 func SpecClampAll(xs []int, lo, hi int) bool {
 	if lo > hi {
 		return true
@@ -73,7 +73,7 @@ func BubbleSort(a []int) {
 
 // SpecBubbleSortSorted: the slice ends sorted.
 //
-// countersign:spec BubbleSort
+// leanhunter:spec BubbleSort
 func SpecBubbleSortSorted(a []int) bool {
 	for i := 1; i < len(a); i++ {
 		if a[i-1] > a[i] {

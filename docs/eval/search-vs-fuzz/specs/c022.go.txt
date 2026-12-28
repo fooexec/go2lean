@@ -1,6 +1,6 @@
 package language
 
-// countersign:sequence CanonType.Canonicalize
+// leanhunter:sequence CanonType.Canonicalize
 // SeqCanonicalizeDoc: "Canonicalize returns the canonicalized equivalent of
 // the tag", and c.Parse's doc: "The resulting tag is canonicalized using the
 // canonicalization type c." So canonicalizing a raw parse with c gives what

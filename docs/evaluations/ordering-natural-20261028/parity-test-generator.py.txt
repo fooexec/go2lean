@@ -1,6 +1,6 @@
 from pathlib import Path
 import json, hashlib, collections
-p=Path('/tmp/countersign-order-eval-20261028')
+p=Path('/tmp/leanhunter-order-eval-20261028')
 rows=[json.loads(s) for s in (p/'parity-model.jsonl').read_text().splitlines()]
 assert len(rows)==2000
 counts=collections.Counter(r['outcome'].rsplit('.',1)[-1] for r in rows)
@@ -9,7 +9,7 @@ assert all(r['model_output']['res']=='ok' and r['havoc_reads']==0 and not r['ass
 assert next(r['trial'] for r in rows if r['outcome'].endswith('.violated'))==695
 s='''package natural
 import ("fmt";"testing")
-func TestCountersignExternalParity(t *testing.T) {
+func TestLeanHunterExternalParity(t *testing.T) {
  cases:=[]struct{a,b,c string; want [5]int; holds bool}{
 '''
 for i,r in enumerate(rows):
@@ -19,13 +19,13 @@ for i,r in enumerate(rows):
  expected=r['model_output']['value'];assert len(expected)==5
  s+='{'+','.join(json.dumps(v) for v in values)+',[5]int{'+','.join(str(int(v)) for v in expected)+'},'+str(r['outcome'].endswith('.holds')).lower()+'},\n'
 s+='''}
- for i,c:=range cases { aa,ab,ba,bc,ac:=countersignBuiltinCompareOrderV1(c.a,c.b,c.c); got:=[5]int{aa,ab,ba,bc,ac}; if got!=c.want {t.Fatalf("trial %d model/Go return mismatch: got %v want %v",i,got,c.want)}; holds:=countersignSpecCompareOrderV1(c.a,c.b,c.c,aa,ab,ba,bc,ac); if holds!=c.holds {t.Fatalf("trial %d oracle mismatch",i)} }
- fmt.Println("COUNTERSIGN_PARITY_RESULT matched=2000 mismatched=0 panics=0")
+ for i,c:=range cases { aa,ab,ba,bc,ac:=leanhunterBuiltinCompareOrderV1(c.a,c.b,c.c); got:=[5]int{aa,ab,ba,bc,ac}; if got!=c.want {t.Fatalf("trial %d model/Go return mismatch: got %v want %v",i,got,c.want)}; holds:=leanhunterSpecCompareOrderV1(c.a,c.b,c.c,aa,ab,ba,bc,ac); if holds!=c.holds {t.Fatalf("trial %d oracle mismatch",i)} }
+ fmt.Println("LEANHUNTER_PARITY_RESULT matched=2000 mismatched=0 panics=0")
 }
 '''
 (p/'parity-generated_test.go').write_text(s)
-helper=p/'detached-bundle/support/zz_countersign_builtin_compare_order.go'
-ov={'Replace':{str(p/'detached-target/zz_countersign_parity_test.go'):str(p/'parity-generated_test.go'),str(p/'detached-target/zz_countersign_builtin_compare_order.go'):str(helper)}}
+helper=p/'detached-bundle/support/zz_leanhunter_builtin_compare_order.go'
+ov={'Replace':{str(p/'detached-target/zz_leanhunter_parity_test.go'):str(p/'parity-generated_test.go'),str(p/'detached-target/zz_leanhunter_builtin_compare_order.go'):str(helper)}}
 (p/'parity-overlay.json').write_text(json.dumps(ov))
 summary={'target_revision':'83eecaf9a40d7c4212e4518531111204418a4077','seed':42,'trials':2000,'first_violated_trial':695,'outcomes':dict(counts),'havoc_reads':0,'assumptions':0,'stuck':0,'out_of_fuel':0,'oracle_completed':2000,'ascii_only_inputs':True,'model_jsonl_sha256':hashlib.sha256((p/'parity-model.jsonl').read_bytes()).hexdigest(),'generated_test_sha256':hashlib.sha256(s.encode()).hexdigest(),'status':'model-side-preconditions-checked-not-yet-Go-verified'}
 (p/'parity-summary.json').write_text(json.dumps(summary,indent=2)+'\n')

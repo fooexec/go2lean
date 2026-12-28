@@ -13,7 +13,7 @@
  * flag this write as a candidate at all (its Coccinelle rule only
  * matches an unlock() followed by a write in the *same* function;
  * here the unguarded writer never locks anything, in a function of
- * its own -- tracked as #408), so this only exercises countersign
+ * its own -- tracked as #408), so this only exercises leanhunter
  * lockdom (stage 2) directly, not the end-to-end funnel. Not under
  * examples/llvm/race/*.c: this directory is outside
  * scripts/llvm-regress.sh's glob, on purpose, same as
@@ -21,7 +21,7 @@
  * its own golden entry for no benefit this static check doesn't
  * already give.
  */
-#include "../csn_kernel.h"
+#include "../lht_kernel.h"
 
 struct timer_base {
   spinlock_t lock;
@@ -61,13 +61,13 @@ static void *checker(void *arg) {
 }
 
 int main(void) {
-  csn_thread_t a, b;
+  lht_thread_t a, b;
 
   spin_lock_init(&base.lock);
   base.running_timer = &dummy_timer;
-  csn_thread_create(&a, expirer, 0);
-  csn_thread_create(&b, checker, 0);
-  csn_thread_join(&a);
-  csn_thread_join(&b);
+  lht_thread_create(&a, expirer, 0);
+  lht_thread_create(&b, checker, 0);
+  lht_thread_join(&a);
+  lht_thread_join(&b);
   return base.running_timer != NULL;
 }

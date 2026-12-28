@@ -1,4 +1,4 @@
-// Package alias is a ground-truth example for countersign's heap model: writes
+// Package alias is a ground-truth example for leanhunter's heap model: writes
 // through slices and pointers, with the bugs visible only in the mutated
 // arguments.
 package alias
@@ -25,7 +25,7 @@ func Deposit(a *Account, amt int) bool {
 
 // SpecDepositWithinLimit: a successful deposit leaves Balance within Limit.
 //
-// countersign:spec Deposit
+// leanhunter:spec Deposit
 func SpecDepositWithinLimit(a *Account, amt int, ret bool) bool {
 	if !ret {
 		return true
@@ -42,7 +42,7 @@ func Fill(xs []int, v int) {
 
 // SpecFillLast: after Fill, the last element holds v.
 //
-// countersign:spec Fill
+// leanhunter:spec Fill
 func SpecFillLast(xs []int, v int) bool {
 	if len(xs) == 0 {
 		return true
@@ -69,7 +69,7 @@ func (a *Account) Withdraw(amt int) bool {
 
 // SpecAccountWithdrawNeverGrows: a withdrawal never increases the balance.
 //
-// countersign:spec Account.Withdraw
+// leanhunter:spec Account.Withdraw
 func SpecAccountWithdrawNeverGrows(a *Account, amt int, ret bool) bool {
 	if a == nil || !ret {
 		return true

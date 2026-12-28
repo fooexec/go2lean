@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
-  <title id="title">countersign — Code in. Evidence out.</title>
+  <title id="title">leanhunter — Code in. Evidence out.</title>
   <desc id="desc">Model Go and C functions in Lean, search for counterexamples, then replay them as real code: go test for Go, a sanitized C program for C. A research prototype for finding bugs.</desc>
   <!-- Shared with how-it-works.svg: warm paper, sage, terracotta, slate blue. -->
   <rect width="1200" height="440" rx="12" fill="#f8f5ef"/>
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif">
     <rect x="48" y="38" width="276" height="30" rx="15" fill="#e3e7d9"/>
     <text x="64" y="59" fill="#53654c" font-size="13" font-weight="600" letter-spacing="1.5">GO + C + LEAN 4 / BUG FINDER</text>
-    <text x="44" y="150" font-size="78" font-weight="750" letter-spacing="-4" fill="#43594c">go<tspan fill="#ac644a">2</tspan>lean</text>
+    <text x="44" y="150" font-size="78" font-weight="750" letter-spacing="-4" fill="#43594c">lean<tspan fill="#ac644a">hunter</tspan></text>
     <text x="48" y="207" fill="#43594c" font-family="Georgia, 'Times New Roman', serif" font-size="34" letter-spacing="-.7">Code in. Evidence out.</text>
     <text x="48" y="249" fill="#6d6f63" font-size="20">Model the code. Find a counterexample.</text>
     <text x="48" y="278" fill="#6d6f63" font-size="20">Let real execution decide.</text>

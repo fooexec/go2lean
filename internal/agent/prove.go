@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/prover"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/prover"
 )
 
 // ProveOptions configure the proof agent.
@@ -27,11 +27,11 @@ type ProveOptions struct {
 	LeanTools bool
 }
 
-const proveSystem = `You are the proof agent of countersign, which translates Go functions into a
+const proveSystem = `You are the proof agent of leanhunter, which translates Go functions into a
 deep embedding in Lean 4 (v4.35, core and Std only: no Mathlib) and proves
 functional properties of them over that model.
 
-countersign has stated a theorem: the contract of one Go function, in the form
+leanhunter has stated a theorem: the contract of one Go function, in the form
 wpFun prog orc hv <id> [args] (fun ret s' => s'.assumed = #[] ∧ <postcondition>) s,
 for every memory oracle orc and havoc function hv giving each site a
 value of its Go type (h_hv : HavocTyped prog.havocWidths hv: the values the
@@ -73,7 +73,7 @@ Rules: the statement is fixed and not yours to write or restate. Never use
 sorry, admit, axiom, native_decide, macros, notation, syntax extensions,
 namespace or section commands, or anything that runs code at elaboration.
 A judge checks the result apart from your text: it holds the theorem to
-the statement countersign wrote, allows no axiom but propext,
+the statement leanhunter wrote, allows no axiom but propext,
 Classical.choice and Quot.sound, and replays the proof in Lean's kernel
 and independent checkers; your Lean runs in a sandbox. Prefer small lemmas in the
 prelude over one long proof. When Lean's errors come back, fix the cause;
@@ -309,7 +309,7 @@ func provePrompt(library, model string, fid int, fn, statement string, contracts
 	b.WriteString(ModelExcerpt(model, fid))
 	fmt.Fprintf(&b, "```\n\n# Your goal\n\nThe function is %s, f%d in the model (lookup equation prog_f%d : prog.funcs[%d]? = some f%d, already stated). ", fn, fid, fid, fid, fid)
 	b.WriteString("In the file, `prog` is in scope, ")
-	b.WriteString("with `open Countersign.SSA Countersign.GoSSA Countersign.GoSSA.WP` and the model's namespace. The theorem:\n\n```lean\n")
+	b.WriteString("with `open LeanHunter.SSA LeanHunter.GoSSA LeanHunter.GoSSA.WP` and the model's namespace. The theorem:\n\n```lean\n")
 	b.WriteString(statement)
 	b.WriteString("\n```\n")
 	if len(contracts) > 0 {

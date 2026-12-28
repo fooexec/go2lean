@@ -11,11 +11,11 @@ set -e
 cd "$(dirname "$0")/.."
 WS=${1:?workspace}
 rm -rf "$WS"; mkdir -p "$WS"
-go build -o "$WS/csn" ./cmd/countersign
+go build -o "$WS/lht" ./cmd/leanhunter
 PROVE=${PROVE:-1}
 prove=true; [ "$PROVE" = 0 ] && prove=false
-"$WS/csn" run -deps -unexported -budget 0 -prove=$prove -workspace "$WS" ./examples/... > "$WS/run.log" 2>&1 || {
-  tail -40 "$WS/run.log"; echo "regress: countersign run failed (log: $WS/run.log)"; exit 1; }
+"$WS/lht" run -deps -unexported -budget 0 -prove=$prove -workspace "$WS" ./examples/... > "$WS/run.log" 2>&1 || {
+  tail -40 "$WS/run.log"; echo "regress: leanhunter run failed (log: $WS/run.log)"; exit 1; }
 python3 - "$WS" > "$WS/outcomes.txt" <<'EOF'
 import glob, json, os, sys
 ws = sys.argv[1]
@@ -32,7 +32,7 @@ muts = load("mutations")
 for p in sorted(out):
     m = muts.get(p)
     mut = f" mut={m['killed']}/{m['tried']}" if m else ""
-    print(out[p] + mut, p.removeprefix("p_github_com_fooexec_countersign_examples_"))
+    print(out[p] + mut, p.removeprefix("p_github_com_fooexec_leanhunter_examples_"))
 EOF
 GOLDEN=testdata/regress/examples.golden
 EXPECTED=$GOLDEN

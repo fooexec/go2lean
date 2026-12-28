@@ -1,7 +1,7 @@
 // Package stream assembles a stream of events into one message, the way an
 // SSE adapter assembles a chat completion from content-block events. Its
 // properties are about sequences of calls, not one call: they are written as
-// countersign:sequence specs, which drive the converter over an input event
+// leanhunter:sequence specs, which drive the converter over an input event
 // sequence and check a condition after every step ("always") and at the end
 // of the stream ("eventually", for a finite stream: when it ends).
 package stream
@@ -67,7 +67,7 @@ func (c *Converter) Finish() []int {
 // the assembled message when the stream ends. Violated by Start, Delta,
 // Start, ...: the first block's text is lost.
 //
-// countersign:sequence Converter.Process
+// leanhunter:sequence Converter.Process
 func SeqComplete(events []Event) bool {
 	var c Converter
 	for _, e := range events {
@@ -83,7 +83,7 @@ func SeqComplete(events []Event) bool {
 // SeqBounded: after every event, the open block holds no more than was
 // received, and no block is negative. Holds.
 //
-// countersign:sequence Converter.Process
+// leanhunter:sequence Converter.Process
 func SeqBounded(events []Event) bool {
 	var c Converter
 	for _, e := range events {

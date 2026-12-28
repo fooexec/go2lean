@@ -1,4 +1,4 @@
-// Package llvmhunt runs countersign on C and LLVM IR: the LLVM frontend writes a
+// Package llvmhunt runs leanhunter on C and LLVM IR: the LLVM frontend writes a
 // model of every defined function (M1), lean-llvm's search driver looks for
 // inputs on which a function has undefined behaviour (M2), and each
 // counterexample is replayed as a C program built with AddressSanitizer and
@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/fooexec/countersign/internal/contract"
-	llvmfe "github.com/fooexec/countersign/internal/frontend/llvm"
-	"github.com/fooexec/countersign/internal/sandbox"
+	"github.com/fooexec/leanhunter/internal/contract"
+	llvmfe "github.com/fooexec/leanhunter/internal/frontend/llvm"
+	"github.com/fooexec/leanhunter/internal/sandbox"
 )
 
 // Options configure the search.
@@ -109,7 +109,7 @@ func (o Options) libObjects(work string, fuzzer bool) ([]string, error) {
 	for i, src := range o.Lib {
 		obj := filepath.Join(dir, fmt.Sprintf("%03d_%s.o", i, strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))))
 		if _, err := os.Stat(obj); err != nil {
-			args := append(append(append([]string{"-g", "-O1", "-DCSN_REPLAY", "-fno-omit-frame-pointer", "-w", "-c"}, san...), o.CFlags...), src, "-o", obj)
+			args := append(append(append([]string{"-g", "-O1", "-DLHT_REPLAY", "-fno-omit-frame-pointer", "-w", "-c"}, san...), o.CFlags...), src, "-o", obj)
 			if out, err := exec.Command("clang", args...).CombinedOutput(); err != nil {
 				return nil, fmt.Errorf("clang %s: %v\n%s", src, err, firstLine(string(out)))
 			}
@@ -275,7 +275,7 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 			return fmt.Errorf("lake build (lean-llvm): %v\n%s", err, out)
 		}
 	}
-	if out, err := lake(leanDir, "build", "countersign-llvm-search"); err != nil {
+	if out, err := lake(leanDir, "build", "leanhunter-llvm-search"); err != nil {
 		return fmt.Errorf("lake build: %v\n%s", err, out)
 	}
 	// A concurrent program (it calls the concurrency shim) first runs in
@@ -484,7 +484,7 @@ type concResult struct {
 	// Exhaust: what the exhaustive schedule search did (#471), when it ran.
 	Exhaust *concExhaust `json:"exhaust"`
 	// Serial: the outcomes of the threads run one at a time in every order,
-	// when the model marks values with csn_serial_result (#472); SerialOff
+	// when the model marks values with lht_serial_result (#472); SerialOff
 	// why it marks values but has no oracle (too many threads to order).
 	Serial    []string `json:"serial"`
 	SerialOff string   `json:"serial_off"`
@@ -545,7 +545,7 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 		return err
 	}
 	fmt.Fprintf(log, "  main (concurrent)\n")
-	out, err := exec.Command(filepath.Join(leanDir, ".lake", "build", "bin", "countersign-llvm-search"), specFile).CombinedOutput()
+	out, err := exec.Command(filepath.Join(leanDir, ".lake", "build", "bin", "leanhunter-llvm-search"), specFile).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("race search: %v\n%s", err, tail(string(out)))
 	}
@@ -653,7 +653,7 @@ func reportRace(ws contract.Workspace, src, key, prop string, fuel int, res conc
 	return nil
 }
 
-// scheduleThreads is a schedule as CSN_SCHEDULE takes it: the thread of
+// scheduleThreads is a schedule as LHT_SCHEDULE takes it: the thread of
 // each step.
 func scheduleThreads(sched []RaceOp) string {
 	threads := make([]string, len(sched))
@@ -666,7 +666,7 @@ func scheduleThreads(sched []RaceOp) string {
 // scheduleFailure reports a schedule on which the program panics without a
 // data race (#427): an abort or failed assertion after the joins, or a
 // memory error, that only this interleaving reaches. Its replay makes the
-// real program take the model's schedule (the shim's CSN_SCHEDULE).
+// real program take the model's schedule (the shim's LHT_SCHEDULE).
 func scheduleFailure(ws contract.Workspace, src, key, prop string, fuel int, res concResult, trace []string, opts Options, log io.Writer) error {
 	k := res.ModelOutput.Panic
 	cx := &contract.Counterexample{
@@ -705,8 +705,8 @@ func scheduleFailure(ws contract.Workspace, src, key, prop string, fuel int, res
 	return nil
 }
 
-// replaySchedule builds the real program (-DCSN_REPLAY) under ASan and
-// UBSan and runs it on the model's schedule: CSN_SCHEDULE lists the thread
+// replaySchedule builds the real program (-DLHT_REPLAY) under ASan and
+// UBSan and runs it on the model's schedule: LHT_SCHEDULE lists the thread
 // of each step, and the shim lets a thread run only on its turns. The
 // failure the model reached on that schedule must show in the real run.
 func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexample, schedule string, opts Options) (*contract.Verdict, error) {
@@ -728,7 +728,7 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 	var extra []string
 	if serial, ok := cx.Inputs["serial"]; ok {
 		// The serial outcomes the shim compares the run's with at exit (#472).
-		extra = append(extra, "CSN_SERIAL="+serial)
+		extra = append(extra, "LHT_SERIAL="+serial)
 		if err := os.WriteFile(filepath.Join(dir, "serial.txt"), []byte(serial+"\n"), 0o644); err != nil {
 			return nil, err
 		}
@@ -743,7 +743,7 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 	if report == "" && undefBranch(cx) && scheduleStuck(stderr) == "" && !strings.Contains(stderr, "wall-clock limit") {
 		// The schedule's undefined behaviour is a branch on an undefined
 		// value: MemorySanitizer on the same schedule (#439).
-		if mev, msan := msanRun(dir, append([]string{src}, opts.Lib...), []string{"CSN_SCHEDULE=" + schedule}, opts); msan != "" {
+		if mev, msan := msanRun(dir, append([]string{src}, opts.Lib...), []string{"LHT_SCHEDULE=" + schedule}, opts); msan != "" {
 			v.Evidence = mev
 			v.Observed = map[string]string{"sanitizer": "memory"}
 			report = msan
@@ -793,10 +793,10 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 const panicNotLinearizable = contract.PanicKind("not_linearizable")
 
 // serialMismatch starts the shim's line when the outcome of a run on a
-// schedule matches none of CSN_SERIAL's (csn.h's __csn_serial_check).
-const serialMismatch = "CSN_SERIAL: outcome "
+// schedule matches none of LHT_SERIAL's (lht.h's __lht_serial_check).
+const serialMismatch = "LHT_SERIAL: outcome "
 
-// serialEnv is the serial outcomes as CSN_SERIAL takes them.
+// serialEnv is the serial outcomes as LHT_SERIAL takes them.
 func serialEnv(outcomes []string) string { return strings.Join(outcomes, " | ") }
 
 // serialLine says what the linearizability oracle compared the runs with,
@@ -817,9 +817,9 @@ func serialLine(res concResult) string {
 const tsanReport = "WARNING: ThreadSanitizer: data race"
 
 // scheduleStuck is the shim's line when the real program cannot follow
-// the schedule (#440; csn.h's __csn_stuck_locked), or "".
+// the schedule (#440; lht.h's __lht_stuck_locked), or "".
 func scheduleStuck(stderr string) string {
-	if i := strings.Index(stderr, "CSN_SCHEDULE: step "); i >= 0 {
+	if i := strings.Index(stderr, "LHT_SCHEDULE: step "); i >= 0 {
 		return firstLine(stderr[i:])
 	}
 	return ""
@@ -849,10 +849,10 @@ const (
 )
 
 // replayRace builds the program as the real one (the shim forwards to
-// pthreads and C11 atomics, -DCSN_REPLAY) under ThreadSanitizer and runs
+// pthreads and C11 atomics, -DLHT_REPLAY) under ThreadSanitizer and runs
 // it freely, up to raceRuns times, until a run reports the race. If none
 // does, the race may still be real and only narrow: the same build runs on
-// the model's schedule (CSN_SCHEDULE), which takes the real program through
+// the model's schedule (LHT_SCHEDULE), which takes the real program through
 // the racing accesses; the shim hides its turn hand-off from TSan, so a
 // report there is the race itself. Failing that, the program is built under
 // ASan and UBSan and run on the schedule; a sanitizer report or a crash
@@ -1020,7 +1020,7 @@ const msanReport = "WARNING: MemorySanitizer: use-of-uninitialized-value"
 // fails or the run reports nothing.
 func msanRun(dir string, srcs, env []string, opts Options) (contract.Evidence, string) {
 	bin := filepath.Join(dir, "poc-msan")
-	args := append(append([]string{"-g", "-O0", "-DCSN_REPLAY", "-fsanitize=memory", "-fsanitize-memory-track-origins=2", "-fno-omit-frame-pointer", "-w"}, opts.CFlags...), srcs...)
+	args := append(append([]string{"-g", "-O0", "-DLHT_REPLAY", "-fsanitize=memory", "-fsanitize-memory-track-origins=2", "-fno-omit-frame-pointer", "-w"}, opts.CFlags...), srcs...)
 	args = append(append(args, "-o", bin, "-lm", "-lpthread"), opts.LDFlags...)
 	if err := exec.Command("clang", args...).Run(); err != nil {
 		return contract.Evidence{}, ""
@@ -1103,12 +1103,12 @@ func abnormalExit(exit int) bool {
 	return exit < 0 || exit >= 128
 }
 
-// buildReplay builds the real program (-DCSN_REPLAY: the shim forwards to
+// buildReplay builds the real program (-DLHT_REPLAY: the shim forwards to
 // pthreads) with the given sanitizer flags as dir/name. On failure it
 // returns the build's evidence.
 func buildReplay(dir, name, src string, sanitize []string, opts Options) (string, *contract.Evidence) {
 	bin := filepath.Join(dir, name)
-	args := append([]string{"-g", "-O1", "-DCSN_REPLAY", "-fno-omit-frame-pointer", "-w"}, sanitize...)
+	args := append([]string{"-g", "-O1", "-DLHT_REPLAY", "-fno-omit-frame-pointer", "-w"}, sanitize...)
 	args = append(args, opts.CFlags...)
 	args = append(args, src)
 	args = append(args, opts.Lib...)
@@ -1129,12 +1129,12 @@ func runOnSchedule(bin, schedule string, extra []string, opts Options) (contract
 	lim := sandbox.Default
 	lim.ReadOnly = opts.libDirs()
 	lim.MemBytes, lim.Wall = 0, 30*time.Second
-	env := append([]string{"CSN_SCHEDULE=" + schedule, "ASAN_OPTIONS=detect_leaks=0", "UBSAN_OPTIONS=print_stacktrace=1"}, extra...)
+	env := append([]string{"LHT_SCHEDULE=" + schedule, "ASAN_OPTIONS=detect_leaks=0", "UBSAN_OPTIONS=print_stacktrace=1"}, extra...)
 	stdout, stderr, exit, err := sandbox.Run(bin, "", nil, env, lim)
 	if err != nil {
 		return contract.Evidence{}, "", err
 	}
-	return contract.Evidence{Cmd: "CSN_SCHEDULE=\"" + schedule + "\" " + bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}, stderr, nil
+	return contract.Evidence{Cmd: "LHT_SCHEDULE=\"" + schedule + "\" " + bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}, stderr, nil
 }
 
 // memTag labels a confirmed verdict with its memory error class.
@@ -1189,7 +1189,7 @@ func search(leanDir, key string, fn llvmfe.Func, opts Options) (*searchResult, e
 	if err := os.WriteFile(specFile, b, 0o644); err != nil {
 		return nil, err
 	}
-	out, err := exec.Command(filepath.Join(leanDir, ".lake", "build", "bin", "countersign-llvm-search"), specFile).CombinedOutput()
+	out, err := exec.Command(filepath.Join(leanDir, ".lake", "build", "bin", "leanhunter-llvm-search"), specFile).CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("search %s: %v\n%s", fn.Name, err, out)
 	}
@@ -1213,7 +1213,7 @@ func ensureProject(leanDir, pkgDir string) error {
 	if err != nil {
 		return err
 	}
-	modDir := filepath.Join(leanDir, "Countersign", "Generated", "llvm")
+	modDir := filepath.Join(leanDir, "LeanHunter", "Generated", "llvm")
 	entries, err := os.ReadDir(modDir)
 	if err != nil {
 		return err
@@ -1221,37 +1221,37 @@ func ensureProject(leanDir, pkgDir string) error {
 	var imports, regs []string
 	for _, e := range entries {
 		if k, ok := strings.CutSuffix(e.Name(), ".lean"); ok {
-			imports = append(imports, "import Countersign.Generated.llvm."+k)
-			regs = append(regs, fmt.Sprintf("(%q, Countersign.Generated.llvm.%s.prog, Countersign.Generated.llvm.%s.globals)", k, k, k))
+			imports = append(imports, "import LeanHunter.Generated.llvm."+k)
+			regs = append(regs, fmt.Sprintf("(%q, LeanHunter.Generated.llvm.%s.prog, LeanHunter.Generated.llvm.%s.globals)", k, k, k))
 		}
 	}
 	files := map[string]string{
-		"lakefile.toml": fmt.Sprintf(`# Written by countersign: this workspace's LLVM models and their search driver.
-name = "countersign-llvm-models"
-defaultTargets = ["countersign-llvm-search"]
+		"lakefile.toml": fmt.Sprintf(`# Written by leanhunter: this workspace's LLVM models and their search driver.
+name = "leanhunter-llvm-models"
+defaultTargets = ["leanhunter-llvm-search"]
 
 [[require]]
-name = "countersign-llvm"
+name = "leanhunter-llvm"
 path = %q
 
 [[lean_lib]]
-name = "CountersignLLVMModels"
-globs = ["Countersign.Generated.+"]
+name = "LeanHunterLLVMModels"
+globs = ["LeanHunter.Generated.+"]
 
 [[lean_exe]]
-name = "countersign-llvm-search"
+name = "leanhunter-llvm-search"
 root = "Main"
 `, pkg),
 		"lean-toolchain": string(toolchain),
-		filepath.Join("Countersign", "Generated", "Registry.lean"): fmt.Sprintf(
-			"-- Generated by countersign: every LLVM model of this workspace. Do not edit.\n%s\n\nnamespace Countersign.Generated\n\ndef llvmRegistry : List (String × Countersign.LLVM.Prog × List Countersign.LLVM.GlobalInit) := [%s]\n\nend Countersign.Generated\n",
+		filepath.Join("LeanHunter", "Generated", "Registry.lean"): fmt.Sprintf(
+			"-- Generated by leanhunter: every LLVM model of this workspace. Do not edit.\n%s\n\nnamespace LeanHunter.Generated\n\ndef llvmRegistry : List (String × LeanHunter.LLVM.Prog × List LeanHunter.LLVM.GlobalInit) := [%s]\n\nend LeanHunter.Generated\n",
 			strings.Join(imports, "\n"), strings.Join(regs, ", ")),
-		"Main.lean": `-- Written by countersign: the search driver over this workspace's LLVM models.
-import CountersignLLVM.Search
-import Countersign.Generated.Registry
+		"Main.lean": `-- Written by leanhunter: the search driver over this workspace's LLVM models.
+import LeanHunterLLVM.Search
+import LeanHunter.Generated.Registry
 
 def main (args : List String) : IO UInt32 :=
-  Countersign.LLVM.Search.driverMain Countersign.Generated.llvmRegistry args
+  LeanHunter.LLVM.Search.driverMain LeanHunter.Generated.llvmRegistry args
 `,
 	}
 	for name, content := range files {
@@ -1285,11 +1285,11 @@ func lake(dir string, args ...string) (string, error) {
 }
 
 // cCallee is the name a harness that includes the source calls fn by: the
-// source's main is renamed countersign_source_main there, and main is the
+// source's main is renamed leanhunter_source_main there, and main is the
 // harness's own (#453).
 func cCallee(fn llvmfe.Func) string {
 	if fn.Name == "main" {
-		return "countersign_source_main"
+		return "leanhunter_source_main"
 	}
 	return fn.Name
 }
@@ -1303,8 +1303,8 @@ func replay(ws contract.Workspace, src string, fn llvmfe.Func, cx *contract.Coun
 		return nil, err
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "// countersign PoC for %s: %s\n#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n", cx.ID, cx.Property)
-	fmt.Fprintf(&b, "#define main countersign_source_main\n#include %q\n#undef main\n\nint main(void) {\n", src)
+	fmt.Fprintf(&b, "// leanhunter PoC for %s: %s\n#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n", cx.ID, cx.Property)
+	fmt.Fprintf(&b, "#define main leanhunter_source_main\n#include %q\n#undef main\n\nint main(void) {\n", src)
 	var args []string
 	// The objects of all typed parameters are numbered together, so two
 	// pointer parameters do not both declare o0.
@@ -1355,9 +1355,9 @@ func replay(ws contract.Workspace, src string, fn llvmfe.Func, cx *contract.Coun
 	if err != nil {
 		return nil, err
 	}
-	// -DCSN_REPLAY and -lpthread as the other replays: a function that
+	// -DLHT_REPLAY and -lpthread as the other replays: a function that
 	// reaches the concurrency shim links against pthreads (#441).
-	buildArgs := append(append(append([]string{"-g", "-O0", "-DCSN_REPLAY"}, opts.sanitizers(false)...), opts.CFlags...), "-fno-omit-frame-pointer", "-w", harness)
+	buildArgs := append(append(append([]string{"-g", "-O0", "-DLHT_REPLAY"}, opts.sanitizers(false)...), opts.CFlags...), "-fno-omit-frame-pointer", "-w", harness)
 	build := exec.Command("clang", append(append(append(buildArgs, libObjs...), "-o", bin, "-lm", "-lpthread"), opts.LDFlags...)...)
 	if out, err := build.CombinedOutput(); err != nil {
 		v.Status = contract.VerdictInconclusive
@@ -1520,7 +1520,7 @@ func ubFrame(stderr string) string {
 }
 
 // specViolated is what a replayed spec prints when it returns 0.
-const specViolated = "countersign: spec violated"
+const specViolated = "leanhunter: spec violated"
 
 // cInt is a decimal as a C long long literal (the minimum has no literal
 // of its own).

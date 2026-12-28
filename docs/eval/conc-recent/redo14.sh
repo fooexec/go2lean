@@ -15,6 +15,6 @@ for id in $(ls harness | grep '^k'); do
 done
 echo "redo $(date -u +%H:%M):$ids" >> results14/TOOL
 [ -n "$ids" ] && ./run14.sh $ids >> results14/driver.log 2>&1
-G=$H/tool-main/countersign ./score9.sh results14 > results14/score-driver.log 2>&1
+G=$H/tool-main/leanhunter ./score9.sh results14 > results14/score-driver.log 2>&1
 touch results14/redo.done
 echo ALLDONE >> results14/driver.log

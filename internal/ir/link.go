@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/fooexec/countersign/internal/contract"
+	"github.com/fooexec/leanhunter/internal/contract"
 )
 
 // Link merges main with the programs it reaches through cross-package
 // calls and func values (deps, by package path) into one program, as the
-// search driver's `link` does in Lean (Countersign.Driver): main first, so its
+// search driver's `link` does in Lean (LeanHunter.Driver): main first, so its
 // function ids and havoc sites keep their numbers, then every program it
 // reaches, renumbered; a cross-package call into a linked program becomes
 // a plain call. A call into a package deps does not hold stays a

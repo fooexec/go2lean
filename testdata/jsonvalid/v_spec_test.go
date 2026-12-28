@@ -1,15 +1,15 @@
 package jsonvalid
 
-func countersignProbe(label string, v string) {}
+func leanhunterProbe(label string, v string) {}
 
-// countersign:spec Valid
+// leanhunter:spec Valid
 func SpecValidDiff(i, j int, ret string) bool {
-	countersignProbe("valid", ret)
+	leanhunterProbe("valid", ret)
 	return false
 }
 
-// countersign:spec Bytes
+// leanhunter:spec Bytes
 func SpecBytesDiff(b []byte, ret string) bool {
-	countersignProbe("valid", ret)
+	leanhunterProbe("valid", ret)
 	return false
 }

@@ -2,7 +2,7 @@ package quic
 
 import "github.com/quic-go/quic-go/internal/protocol"
 
-// countersign:sequence SendStream.popNewStreamFrameForPacket
+// leanhunter:sequence SendStream.popNewStreamFrameForPacket
 // SeqStreamDataBlockedReported: candidate c050. When a stream has data to send
 // but its stream-level send credit is exhausted (including an initial limit of
 // zero), the sender emits STREAM_DATA_BLOCKED carrying the current limit, once

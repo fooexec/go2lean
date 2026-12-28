@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 
-#include "csn.h"
+#include "lht.h"
 
 struct dev {
 	int pad;
@@ -25,10 +25,10 @@ static void *worker(void *arg)
 
 int main(void)
 {
-	csn_thread_t a;
+	lht_thread_t a;
 
-	csn_thread_create(&a, worker, &d.field);
-	csn_thread_join(&a);
+	lht_thread_create(&a, worker, &d.field);
+	lht_thread_join(&a);
 	if (off != offsetof(struct dev, field))
 		abort();
 	return 0;

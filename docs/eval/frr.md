@@ -17,7 +17,7 @@ compile flags (`-DHAVE_CONFIG_H -I. -Iinclude -Ilib -Ilib/assert
 -fms-extensions`), and the replay and the fuzzer link `libfrr`:
 
 ```sh
-countersign llvm -memory -specs-only -maxlen 32 -fuzz 60s \
+leanhunter llvm -memory -specs-only -maxlen 32 -fuzz 60s \
   -cflags "-DHAVE_CONFIG_H,-I$F,-I$F/include,-I$F/lib,-I$F/lib/assert,-I$F/bgpd,-fms-extensions" \
   -ldflags "-L$F/lib/.libs -lfrr -Wl,-rpath,$F/lib/.libs" \
   $F/bgpd/zz_spec_flowspec.c
@@ -32,7 +32,7 @@ Three things the C line lacked, added for this:
 
 ## Mining
 
-`countersign mine -osv-package Debian:frr` (C support added for FRR): 55
+`leanhunter mine -osv-package Debian:frr` (C support added for FRR): 55
 advisories, 693 fix commits, 377 RFC sections cited in the code, 69 pull
 requests, 18 open issues, in 4.5 minutes over 46290 commits. OSV lists
 FRR's advisories under its Debian package; each entry is followed to the
@@ -59,7 +59,7 @@ the fix.
 
 ## The pipeline on FRR's advisories (2026-11-25)
 
-`countersign mine -osv-package Debian:frr` gave 55 advisories. For 30 of them
+`leanhunter mine -osv-package Debian:frr` gave 55 advisories. For 30 of them
 the tool found the real fix: a commit or pull request the advisory names
 that changes source, not the release a CVE record's GIT range often
 points to. 12 of those still reverse onto today's code, so `calibrate
@@ -319,4 +319,4 @@ the fixes did not reach held (5M–8M runs).
   maintainers.
 - A binary line: FRR as distributions and vendors ship it (CVE-2023-38802
   also affected Pica8 PICOS), through an AArch64 semantics in Lean
-  (Google DeepMind's AlphaProof Code, Lean 4.35.0 like countersign's).
+  (Google DeepMind's AlphaProof Code, Lean 4.35.0 like leanhunter's).

@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "csn_kernel.h"
+#include "lht_kernel.h"
 
 struct dev {
   char name[16];
@@ -34,13 +34,13 @@ static void *handler(void *arg) {
 }
 
 int main(void) {
-  csn_thread_t p, h;
+  lht_thread_t p, h;
   static char name[] = "adapter";
 
-  csn_thread_create(&p, probe, name);
-  csn_thread_create(&h, handler, 0);
-  csn_thread_join(&p);
-  csn_thread_join(&h);
+  lht_thread_create(&p, probe, name);
+  lht_thread_create(&h, handler, 0);
+  lht_thread_join(&p);
+  lht_thread_join(&h);
   free(dev.buf);
   return 0;
 }

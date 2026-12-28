@@ -1,9 +1,9 @@
-// Package stdaudit checks countersign's models of strings, strconv,
+// Package stdaudit checks leanhunter's models of strings, strconv,
 // unicode/utf8 and encoding/binary's varints against Go,
 // as testdata/rediff does for regexp: every spec fails, so each search trial
 // is a counterexample whose model value (a probe) M3 compares with the real
 // one. Run with PKG=testdata/stdaudit DEPS=1 scripts/json-diff.sh; with
-// COUNTERSIGN_NO_STDLIB_OPS=strings,strconv it checks the translation of their
+// LEANHUNTER_NO_STDLIB_OPS=strings,strconv it checks the translation of their
 // source instead of the hand-written models (docs/semantics.md).
 package stdaudit
 

@@ -10,7 +10,7 @@
 // can set): it reads as context.Background(), as a request given a nil
 // context would, and ContentLength and GetBody are not set from the
 // body's type, as NewRequestWithContext sets them for a *bytes.Buffer,
-// *bytes.Reader or *strings.Reader. It is not used by countersign itself.
+// *bytes.Reader or *strings.Reader. It is not used by leanhunter itself.
 package httpmodel
 
 import (

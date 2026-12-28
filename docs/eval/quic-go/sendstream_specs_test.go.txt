@@ -10,7 +10,7 @@ import (
 	"github.com/quic-go/quic-go/internal/wire"
 )
 
-// countersign:spec ConnectionIDFromBytes
+// leanhunter:spec ConnectionIDFromBytes
 // SpecConnectionIDFromBytesRoundTrip: for b no longer than 20 bytes, the resulting
 // ConnectionID has the same length and the same bytes as b.
 func SpecConnectionIDFromBytesRoundTrip(b []byte, ret ConnectionID) bool {
@@ -32,7 +32,7 @@ func SpecConnectionIDFromBytesRoundTrip(b []byte, ret ConnectionID) bool {
 	return true
 }
 
-// countersign:spec Config.Clone
+// leanhunter:spec Config.Clone
 // SpecConfigClonePreservesFields: Clone returns a copy whose fields equal the
 // original's. This checks every comparable field of Config (Clone is
 // currently a single `*c` struct copy, so a future field-by-field rewrite
@@ -147,7 +147,7 @@ func reliableBytesBefore(limit protocol.ByteCount, nextFrame *wire.StreamFrame, 
 	return total
 }
 
-// countersign:sequence SendStream.CancelWrite
+// leanhunter:sequence SendStream.CancelWrite
 // SeqSendStreamCompletionRequiresDocumentedCondition: a SendStream never
 // reports completion (onStreamCompleted) unless the condition documented
 // directly above SendStream.isNewlyCompleted in send_stream.go holds:

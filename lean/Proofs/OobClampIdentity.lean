@@ -1,24 +1,24 @@
 import Std.Tactic.BVDecide
-import Countersign.Search
-import Countersign.Generated.gossa.github_com_fooexec_countersign_examples_oob
+import LeanHunter.Search
+import LeanHunter.Generated.gossa.github_com_fooexec_leanhunter_examples_oob
 
 /-! Prototype of the proof engine: a theorem over all 64-bit inputs, not a
 sample. For every `v lo hi`, the model of `oob.Clamp` returns a value on
 which `SpecClampIdentity` holds. The model is the deep embedding the
-engines run (`run` and `runFunc` from `Countersign.SSA`), unfolded by `simp`
+engines run (`run` and `runFunc` from `LeanHunter.SSA`), unfolded by `simp`
 with one `rfl` lemma per op used, then split into cases. The model lives in
 a workspace's lake project, so check it from there:
 
-    go run ./cmd/countersign compile -workspace out ./examples/oob
+    go run ./cmd/leanhunter compile -workspace out ./examples/oob
     cd out/lean && lake lean ../../lean/Proofs/OobClampIdentity.lean
 
 (`lake lean`, not `lake env lean`: the core and the workspace both hold
-modules under `Countersign`, which only lake's per-package resolution tells
-apart.) It is not part of the `Countersign` library build: the FuncIds below are
+modules under `LeanHunter`, which only lake's per-package resolution tells
+apart.) It is not part of the `LeanHunter` library build: the FuncIds below are
 those of the generated model and change when M1 regenerates it. -/
 
-open Countersign Countersign.SSA Countersign.GoSSA
-open Countersign.Generated.gossa.github_com_fooexec_countersign_examples_oob
+open LeanHunter LeanHunter.SSA LeanHunter.GoSSA
+open LeanHunter.Generated.gossa.github_com_fooexec_leanhunter_examples_oob
 
 set_option maxHeartbeats 0
 set_option maxRecDepth 100000

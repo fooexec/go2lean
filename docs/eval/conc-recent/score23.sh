@@ -1,13 +1,13 @@
 #!/bin/bash
 # Scores each arm's failing input of the harness at the fix commit. A: the
-# counterexample replayed there with countersign poc (repeated -race runs and
+# counterexample replayed there with leanhunter poc (repeated -race runs and
 # the model's schedule); B: the fuzzer's failing input run 20 times under
 # -race. A find counts when the input does not fail at the fix; its kind
 # is then checked by reading the parent's report.
 # Arm A only, replayed with the tool that found it (G). usage: score22.sh <results dir> [ids...]
 # As score22.sh, for run23.sh: the bench and tool from the environment, go1.26.6 for every case.
 H=${H:?set H to the bench directory}
-G=${G:-$H/tool/countersign}
+G=${G:-$H/tool/leanhunter}
 export PATH=$HOME/.elan/bin:$PATH GOTOOLCHAIN=go1.26.6+auto
 R=$(realpath "$1"); shift
 ids=("$@")
@@ -22,9 +22,9 @@ for l in open('$H/cases.jsonl'):
   wt=$H/fw/$id
   git -C "$repo" worktree remove --force "$wt" 2>/dev/null
   git -C "$repo" worktree add -q --detach "$wt" "$fix" || { echo "$id fix-worktree-failed" | tee -a $R/score8.log; continue; }
-  h=$H/harness/$id/countersign_conc_test.go
-  [ -f $H/harness/$id/countersign_conc_test.fix.go.txt ] && h=$H/harness/$id/countersign_conc_test.fix.go.txt
-  cp "$h" "$wt/$pkgdir/countersign_conc_test.go"
+  h=$H/harness/$id/leanhunter_conc_test.go
+  [ -f $H/harness/$id/leanhunter_conc_test.fix.go.txt ] && h=$H/harness/$id/leanhunter_conc_test.fix.go.txt
+  cp "$h" "$wt/$pkgdir/leanhunter_conc_test.go"
   mod=$wt/$moddir
   gf=-mod=mod; [ -f "$wt/go.work" ] && gf=
   # The per-case adjustments of run8b.sh, at the fix as at the parent.

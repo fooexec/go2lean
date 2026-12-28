@@ -1,6 +1,6 @@
 package strs
 
-// countersign:spec Before
+// leanhunter:spec Before
 // SpecBeforeBytewise: a < b exactly when, at the first differing byte, a's
 // is smaller, or a is a proper prefix of b.
 func SpecBeforeBytewise(a, b string, ret bool) bool {

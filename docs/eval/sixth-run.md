@@ -1,8 +1,8 @@
 # Sixth run on unseen projects (2026-11-14)
 
-Same protocol as the [fifth run](fifth-run.md): `countersign run ./...` with
+Same protocol as the [fifth run](fifth-run.md): `leanhunter run ./...` with
 the default flags and a one-hour cap, Go 1.26.6, in a clone of a project
-countersign had not been tried on, tool frozen at `0f86002`. The four were
+leanhunter had not been tried on, tool frozen at `0f86002`. The four were
 picked as parsers and evaluators with less fuzzing than grpc-go.
 
 | project | kind | time | properties | confirmed (tier 1) | spurious | inconclusive |
@@ -18,7 +18,7 @@ picked as parsers and evaluators with less fuzzing than grpc-go.
   findings are one panic: `NewEvaluableExpression` on an expression that
   ends in a backslash (`cc\`) reads past the end of its rune slice
   (`lexerStream.readCharacter`, index out of range). It is upstream's open
-  issue Knetic/govaluate#162, unfixed. countersign found it on its own, from
+  issue Knetic/govaluate#162, unfixed. leanhunter found it on its own, from
   the `no_panic` template of the constructor, in under three minutes.
 - **dateparse: nothing, and a search problem.** The six findings were
   nil functional options (`opts ...ParserOption`), forged and at tier 4:
@@ -44,7 +44,7 @@ picked as parsers and evaluators with less fuzzing than grpc-go.
   verdicts (2 before) and 1 inconclusive (`ToHTML` with a zero
   `*parser.Parser`); `Parser.Parse` holds on 2,000 random documents. Two
   minutes of Go fuzzing over `ToHTML` (7.1M executions) found no panic
-  either: on its main path gomarkdown is sound, and countersign now says so
+  either: on its main path gomarkdown is sound, and leanhunter now says so
   without false alarms.
 - **regexp2: the run failed.** The `syntax` package's initializer is one
   function of 147,911 SSA values, from 12,000 lines of Unicode tables.
@@ -71,7 +71,7 @@ picked as parsers and evaluators with less fuzzing than grpc-go.
 
 ## What this run says
 
-- On a library with an open crash bug, a plain `countersign run` finds it and
+- On a library with an open crash bug, a plain `leanhunter run` finds it and
   ranks it first. That had not happened on grpc-go, whose one bug sits in
   an unexported helper.
 - The other three runs were held back by the tool, not by the code: a

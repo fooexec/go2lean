@@ -48,7 +48,7 @@ func isSubsequence(pattern, s string) bool {
 	return i == len(p)
 }
 
-// countersign:spec Find
+// leanhunter:spec Find
 // SpecFindDoc: "Find looks up pattern in data and returns matches", where a
 // Match is "Str: The matched string. Index: The index of the matched string
 // in the supplied slice. MatchedIndexes: The indexes of matched

@@ -1,4 +1,4 @@
-# countersign report: `github.com/gobwas/glob/syntax`
+# leanhunter report: `github.com/gobwas/glob/syntax`
 
 ## 1. Confirmed bugs
 
@@ -109,7 +109,7 @@ The lexer no-panic results only cover the sources `""` and `"a"`, which is a ver
 ```go
 package syntax
 
-// countersign:sequence Lexer.Next
+// leanhunter:sequence Lexer.Next
 // SeqNextConservesSource: for a pattern without backslashes that lexes
 // without error, the Data of the tokens returned before EOF are all
 // non-empty and concatenate back to the source, and EOF arrives within
@@ -140,7 +140,7 @@ func SeqNextConservesSource(events []byte) bool {
 	return false
 }
 
-// countersign:sequence Lexer.Next
+// leanhunter:sequence Lexer.Next
 // SeqOffsetAfterEachToken: without backslashes every token's Data is its
 // source text. Outside a character class, Offset after each token equals
 // the summed Data lengths; inside a class (RangeOpen up to, excluding,
@@ -186,7 +186,7 @@ func SeqOffsetAfterEachToken(events []byte) bool {
 	return false
 }
 
-// countersign:sequence Lexer.Next
+// leanhunter:sequence Lexer.Next
 // SeqOffsetRightAfterRangeOpen: Offset is documented as the position right
 // after the most recently returned token, so after the RangeOpen of
 // "[" + x + "]" it is 1. (Fails today: the class is lexed whole.)
@@ -200,7 +200,7 @@ func SeqOffsetRightAfterRangeOpen(x byte) bool {
 	return l.Offset() == 1
 }
 
-// countersign:sequence Lexer.Next
+// leanhunter:sequence Lexer.Next
 // SeqOffsetMonotonicBounded: for any source (escapes and invalid UTF-8
 // included) Offset starts at 0, never decreases, never passes len(source),
 // and strictly advances with every non-EOF, non-Error token that is not
@@ -236,7 +236,7 @@ func SeqOffsetMonotonicBounded(events []byte) bool {
 	return false
 }
 
-// countersign:sequence Lexer.Next
+// leanhunter:sequence Lexer.Next
 // SeqTokenGrammar: up to EOF (or an Error) the token stream obeys the
 // grammar: a character class is RangeOpen, optional Not, then at most one
 // Text or one RangeLo RangeBetween RangeHi triple, then RangeClose (the
@@ -353,7 +353,7 @@ func SeqTokenGrammar(events []byte) bool {
 	return false
 }
 
-// countersign:sequence Lexer.Next
+// leanhunter:sequence Lexer.Next
 // SeqEmptyClassIsError: "[]" and "[!]" are malformed character classes,
 // which the lexer is documented to report: an Error comes before EOF.
 // (Fails today: they lex as RangeOpen (Not) RangeClose.)
@@ -375,7 +375,7 @@ func SeqEmptyClassIsError(not bool) bool {
 	return false
 }
 
-// countersign:sequence Lexer.Next
+// leanhunter:sequence Lexer.Next
 // SeqInvalidUTF8IsReported: a pattern whose only problem is an invalid
 // UTF-8 byte (after a trailing-looking backslash, or inside a class)
 // yields the Error "invalid UTF-8 sequence", not a later follow-on error.
@@ -410,7 +410,7 @@ func SeqInvalidUTF8IsReported(events []byte, inClass bool) bool {
 	return false
 }
 
-// countersign:sequence Lexer.Next
+// leanhunter:sequence Lexer.Next
 // SeqEndIsSticky: once Next returns EOF or Error it keeps returning the
 // same token; at EOF the Offset is len(source).
 func SeqEndIsSticky(events []byte) bool {
@@ -437,7 +437,7 @@ func SeqEndIsSticky(events []byte) bool {
 	return false
 }
 
-// countersign:sequence Lexer.Next
+// leanhunter:sequence Lexer.Next
 // SeqEscapedSpecialsLexAsOneText: escaping the meta characters (those
 // IsSpecial reports, the ones glob.QuoteMeta escapes) of any valid UTF-8
 // string s gives a pattern that lexes as a single Text token equal to s,
@@ -464,7 +464,7 @@ func SeqEscapedSpecialsLexAsOneText(events []byte) bool {
 	return t.Type == EOF && l.Offset() == len(p)
 }
 
-// countersign:sequence Lexer.Next
+// leanhunter:sequence Lexer.Next
 // SeqEscapedEveryRuneLexAsOneText: a backslash before every rune of a
 // valid UTF-8 string s gives a pattern that lexes as one Text token equal
 // to s (escapes resolved), then EOF.
@@ -485,7 +485,7 @@ func SeqEscapedEveryRuneLexAsOneText(events []byte) bool {
 	return t.Type == EOF && l.Offset() == len(p)
 }
 
-// countersign:sequence Lexer.Next
+// leanhunter:sequence Lexer.Next
 // SeqTermsAlternativesLexAsTexts: "{" + esc(a) + "," + esc(b) + "}", with
 // the meta characters and ',' escaped, lexes as TermsOpen, Text(a) (absent
 // when a is empty), TermSeparator, Text(b) (absent when b is empty),
@@ -539,7 +539,7 @@ func SeqTermsAlternativesLexAsTexts(ea []byte, eb []byte) bool {
 	return t.Type == EOF && l.Offset() == len(p)
 }
 
-// countersign:sequence Lexer.Next
+// leanhunter:sequence Lexer.Next
 // SeqRangeTriple: "[" + optional "!" + lo + "-" + hi + "]" for ASCII lo
 // and hi lexes as RangeOpen, (Not), RangeLo(lo), RangeBetween,
 // RangeHi(hi), RangeClose, EOF.
@@ -591,7 +591,7 @@ func SeqRangeTriple(lo byte, hi byte, not bool) bool {
 	return t.Type == EOF && l.Offset() == len(p)
 }
 
-// countersign:sequence Lexer.Next
+// leanhunter:sequence Lexer.Next
 // SeqNoErrorWithoutClassOrBadUTF8: the lexer reports only token-local
 // errors (invalid UTF-8, malformed class, trailing backslash). A valid
 // UTF-8 pattern with no '[' and no trailing unescaped backslash lexes to
@@ -628,7 +628,7 @@ func SeqNoErrorWithoutClassOrBadUTF8(events []byte) bool {
 	return false
 }
 
-// countersign:spec IsSpecial
+// leanhunter:spec IsSpecial
 // SpecIsSpecialExactlyMeta: IsSpecial is true exactly for the meta
 // characters * ? \ [ ] { } and false for everything else, including
 // ',', '!' and '-'.
@@ -637,7 +637,7 @@ func SpecIsSpecialExactlyMeta(c byte, ret bool) bool {
 	return ret == want
 }
 
-// countersign:spec IsSpecial
+// leanhunter:spec IsSpecial
 // SpecIsSpecialAgreesWithLexer: an ASCII byte IsSpecial rejects lexes,
 // alone, as a Text token of itself; one it accepts lexes as Text of
 // itself once escaped. Non-ASCII bytes are never special.
@@ -659,7 +659,7 @@ func SpecIsSpecialAgreesWithLexer(c byte, ret bool) bool {
 	return l.Next().Type == EOF
 }
 
-// countersign:spec TokenType.String
+// leanhunter:spec TokenType.String
 // SpecTokenTypeStringNamesEveryKind: every defined TokenType has its own
 // non-empty name, distinct from every other kind's and from the unknown
 // marker; values outside the enum give the unknown marker.
@@ -678,7 +678,7 @@ func SpecTokenTypeStringNamesEveryKind(tt TokenType, ret string) bool {
 	return true
 }
 
-// countersign:spec Token.String
+// leanhunter:spec Token.String
 // SpecTokenStringShowsType: Token.String is the type's name, then the
 // quoted Data in angle brackets. When Data is printable ASCII without '"'
 // or '\', the quoting adds only the two double quotes, so the result is

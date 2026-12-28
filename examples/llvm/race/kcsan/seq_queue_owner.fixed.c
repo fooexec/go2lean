@@ -2,7 +2,7 @@
  * lock-discipline specs in kcsan.locks hold here and are violated in
  * seq_queue_owner.c (#410).
  */
-#include "../csn_kernel.h"
+#include "../lht_kernel.h"
 
 struct snd_seq_queue {
   spinlock_t owner_lock;
@@ -44,12 +44,12 @@ static void *reader(void *arg) {
 }
 
 int main(void) {
-  csn_thread_t a, b;
+  lht_thread_t a, b;
 
   spin_lock_init(&q.owner_lock);
-  csn_thread_create(&a, setter, 0);
-  csn_thread_create(&b, reader, 0);
-  csn_thread_join(&a);
-  csn_thread_join(&b);
+  lht_thread_create(&a, setter, 0);
+  lht_thread_create(&b, reader, 0);
+  lht_thread_join(&a);
+  lht_thread_join(&b);
   return q.owner;
 }

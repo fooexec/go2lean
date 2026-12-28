@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/builtin"
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/pipeline"
+	"github.com/fooexec/leanhunter/internal/builtin"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/pipeline"
 )
 
 func preparedOrder(t *testing.T, body string) (contract.Workspace, pipeline.Env) {
@@ -19,7 +19,7 @@ func preparedOrder(t *testing.T, body string) (contract.Workspace, pipeline.Env)
 	t.Setenv("GOENV", "off")
 	t.Setenv("GOFLAGS", "")
 	t.Setenv("GOTOOLCHAIN", "local")
-	t.Setenv("COUNTERSIGN_CACHE", t.TempDir())
+	t.Setenv("LEANHUNTER_CACHE", t.TempDir())
 	dir := t.TempDir()
 	for name, source := range map[string]string{
 		"go.mod":   "module example.com/pipelineorder\n\ngo 1.26.0\n",

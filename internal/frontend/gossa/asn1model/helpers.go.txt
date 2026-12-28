@@ -3,31 +3,31 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in Go's LICENSE file.
 //
-// The reflection-free helpers of encoding/asn1, renamed with a csnA
-// prefix: the decoders countersign generates for csnasn1.Unmarshal (#356) call
+// The reflection-free helpers of encoding/asn1, renamed with a lhtA
+// prefix: the decoders leanhunter generates for lhtasn1.Unmarshal (#356) call
 // them, so that a generated decoder parses as encoding/asn1 does.
 
-type csnATagAndLength struct {
+type lhtATagAndLength struct {
 	class, tag, length int
 	isCompound         bool
 }
 
-var csnABigOne = csnbig.NewInt(1)
+var lhtABigOne = lhtbig.NewInt(1)
 
-type csnAAsteriskFlag bool
-type csnAAmpersandFlag bool
+type lhtAAsteriskFlag bool
+type lhtAAmpersandFlag bool
 
 const (
-	csnAAllowAsterisk  csnAAsteriskFlag = true
-	csnARejectAsterisk csnAAsteriskFlag = false
+	lhtAAllowAsterisk  lhtAAsteriskFlag = true
+	lhtARejectAsterisk lhtAAsteriskFlag = false
 
-	csnAAllowAmpersand  csnAAmpersandFlag = true
-	csnARejectAmpersand csnAAmpersandFlag = false
+	lhtAAllowAmpersand  lhtAAmpersandFlag = true
+	lhtARejectAmpersand lhtAAmpersandFlag = false
 )
 
-func csnAParseBool(bytes []byte) (ret bool, err error) {
+func lhtAParseBool(bytes []byte) (ret bool, err error) {
 	if len(bytes) != 1 {
-		err = csnasn1.SyntaxError{Msg: "invalid boolean"}
+		err = lhtasn1.SyntaxError{Msg: "invalid boolean"}
 		return
 	}
 
@@ -40,37 +40,37 @@ func csnAParseBool(bytes []byte) (ret bool, err error) {
 	case 0xff:
 		ret = true
 	default:
-		err = csnasn1.SyntaxError{Msg: "invalid boolean"}
+		err = lhtasn1.SyntaxError{Msg: "invalid boolean"}
 	}
 
 	return
 }
 
-// csnACheckInteger returns nil if the given bytes are a valid DER-encoded
+// lhtACheckInteger returns nil if the given bytes are a valid DER-encoded
 // INTEGER and an error otherwise.
-func csnACheckInteger(bytes []byte) error {
+func lhtACheckInteger(bytes []byte) error {
 	if len(bytes) == 0 {
-		return csnasn1.StructuralError{Msg: "empty integer"}
+		return lhtasn1.StructuralError{Msg: "empty integer"}
 	}
 	if len(bytes) == 1 {
 		return nil
 	}
 	if (bytes[0] == 0 && bytes[1]&0x80 == 0) || (bytes[0] == 0xff && bytes[1]&0x80 == 0x80) {
-		return csnasn1.StructuralError{Msg: "integer not minimally-encoded"}
+		return lhtasn1.StructuralError{Msg: "integer not minimally-encoded"}
 	}
 	return nil
 }
 
-// csnAParseInt64 treats the given bytes as a big-endian, signed integer and
+// lhtAParseInt64 treats the given bytes as a big-endian, signed integer and
 // returns the result.
-func csnAParseInt64(bytes []byte) (ret int64, err error) {
-	err = csnACheckInteger(bytes)
+func lhtAParseInt64(bytes []byte) (ret int64, err error) {
+	err = lhtACheckInteger(bytes)
 	if err != nil {
 		return
 	}
 	if len(bytes) > 8 {
 		// We'll overflow an int64 in this case.
-		err = csnasn1.StructuralError{Msg: "integer too large"}
+		err = lhtasn1.StructuralError{Msg: "integer too large"}
 		return
 	}
 	for bytesRead := 0; bytesRead < len(bytes); bytesRead++ {
@@ -84,29 +84,29 @@ func csnAParseInt64(bytes []byte) (ret int64, err error) {
 	return
 }
 
-// csnAParseInt32 treats the given bytes as a big-endian, signed integer and returns
+// lhtAParseInt32 treats the given bytes as a big-endian, signed integer and returns
 // the result.
-func csnAParseInt32(bytes []byte) (int32, error) {
-	if err := csnACheckInteger(bytes); err != nil {
+func lhtAParseInt32(bytes []byte) (int32, error) {
+	if err := lhtACheckInteger(bytes); err != nil {
 		return 0, err
 	}
-	ret64, err := csnAParseInt64(bytes)
+	ret64, err := lhtAParseInt64(bytes)
 	if err != nil {
 		return 0, err
 	}
 	if ret64 != int64(int32(ret64)) {
-		return 0, csnasn1.StructuralError{Msg: "integer too large"}
+		return 0, lhtasn1.StructuralError{Msg: "integer too large"}
 	}
 	return int32(ret64), nil
 }
 
-// csnAParseBigInt treats the given bytes as a big-endian, signed integer and returns
+// lhtAParseBigInt treats the given bytes as a big-endian, signed integer and returns
 // the result.
-func csnAParseBigInt(bytes []byte) (*csnbig.Int, error) {
-	if err := csnACheckInteger(bytes); err != nil {
+func lhtAParseBigInt(bytes []byte) (*lhtbig.Int, error) {
+	if err := lhtACheckInteger(bytes); err != nil {
 		return nil, err
 	}
-	ret := new(csnbig.Int)
+	ret := new(lhtbig.Int)
 	if len(bytes) > 0 && bytes[0]&0x80 == 0x80 {
 		// This is a negative number.
 		notBytes := make([]byte, len(bytes))
@@ -114,7 +114,7 @@ func csnAParseBigInt(bytes []byte) (*csnbig.Int, error) {
 			notBytes[i] = ^bytes[i]
 		}
 		ret.SetBytes(notBytes)
-		ret.Add(ret, csnABigOne)
+		ret.Add(ret, lhtABigOne)
 		ret.Neg(ret)
 		return ret, nil
 	}
@@ -122,17 +122,17 @@ func csnAParseBigInt(bytes []byte) (*csnbig.Int, error) {
 	return ret, nil
 }
 
-// csnAParseBitString parses an ASN.1 bit string from the given byte slice and returns it.
-func csnAParseBitString(bytes []byte) (ret csnasn1.BitString, err error) {
+// lhtAParseBitString parses an ASN.1 bit string from the given byte slice and returns it.
+func lhtAParseBitString(bytes []byte) (ret lhtasn1.BitString, err error) {
 	if len(bytes) == 0 {
-		err = csnasn1.SyntaxError{Msg: "zero length BIT STRING"}
+		err = lhtasn1.SyntaxError{Msg: "zero length BIT STRING"}
 		return
 	}
 	paddingBits := int(bytes[0])
 	if paddingBits > 7 ||
 		len(bytes) == 1 && paddingBits > 0 ||
 		bytes[len(bytes)-1]&((1<<bytes[0])-1) != 0 {
-		err = csnasn1.SyntaxError{Msg: "invalid padding bits in BIT STRING"}
+		err = lhtasn1.SyntaxError{Msg: "invalid padding bits in BIT STRING"}
 		return
 	}
 	ret.BitLength = (len(bytes)-1)*8 - paddingBits
@@ -140,12 +140,12 @@ func csnAParseBitString(bytes []byte) (ret csnasn1.BitString, err error) {
 	return
 }
 
-// csnAParseObjectIdentifier parses an OBJECT IDENTIFIER from the given bytes and
+// lhtAParseObjectIdentifier parses an OBJECT IDENTIFIER from the given bytes and
 // returns it. An object identifier is a sequence of variable length integers
 // that are assigned in a hierarchy.
-func csnAParseObjectIdentifier(bytes []byte) (s csnasn1.ObjectIdentifier, err error) {
+func lhtAParseObjectIdentifier(bytes []byte) (s lhtasn1.ObjectIdentifier, err error) {
 	if len(bytes) == 0 {
-		err = csnasn1.SyntaxError{Msg: "zero length OBJECT IDENTIFIER"}
+		err = lhtasn1.SyntaxError{Msg: "zero length OBJECT IDENTIFIER"}
 		return
 	}
 
@@ -157,7 +157,7 @@ func csnAParseObjectIdentifier(bytes []byte) (s csnasn1.ObjectIdentifier, err er
 	// According to this packing, value1 can take the values 0, 1 and 2 only.
 	// When value1 = 0 or value1 = 1, then value2 is <= 39. When value1 = 2,
 	// then there are no restrictions on value2.
-	v, offset, err := csnAParseBase128Int(bytes, 0)
+	v, offset, err := lhtAParseBase128Int(bytes, 0)
 	if err != nil {
 		return
 	}
@@ -171,7 +171,7 @@ func csnAParseObjectIdentifier(bytes []byte) (s csnasn1.ObjectIdentifier, err er
 
 	i := 2
 	for ; offset < len(bytes); i++ {
-		v, offset, err = csnAParseBase128Int(bytes, offset)
+		v, offset, err = lhtAParseBase128Int(bytes, offset)
 		if err != nil {
 			return
 		}
@@ -181,16 +181,16 @@ func csnAParseObjectIdentifier(bytes []byte) (s csnasn1.ObjectIdentifier, err er
 	return
 }
 
-// csnAParseBase128Int parses a base-128 encoded int from the given offset in the
+// lhtAParseBase128Int parses a base-128 encoded int from the given offset in the
 // given byte slice. It returns the value and the new offset.
-func csnAParseBase128Int(bytes []byte, initOffset int) (ret, offset int, err error) {
+func lhtAParseBase128Int(bytes []byte, initOffset int) (ret, offset int, err error) {
 	offset = initOffset
 	var ret64 int64
 	for shifted := 0; offset < len(bytes); shifted++ {
 		// 5 * 7 bits per byte == 35 bits of data
 		// Thus the representation is either non-minimal or too large for an int32
 		if shifted == 5 {
-			err = csnasn1.StructuralError{Msg: "base 128 integer too large"}
+			err = lhtasn1.StructuralError{Msg: "base 128 integer too large"}
 			return
 		}
 		ret64 <<= 7
@@ -198,7 +198,7 @@ func csnAParseBase128Int(bytes []byte, initOffset int) (ret, offset int, err err
 		// integers should be minimally encoded, so the leading octet should
 		// never be 0x80
 		if shifted == 0 && b == 0x80 {
-			err = csnasn1.SyntaxError{Msg: "integer is not minimally encoded"}
+			err = lhtasn1.SyntaxError{Msg: "integer is not minimally encoded"}
 			return
 		}
 		ret64 |= int64(b & 0x7f)
@@ -206,31 +206,31 @@ func csnAParseBase128Int(bytes []byte, initOffset int) (ret, offset int, err err
 		if b&0x80 == 0 {
 			ret = int(ret64)
 			// Ensure that the returned value fits in an int on all platforms
-			if ret64 > csnmath.MaxInt32 {
-				err = csnasn1.StructuralError{Msg: "base 128 integer too large"}
+			if ret64 > lhtmath.MaxInt32 {
+				err = lhtasn1.StructuralError{Msg: "base 128 integer too large"}
 			}
 			return
 		}
 	}
-	err = csnasn1.SyntaxError{Msg: "truncated base 128 integer"}
+	err = lhtasn1.SyntaxError{Msg: "truncated base 128 integer"}
 	return
 }
 
-func csnAParseUTCTime(bytes []byte) (ret csntime.Time, err error) {
+func lhtAParseUTCTime(bytes []byte) (ret lhttime.Time, err error) {
 	s := string(bytes)
 
 	formatStr := "0601021504Z0700"
-	ret, err = csntime.Parse(formatStr, s)
+	ret, err = lhttime.Parse(formatStr, s)
 	if err != nil {
 		formatStr = "060102150405Z0700"
-		ret, err = csntime.Parse(formatStr, s)
+		ret, err = lhttime.Parse(formatStr, s)
 	}
 	if err != nil {
 		return
 	}
 
 	if serialized := ret.Format(formatStr); serialized != s {
-		err = csnfmt.Errorf("asn1: time did not serialize back to the original value and may be invalid: given %q, but serialized as %q", s, serialized)
+		err = lhtfmt.Errorf("asn1: time did not serialize back to the original value and may be invalid: given %q, but serialized as %q", s, serialized)
 		return
 	}
 
@@ -242,46 +242,46 @@ func csnAParseUTCTime(bytes []byte) (ret csntime.Time, err error) {
 	return
 }
 
-// csnAParseGeneralizedTime parses the GeneralizedTime from the given byte slice
+// lhtAParseGeneralizedTime parses the GeneralizedTime from the given byte slice
 // and returns the resulting time.
-func csnAParseGeneralizedTime(bytes []byte) (ret csntime.Time, err error) {
+func lhtAParseGeneralizedTime(bytes []byte) (ret lhttime.Time, err error) {
 	const formatStr = "20060102150405.999999999Z0700"
 	s := string(bytes)
 
-	if ret, err = csntime.Parse(formatStr, s); err != nil {
+	if ret, err = lhttime.Parse(formatStr, s); err != nil {
 		return
 	}
 
 	if serialized := ret.Format(formatStr); serialized != s {
-		err = csnfmt.Errorf("asn1: time did not serialize back to the original value and may be invalid: given %q, but serialized as %q", s, serialized)
+		err = lhtfmt.Errorf("asn1: time did not serialize back to the original value and may be invalid: given %q, but serialized as %q", s, serialized)
 	}
 
 	return
 }
 
-// csnAParseNumericString parses an ASN.1 NumericString from the given byte array
+// lhtAParseNumericString parses an ASN.1 NumericString from the given byte array
 // and returns it.
-func csnAParseNumericString(bytes []byte) (ret string, err error) {
+func lhtAParseNumericString(bytes []byte) (ret string, err error) {
 	for _, b := range bytes {
-		if !csnAIsNumeric(b) {
-			return "", csnasn1.SyntaxError{Msg: "NumericString contains invalid character"}
+		if !lhtAIsNumeric(b) {
+			return "", lhtasn1.SyntaxError{Msg: "NumericString contains invalid character"}
 		}
 	}
 	return string(bytes), nil
 }
 
-// csnAIsNumeric reports whether the given b is in the ASN.1 NumericString set.
-func csnAIsNumeric(b byte) bool {
+// lhtAIsNumeric reports whether the given b is in the ASN.1 NumericString set.
+func lhtAIsNumeric(b byte) bool {
 	return '0' <= b && b <= '9' ||
 		b == ' '
 }
 
-// csnAParsePrintableString parses an ASN.1 PrintableString from the given byte
+// lhtAParsePrintableString parses an ASN.1 PrintableString from the given byte
 // array and returns it.
-func csnAParsePrintableString(bytes []byte) (ret string, err error) {
+func lhtAParsePrintableString(bytes []byte) (ret string, err error) {
 	for _, b := range bytes {
-		if !csnAIsPrintable(b, csnAAllowAsterisk, csnAAllowAmpersand) {
-			err = csnasn1.SyntaxError{Msg: "PrintableString contains invalid character"}
+		if !lhtAIsPrintable(b, lhtAAllowAsterisk, lhtAAllowAmpersand) {
+			err = lhtasn1.SyntaxError{Msg: "PrintableString contains invalid character"}
 			return
 		}
 	}
@@ -289,10 +289,10 @@ func csnAParsePrintableString(bytes []byte) (ret string, err error) {
 	return
 }
 
-// csnAIsPrintable reports whether the given b is in the ASN.1 PrintableString set.
-// If asterisk is csnAAllowAsterisk then '*' is also allowed, reflecting existing
-// practice. If ampersand is csnAAllowAmpersand then '&' is allowed as well.
-func csnAIsPrintable(b byte, asterisk csnAAsteriskFlag, ampersand csnAAmpersandFlag) bool {
+// lhtAIsPrintable reports whether the given b is in the ASN.1 PrintableString set.
+// If asterisk is lhtAAllowAsterisk then '*' is also allowed, reflecting existing
+// practice. If ampersand is lhtAAllowAmpersand then '&' is allowed as well.
+func lhtAIsPrintable(b byte, asterisk lhtAAsteriskFlag, ampersand lhtAAmpersandFlag) bool {
 	return 'a' <= b && b <= 'z' ||
 		'A' <= b && b <= 'Z' ||
 		'0' <= b && b <= '9' ||
@@ -313,12 +313,12 @@ func csnAIsPrintable(b byte, asterisk csnAAsteriskFlag, ampersand csnAAmpersandF
 		(bool(ampersand) && b == '&')
 }
 
-// csnAParseIA5String parses an ASN.1 IA5String (ASCII string) from the given
+// lhtAParseIA5String parses an ASN.1 IA5String (ASCII string) from the given
 // byte slice and returns it.
-func csnAParseIA5String(bytes []byte) (ret string, err error) {
+func lhtAParseIA5String(bytes []byte) (ret string, err error) {
 	for _, b := range bytes {
-		if b >= csnutf8.RuneSelf {
-			err = csnasn1.SyntaxError{Msg: "IA5String contains invalid character"}
+		if b >= lhtutf8.RuneSelf {
+			err = lhtasn1.SyntaxError{Msg: "IA5String contains invalid character"}
 			return
 		}
 	}
@@ -326,9 +326,9 @@ func csnAParseIA5String(bytes []byte) (ret string, err error) {
 	return
 }
 
-// csnAParseT61String parses an ASN.1 T61String (8-bit clean string) from the given
+// lhtAParseT61String parses an ASN.1 T61String (8-bit clean string) from the given
 // byte slice and returns it.
-func csnAParseT61String(bytes []byte) (ret string, err error) {
+func lhtAParseT61String(bytes []byte) (ret string, err error) {
 	// T.61 is a defunct ITU 8-bit character encoding which preceded Unicode.
 	// T.61 uses a code page layout that _almost_ exactly maps to the code
 	// page layout of the ISO 8859-1 (Latin-1) character encoding, with the
@@ -341,23 +341,23 @@ func csnAParseT61String(bytes []byte) (ret string, err error) {
 	buf := make([]byte, 0, len(bytes))
 	for _, v := range bytes {
 		// All the 1-byte UTF-8 runes map 1-1 with Latin-1.
-		buf = csnutf8.AppendRune(buf, rune(v))
+		buf = lhtutf8.AppendRune(buf, rune(v))
 	}
 	return string(buf), nil
 }
 
-// csnAParseUTF8String parses an ASN.1 UTF8String (raw UTF-8) from the given byte
+// lhtAParseUTF8String parses an ASN.1 UTF8String (raw UTF-8) from the given byte
 // array and returns it.
-func csnAParseUTF8String(bytes []byte) (ret string, err error) {
-	if !csnutf8.Valid(bytes) {
-		return "", csnerrors.New("asn1: invalid UTF-8 string")
+func lhtAParseUTF8String(bytes []byte) (ret string, err error) {
+	if !lhtutf8.Valid(bytes) {
+		return "", lhterrors.New("asn1: invalid UTF-8 string")
 	}
 	return string(bytes), nil
 }
 
-// csnAParseBMPString parses an ASN.1 BMPString (Basic Multilingual Plane of
+// lhtAParseBMPString parses an ASN.1 BMPString (Basic Multilingual Plane of
 // ISO/IEC/ITU 10646-1) from the given byte slice and returns it.
-func csnAParseBMPString(bmpString []byte) (string, error) {
+func lhtAParseBMPString(bmpString []byte) (string, error) {
 	// BMPString uses the defunct UCS-2 16-bit character encoding, which
 	// covers the Basic Multilingual Plane (BMP). UTF-16 was an extension of
 	// UCS-2, containing all of the same code points, but also including
@@ -367,7 +367,7 @@ func csnAParseBMPString(bmpString []byte) (string, error) {
 	// BoringSSL behavior.
 
 	if len(bmpString)%2 != 0 {
-		return "", csnerrors.New("invalid BMPString")
+		return "", lhterrors.New("invalid BMPString")
 	}
 
 	// Strip terminator if present.
@@ -384,25 +384,25 @@ func csnAParseBMPString(bmpString []byte) (string, error) {
 		if point == 0xfffe || point == 0xffff ||
 			(point >= 0xfdd0 && point <= 0xfdef) ||
 			(point >= 0xd800 && point <= 0xdfff) {
-			return "", csnerrors.New("invalid BMPString")
+			return "", lhterrors.New("invalid BMPString")
 		}
 		s = append(s, point)
 		bmpString = bmpString[2:]
 	}
 
-	return string(csnutf16.Decode(s)), nil
+	return string(lhtutf16.Decode(s)), nil
 }
 
-// csnAParseTagAndLength parses an ASN.1 tag and length pair from the given offset
+// lhtAParseTagAndLength parses an ASN.1 tag and length pair from the given offset
 // into a byte slice. It returns the parsed data and the new offset. SET and
 // SET OF (tag 17) are mapped to SEQUENCE and SEQUENCE OF (tag 16) since we
 // don't distinguish between ordered and unordered objects in this code.
-func csnAParseTagAndLength(bytes []byte, initOffset int) (ret csnATagAndLength, offset int, err error) {
+func lhtAParseTagAndLength(bytes []byte, initOffset int) (ret lhtATagAndLength, offset int, err error) {
 	offset = initOffset
-	// csnAParseTagAndLength should not be called without at least a single
+	// lhtAParseTagAndLength should not be called without at least a single
 	// byte to read. Thus this check is for robustness:
 	if offset >= len(bytes) {
-		err = csnerrors.New("asn1: internal error in csnAParseTagAndLength")
+		err = lhterrors.New("asn1: internal error in lhtAParseTagAndLength")
 		return
 	}
 	b := bytes[offset]
@@ -414,18 +414,18 @@ func csnAParseTagAndLength(bytes []byte, initOffset int) (ret csnATagAndLength, 
 	// If the bottom five bits are set, then the tag number is actually base 128
 	// encoded afterwards
 	if ret.tag == 0x1f {
-		ret.tag, offset, err = csnAParseBase128Int(bytes, offset)
+		ret.tag, offset, err = lhtAParseBase128Int(bytes, offset)
 		if err != nil {
 			return
 		}
 		// Tags should be encoded in minimal form.
 		if ret.tag < 0x1f {
-			err = csnasn1.SyntaxError{Msg: "non-minimal tag"}
+			err = lhtasn1.SyntaxError{Msg: "non-minimal tag"}
 			return
 		}
 	}
 	if offset >= len(bytes) {
-		err = csnasn1.SyntaxError{Msg: "truncated tag or length"}
+		err = lhtasn1.SyntaxError{Msg: "truncated tag or length"}
 		return
 	}
 	b = bytes[offset]
@@ -437,13 +437,13 @@ func csnAParseTagAndLength(bytes []byte, initOffset int) (ret csnATagAndLength, 
 		// Bottom 7 bits give the number of length bytes to follow.
 		numBytes := int(b & 0x7f)
 		if numBytes == 0 {
-			err = csnasn1.SyntaxError{Msg: "indefinite length found (not DER)"}
+			err = lhtasn1.SyntaxError{Msg: "indefinite length found (not DER)"}
 			return
 		}
 		ret.length = 0
 		for i := 0; i < numBytes; i++ {
 			if offset >= len(bytes) {
-				err = csnasn1.SyntaxError{Msg: "truncated tag or length"}
+				err = lhtasn1.SyntaxError{Msg: "truncated tag or length"}
 				return
 			}
 			b = bytes[offset]
@@ -451,20 +451,20 @@ func csnAParseTagAndLength(bytes []byte, initOffset int) (ret csnATagAndLength, 
 			if ret.length >= 1<<23 {
 				// We can't shift ret.length up without
 				// overflowing.
-				err = csnasn1.StructuralError{Msg: "length too large"}
+				err = lhtasn1.StructuralError{Msg: "length too large"}
 				return
 			}
 			ret.length <<= 8
 			ret.length |= int(b)
 			if ret.length == 0 {
 				// DER requires that lengths be minimal.
-				err = csnasn1.StructuralError{Msg: "superfluous leading zeros in length"}
+				err = lhtasn1.StructuralError{Msg: "superfluous leading zeros in length"}
 				return
 			}
 		}
 		// Short lengths must be encoded in short form.
 		if ret.length < 0x80 {
-			err = csnasn1.StructuralError{Msg: "non-minimal length"}
+			err = lhtasn1.StructuralError{Msg: "non-minimal length"}
 			return
 		}
 	}
@@ -472,8 +472,8 @@ func csnAParseTagAndLength(bytes []byte, initOffset int) (ret csnATagAndLength, 
 	return
 }
 
-// csnAInvalidLength reports whether offset + length > sliceLength, or if the
+// lhtAInvalidLength reports whether offset + length > sliceLength, or if the
 // addition would overflow.
-func csnAInvalidLength(offset, length, sliceLength int) bool {
+func lhtAInvalidLength(offset, length, sliceLength int) bool {
 	return offset+length < offset || offset+length > sliceLength
 }

@@ -1,14 +1,14 @@
-import Countersign.Driver
-import Countersign.Generated.Registry
-open Lean Countersign Countersign.Search
+import LeanHunter.Driver
+import LeanHunter.Generated.Registry
+open Lean LeanHunter LeanHunter.Search
 
 def main (args : List String) : IO UInt32 := do
   let path := args.head!
   let txt ← IO.FS.readFile path
-  let spec ← match Json.parse txt >>= specOfJson Countersign.Generated.jsonTables with
+  let spec ← match Json.parse txt >>= specOfJson LeanHunter.Generated.jsonTables with
     | .ok s => pure s
     | .error e => throw (IO.userError e)
-  let p ← match link Countersign.Generated.registry spec.prog with
+  let p ← match link LeanHunter.Generated.registry spec.prog with
     | some p => pure p
     | none => throw (IO.userError "missing linked program")
   let pool := spec.strs.map fun s => s.toUTF8.toList.map (·.toNat)

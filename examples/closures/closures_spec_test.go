@@ -1,6 +1,6 @@
 package closures
 
-// countersign:spec HasNeg
+// leanhunter:spec HasNeg
 // SpecHasNeg: true exactly when some element is negative.
 func SpecHasNeg(xs []int, ret bool) bool {
 	for _, x := range xs {
@@ -11,7 +11,7 @@ func SpecHasNeg(xs []int, ret bool) bool {
 	return !ret
 }
 
-// countersign:spec HasAbove
+// leanhunter:spec HasAbove
 // SpecHasAbove: true exactly when some element is above the limit.
 func SpecHasAbove(xs []int, limit int, ret bool) bool {
 	for _, x := range xs {
@@ -22,7 +22,7 @@ func SpecHasAbove(xs []int, limit int, ret bool) bool {
 	return !ret
 }
 
-// countersign:spec Total
+// leanhunter:spec Total
 // SpecTotal: the closure's updates to the captured sum are the sum.
 func SpecTotal(xs []int, ret int) bool {
 	s := 0

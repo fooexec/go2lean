@@ -7,25 +7,25 @@ import (
 	"github.com/quic-go/quic-go/internal/wire"
 )
 
-// countersignFakeStreamSender is a minimal streamSender used to drive a
+// leanhunterFakeStreamSender is a minimal streamSender used to drive a
 // ReceiveStream in isolation, without a real Conn or SendStream half.
-type countersignFakeStreamSender struct{}
+type leanhunterFakeStreamSender struct{}
 
-func (countersignFakeStreamSender) onHasConnectionData()                                     {}
-func (countersignFakeStreamSender) onHasStreamData(protocol.StreamID, *SendStream)           {}
-func (countersignFakeStreamSender) onHasStreamRetransmission(protocol.StreamID, *SendStream) {}
-func (countersignFakeStreamSender) onHasStreamControlFrame(protocol.StreamID, streamControlFrameGetter) {
+func (leanhunterFakeStreamSender) onHasConnectionData()                                     {}
+func (leanhunterFakeStreamSender) onHasStreamData(protocol.StreamID, *SendStream)           {}
+func (leanhunterFakeStreamSender) onHasStreamRetransmission(protocol.StreamID, *SendStream) {}
+func (leanhunterFakeStreamSender) onHasStreamControlFrame(protocol.StreamID, streamControlFrameGetter) {
 }
-func (countersignFakeStreamSender) updateStreamPriority(protocol.StreamID)                    {}
-func (countersignFakeStreamSender) recordStreamPriorityUpdated(protocol.StreamID, int8, bool) {}
-func (countersignFakeStreamSender) supportsResetStreamAt() bool                               { return true }
-func (countersignFakeStreamSender) onStreamCompleted(protocol.StreamID)                       {}
-func (countersignFakeStreamSender) onStreamCreditReleased(protocol.StreamID)                  {}
+func (leanhunterFakeStreamSender) updateStreamPriority(protocol.StreamID)                    {}
+func (leanhunterFakeStreamSender) recordStreamPriorityUpdated(protocol.StreamID, int8, bool) {}
+func (leanhunterFakeStreamSender) supportsResetStreamAt() bool                               { return true }
+func (leanhunterFakeStreamSender) onStreamCompleted(protocol.StreamID)                       {}
+func (leanhunterFakeStreamSender) onStreamCreditReleased(protocol.StreamID)                  {}
 
-// countersignNewReceiveStream builds a ReceiveStream the way the package does,
+// leanhunterNewReceiveStream builds a ReceiveStream the way the package does,
 // wired to a real streamFlowController with a window large enough that
 // flow control never interferes with the properties under test.
-func countersignNewReceiveStream() *ReceiveStream {
+func leanhunterNewReceiveStream() *ReceiveStream {
 	rttStats := utils.NewRTTStats()
 	cfc := newConnectionFlowController(
 		1<<30, 1<<30,
@@ -37,13 +37,13 @@ func countersignNewReceiveStream() *ReceiveStream {
 		1<<30, 1<<30, 1<<30,
 		rttStats, utils.DefaultLogger,
 	)
-	return newReceiveStream(protocol.StreamID(0), countersignFakeStreamSender{}, fc)
+	return newReceiveStream(protocol.StreamID(0), leanhunterFakeStreamSender{}, fc)
 }
 
-// countersignRSEvent drives a ReceiveStream through STREAM frames (possibly out
+// leanhunterRSEvent drives a ReceiveStream through STREAM frames (possibly out
 // of order, overlapping, or duplicated), RESET_STREAM frames, CancelRead,
 // and Read calls.
-type countersignRSEvent struct {
+type leanhunterRSEvent struct {
 	Kind         uint8
 	Offset       uint16
 	Length       uint8
@@ -53,15 +53,15 @@ type countersignRSEvent struct {
 	ErrorCode    uint8
 }
 
-// countersign:sequence ReceiveStream.handleStreamFrame
+// leanhunter:sequence ReceiveStream.handleStreamFrame
 // SeqReceiveStreamCompletionRequiresFinalSizeAndTerminalRead: per the
 // documented isNewlyCompleted rule, the stream becomes completed only once
 // the final size is known (a FIN or RESET_STREAM has been received) AND
 // either CancelRead was called or the application observed the terminal
 // error/EOF via Read. Completing on either condition alone, or before the
 // final size is known, would violate the documented contract.
-func SeqReceiveStreamCompletionRequiresFinalSizeAndTerminalRead(events []countersignRSEvent) bool {
-	rs := countersignNewReceiveStream()
+func SeqReceiveStreamCompletionRequiresFinalSizeAndTerminalRead(events []leanhunterRSEvent) bool {
+	rs := leanhunterNewReceiveStream()
 
 	for _, e := range events {
 		switch e.Kind % 4 {
@@ -104,7 +104,7 @@ func SeqReceiveStreamCompletionRequiresFinalSizeAndTerminalRead(events []counter
 	return true
 }
 
-// countersign:sequence ReceiveStream.handleResetStreamFrame
+// leanhunter:sequence ReceiveStream.handleResetStreamFrame
 // SeqReceiveStreamDeliversReliablePrefixBeforeReset: once a RESET_STREAM
 // with a ReliableSize has been received, every byte below reliableSize must
 // still be delivered as real data through Read; only once the read
@@ -135,8 +135,8 @@ func SeqReceiveStreamCompletionRequiresFinalSizeAndTerminalRead(events []counter
 // this spec does not depend on the model detecting sync.Pool buffer reuse
 // (a known, separately tracked gap), since every returned byte slice is
 // only inspected within the same step, never retained across events.
-func SeqReceiveStreamDeliversReliablePrefixBeforeReset(total uint8, events []countersignRSEvent) bool {
-	rs := countersignNewReceiveStream()
+func SeqReceiveStreamDeliversReliablePrefixBeforeReset(total uint8, events []leanhunterRSEvent) bool {
+	rs := leanhunterNewReceiveStream()
 	n := protocol.ByteCount(total%16) + 1
 
 	initial := &wire.StreamFrame{

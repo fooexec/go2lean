@@ -3,7 +3,7 @@
 # mutant's package is copied under testdata/, mutated, and must (1) fail
 # the package's Go property test (proved_test.go: the property tells the
 # mutant apart) and (2) leave at least one goal of the mutated function
-# unproved by countersign prove with the package's saved proofs (the proof is
+# unproved by leanhunter prove with the package's saved proofs (the proof is
 # about this function, not any). docs/eval/proof-trust.md.
 # usage: scripts/mutants.sh <workspace> [jobs]
 set -e
@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 WS=${1:?workspace}
 JOBS=${2:-4}
 rm -rf "$WS"; mkdir -p "$WS"
-go build -o "$WS/csn" ./cmd/countersign
+go build -o "$WS/lht" ./cmd/leanhunter
 trap 'rm -rf testdata/mutant-*' EXIT
 mutant() {
   IFS='|' read -r pkg fn from to <<< "$1"
@@ -34,9 +34,9 @@ if old not in body:
     sys.exit(1)
 open(path, "w").write(s[:i] + body.replace(old, new, 1) + s[j:])
 PY
-  sed -i "s|github.com/fooexec/countersign/examples/$pkg\"|github.com/fooexec/countersign/$dir\"|" "$dir/proved_test.go"
+  sed -i "s|github.com/fooexec/leanhunter/examples/$pkg\"|github.com/fooexec/leanhunter/$dir\"|" "$dir/proved_test.go"
   if go test "./$dir" > "$WS/$name.test.log" 2>&1; then gotest="passes (not told apart)"; else gotest="fails"; fi
-  "$WS/csn" prove -workspace "$WS/$name" -paranoid=false -goals "$goals" "./$dir" > "$WS/$name.log" 2>&1 || true
+  "$WS/lht" prove -workspace "$WS/$name" -paranoid=false -goals "$goals" "./$dir" > "$WS/$name.log" 2>&1 || true
   open=$(grep -c "^  open     $fn " "$WS/$name.log" || true)
   proved=$(grep -c "^  proved   $fn " "$WS/$name.log" || true)
   if [ "$gotest" = fails ] && [ "$open" -gt 0 ]; then v=ok; else v=BAD; fi

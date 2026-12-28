@@ -1,4 +1,4 @@
-// Package sandbox runs the code countersign generates (test binaries that replay
+// Package sandbox runs the code leanhunter generates (test binaries that replay
 // counterexamples on the user's code) away from the user's files and network,
 // under resource limits.
 //
@@ -7,9 +7,9 @@
 // binary then runs in a fresh copy of the package directory (its files and
 // testdata). Isolation is bubblewrap (`bwrap`, the unprivileged sandbox
 // Flatpak uses): the file system read-only except that copy, a private
-// /tmp, no network, its own PID namespace, killed with countersign. Resource
+// /tmp, no network, its own PID namespace, killed with leanhunter. Resource
 // limits are `prlimit`'s. Execution fails closed without isolation unless
-// the user explicitly selects COUNTERSIGN_SANDBOX=rlimits or off.
+// the user explicitly selects LEANHUNTER_SANDBOX=rlimits or off.
 package sandbox
 
 import (
@@ -51,7 +51,7 @@ const (
 	ModeBwrap = "bwrap"
 	// ModeLimits: resource limits only (no usable bwrap here).
 	ModeLimits = "rlimits"
-	// ModeNone: COUNTERSIGN_SANDBOX=off, or prlimit is not installed.
+	// ModeNone: LEANHUNTER_SANDBOX=off, or prlimit is not installed.
 	ModeNone = "none"
 )
 
@@ -65,14 +65,14 @@ func Mode() string {
 	modeOnce.Do(func() {
 		mode = detect()
 		if mode != ModeBwrap {
-			fmt.Fprintf(os.Stderr, "countersign: sandbox: %s (bwrap/prlimit missing, disabled, or not usable); replay refuses implicit fallback; weak-mode opt-outs permit host file/network access\n", mode)
+			fmt.Fprintf(os.Stderr, "leanhunter: sandbox: %s (bwrap/prlimit missing, disabled, or not usable); replay refuses implicit fallback; weak-mode opt-outs permit host file/network access\n", mode)
 		}
 	})
 	return mode
 }
 
 func detect() string {
-	if os.Getenv("COUNTERSIGN_SANDBOX") == "off" {
+	if os.Getenv("LEANHUNTER_SANDBOX") == "off" {
 		return ModeNone
 	}
 	if _, err := exec.LookPath("prlimit"); err != nil {
@@ -95,7 +95,7 @@ func requireIsolation(mode, consent string) error {
 	if mode == ModeBwrap || consent == "off" || (mode == ModeLimits && consent == "rlimits") {
 		return nil
 	}
-	return fmt.Errorf("replay refused: isolation is %s; install working bubblewrap and prlimit (countersign doctor), or explicitly set COUNTERSIGN_SANDBOX=rlimits/off for trusted code only", mode)
+	return fmt.Errorf("replay refused: isolation is %s; install working bubblewrap and prlimit (leanhunter doctor), or explicitly set LEANHUNTER_SANDBOX=rlimits/off for trusted code only", mode)
 }
 
 // bwrapArgs isolates a run: everything read-only, a private /tmp, the work
@@ -135,7 +135,7 @@ func bwrapArgs(w, bin, mod string, ro []string) []string {
 // vet is off: a package's own test files often fail a newer Go's vet, and
 // that is no reason not to run the harness.
 func BuildTest(root, pkg, pkgDir string, files map[string][]byte, out string, flags ...string) (stderr string, exit int, err error) {
-	tmp, err := os.MkdirTemp("", "countersign-overlay-")
+	tmp, err := os.MkdirTemp("", "leanhunter-overlay-")
 	if err != nil {
 		return "", 0, err
 	}
@@ -199,7 +199,7 @@ func Run(bin, dir string, args, env []string, lim Limits) (stdout, stderr string
 // collect, a directory relative to the copy of dir (a fuzzer's
 // testdata/fuzz), keyed by their path relative to it.
 func RunCollect(bin, dir string, args, env []string, lim Limits, collect string) (stdout, stderr string, exit int, files map[string][]byte, err error) {
-	if err := requireIsolation(Mode(), os.Getenv("COUNTERSIGN_SANDBOX")); err != nil {
+	if err := requireIsolation(Mode(), os.Getenv("LEANHUNTER_SANDBOX")); err != nil {
 		return "", "", 0, nil, err
 	}
 	// The program runs in the sandbox's own directory: a relative path
@@ -208,7 +208,7 @@ func RunCollect(bin, dir string, args, env []string, lim Limits, collect string)
 	if strings.ContainsRune(bin, filepath.Separator) {
 		bin = absPath(bin)
 	}
-	w, err := os.MkdirTemp("", "countersign-sbx-")
+	w, err := os.MkdirTemp("", "leanhunter-sbx-")
 	if err != nil {
 		return "", "", 0, nil, err
 	}
@@ -274,7 +274,7 @@ func RunCollect(bin, dir string, args, env []string, lim Limits, collect string)
 		})
 	}
 	if ctx.Err() != nil {
-		fmt.Fprintf(&eb, "\ncountersign: sandbox: killed after the wall-clock limit (%s)\n", lim.Wall)
+		fmt.Fprintf(&eb, "\nleanhunter: sandbox: killed after the wall-clock limit (%s)\n", lim.Wall)
 	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {

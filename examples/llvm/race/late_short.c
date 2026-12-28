@@ -13,10 +13,10 @@
  */
 #include <assert.h>
 
-#include "csn.h"
+#include "lht.h"
 
 struct sensor {
-  csn_mutex_t lock;
+  lht_mutex_t lock;
   int reg, calibrating, spoiled;
 };
 
@@ -24,31 +24,31 @@ static struct sensor s;
 
 static void *watchdog(void *arg) {
   (void)arg;
-  csn_mutex_lock(&s.lock);
+  lht_mutex_lock(&s.lock);
   if (s.calibrating)
     s.spoiled = 1;
   s.reg = 0;
-  csn_mutex_unlock(&s.lock);
+  lht_mutex_unlock(&s.lock);
   return 0;
 }
 
 int main(void) {
-  csn_thread_t t;
+  lht_thread_t t;
   int i, spoiled;
 
-  csn_mutex_init(&s.lock);
-  csn_thread_create(&t, watchdog, 0);
+  lht_mutex_init(&s.lock);
+  lht_thread_create(&t, watchdog, 0);
   for (i = 0; i < 90; i++) {
-    csn_mutex_lock(&s.lock);
+    lht_mutex_lock(&s.lock);
     s.reg = i;
     s.calibrating = i >= 60;
-    csn_mutex_unlock(&s.lock);
+    lht_mutex_unlock(&s.lock);
   }
-  csn_mutex_lock(&s.lock);
+  lht_mutex_lock(&s.lock);
   s.calibrating = 0;
   spoiled = s.spoiled;
-  csn_mutex_unlock(&s.lock);
-  csn_thread_join(&t);
+  lht_mutex_unlock(&s.lock);
+  lht_thread_join(&t);
   assert(!spoiled);
   return 0;
 }

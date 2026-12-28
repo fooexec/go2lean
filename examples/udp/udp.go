@@ -145,7 +145,7 @@ func repliesToSender(rec *recorder, srv stepper, events []bool) bool {
 // it reads it. Fails: once a second client asks, its reply goes to the
 // first.
 //
-// countersign:sequence StickyServer.Step
+// leanhunter:sequence StickyServer.Step
 func SeqStickyRepliesToSender(events []bool) bool {
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
@@ -158,7 +158,7 @@ func SeqStickyRepliesToSender(events []bool) bool {
 
 // SeqEchoRepliesToSender: the same for EchoServer. Holds.
 //
-// countersign:sequence EchoServer.Step
+// leanhunter:sequence EchoServer.Step
 func SeqEchoRepliesToSender(events []bool) bool {
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {

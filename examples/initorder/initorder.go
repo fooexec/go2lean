@@ -7,8 +7,8 @@
 package initorder
 
 import (
-	"github.com/fooexec/countersign/testdata/initorder/errs"
-	"github.com/fooexec/countersign/testdata/initorder/table"
+	"github.com/fooexec/leanhunter/testdata/initorder/errs"
+	"github.com/fooexec/leanhunter/testdata/initorder/table"
 )
 
 // Text returns NotFound's message for a positive n, and the message of

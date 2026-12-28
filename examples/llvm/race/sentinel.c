@@ -6,16 +6,16 @@
  * never reached: probe marks the device bound after its guard ends,
  * racing with main's read under the lock.
  */
-#include "csn.h"
+#include "lht.h"
 
 #define BOUND ((void *)1)
 
 /* A guard as scoped_guard expands: lock, run the body once, unlock. */
 #define scoped_lock(m) \
-  for (void *csn_guard = (csn_mutex_lock(m), BOUND); csn_guard; csn_guard = 0, csn_mutex_unlock(m))
+  for (void *lht_guard = (lht_mutex_lock(m), BOUND); lht_guard; lht_guard = 0, lht_mutex_unlock(m))
 
 struct device {
-  csn_mutex_t mu;
+  lht_mutex_t mu;
   void *driver;
   int probed;
 };
@@ -32,14 +32,14 @@ static void *probe(void *arg) {
 }
 
 int main(void) {
-  csn_thread_t t;
+  lht_thread_t t;
   int bound = 0;
 
-  csn_mutex_init(&dev.mu);
-  csn_thread_create(&t, probe, 0);
+  lht_mutex_init(&dev.mu);
+  lht_thread_create(&t, probe, 0);
   scoped_lock(&dev.mu) {
     bound = dev.driver == BOUND;
   }
-  csn_thread_join(&t);
+  lht_thread_join(&t);
   return bound && !dev.probed;
 }

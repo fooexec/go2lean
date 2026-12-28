@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/contract"
-	"github.com/fooexec/countersign/internal/repo"
+	"github.com/fooexec/leanhunter/internal/contract"
+	"github.com/fooexec/leanhunter/internal/repo"
 )
 
 // TestExportBuildsAndFinds exports a postcondition over strings and a
@@ -25,13 +25,13 @@ func TestExportBuildsAndFinds(t *testing.T) {
 	}
 	extra := []byte(`package strs
 
-type countersignStep struct {
+type leanhunterStep struct {
 	Op   int
 	Text string
 }
 
-// countersign:sequence Before
-func SeqBeforeNeverBoth(steps []countersignStep) bool {
+// leanhunter:sequence Before
+func SeqBeforeNeverBoth(steps []leanhunterStep) bool {
 	for _, s := range steps {
 		if Before(s.Text, "m") && Before("m", s.Text) {
 			return false
@@ -40,12 +40,12 @@ func SeqBeforeNeverBoth(steps []countersignStep) bool {
 	return true
 }
 
-// countersign:spec Before
+// leanhunter:spec Before
 func SpecBeforePlantedWrong(a, b string, ret bool) bool { return !ret || len(a) < 3 }
 `)
 	dir := filepath.Join(root, "examples", "strs")
 	overlay := map[string][]byte{filepath.Join(dir, "zz_extra_test.go"): extra}
-	src, targets, skipped, err := Export(root, "github.com/fooexec/countersign/examples/strs", overlay, []Spec{
+	src, targets, skipped, err := Export(root, "github.com/fooexec/leanhunter/examples/strs", overlay, []Spec{
 		{Property: "p_true", Kind: contract.KindSequence, Spec: "SeqBeforeNeverBoth"},
 		{Property: "p_wrong", Kind: contract.KindPostcondition, Spec: "SpecBeforePlantedWrong", Target: "Before"},
 		{Property: "p_missing", Kind: contract.KindPostcondition, Spec: "SpecNoSuch", Target: "Before"},
@@ -53,7 +53,7 @@ func SpecBeforePlantedWrong(a, b string, ret bool) bool { return !ret || len(a) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(targets) != 2 || len(skipped) != 1 || !strings.Contains(src, "countersignFuzzReader{b: countersignData}") {
+	if len(targets) != 2 || len(skipped) != 1 || !strings.Contains(src, "leanhunterFuzzReader{b: leanhunterData}") {
 		t.Fatalf("targets %v skipped %v\n%s", targets, skipped, src)
 	}
 	// Build and fuzz in a scratch copy, so the package directory stays as it is.
@@ -69,7 +69,7 @@ func SpecBeforePlantedWrong(a, b string, ret bool) bool { return !ret || len(a) 
 	for _, c := range []struct {
 		fuzz string
 		fail bool
-	}{{"FuzzCountersign_SpecBeforePlantedWrong", true}, {"FuzzCountersign_SeqBeforeNeverBoth", false}} {
+	}{{"FuzzLeanHunter_SpecBeforePlantedWrong", true}, {"FuzzLeanHunter_SeqBeforeNeverBoth", false}} {
 		cmd := exec.Command("go", "test", "-run=^$", "-fuzz=^"+c.fuzz+"$", "-fuzztime=5s", ".")
 		cmd.Dir = sdir
 		out, err := cmd.CombinedOutput()
@@ -106,11 +106,11 @@ func JoinAll(sep string, parts ...string) string {
 `),
 		filepath.Join(dir, "zz_join_test.go"): []byte(`package strs
 
-// countersign:spec JoinAll
+// leanhunter:spec JoinAll
 func SpecJoinAllLen(sep string, parts []string, ret string) bool { return len(parts) > 0 || ret == "" }
 `),
 	}
-	src, targets, skipped, err := Export(root, "github.com/fooexec/countersign/examples/strs", overlay, []Spec{
+	src, targets, skipped, err := Export(root, "github.com/fooexec/leanhunter/examples/strs", overlay, []Spec{
 		{Property: "p_join", Kind: contract.KindPostcondition, Spec: "SpecJoinAllLen", Target: "JoinAll"},
 	})
 	if err != nil {
@@ -135,24 +135,24 @@ func TestExportDropsImportsOfSkippedTargets(t *testing.T) {
 
 import "strings"
 
-type countersignEmpty struct{}
+type leanhunterEmpty struct{}
 
-// countersign:sequence Before
+// leanhunter:sequence Before
 func SeqSkipped(b *strings.Builder, f func()) bool { return true }
 
-// countersign:sequence Before
-func SeqEmpty(e countersignEmpty) bool { return Before("a", "b") }
+// leanhunter:sequence Before
+func SeqEmpty(e leanhunterEmpty) bool { return Before("a", "b") }
 `),
 	}
-	src, targets, skipped, err := Export(root, "github.com/fooexec/countersign/examples/strs", overlay, []Spec{
+	src, targets, skipped, err := Export(root, "github.com/fooexec/leanhunter/examples/strs", overlay, []Spec{
 		{Property: "p_skip", Kind: contract.KindSequence, Spec: "SeqSkipped"},
 		{Property: "p_empty", Kind: contract.KindSequence, Spec: "SeqEmpty"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The skipped target's import ("strings" as countersignI0_strings) is
-	// dropped; the generated file's own countersignStrings stays.
+	// The skipped target's import ("strings" as leanhunterI0_strings) is
+	// dropped; the generated file's own leanhunterStrings stays.
 	if len(targets) != 1 || len(skipped) != 1 || strings.Contains(src, `_strings "strings"`) {
 		t.Fatalf("targets %v skipped %v\n%s", targets, skipped, src)
 	}
@@ -201,25 +201,25 @@ func TestExportSeedsReachWideIntegers(t *testing.T) {
 	}
 	extra := []byte(`package strs
 
-type countersignEv struct {
+type leanhunterEv struct {
 	N uint64
 	S string
 }
 
-// countersign:sequence Before
+// leanhunter:sequence Before
 func SeqWideIsSmall(x uint64, y int32) bool { return x < 1<<40 }
 
-// countersign:sequence Before
+// leanhunter:sequence Before
 func SeqNoInput() bool { return Before("a", "b") }
 
-// countersign:sequence Before
-func SeqAllKinds(a int8, b uint16, c float32, d float64, e bool, f string, g []byte, h int, evs []countersignEv) bool {
+// leanhunter:sequence Before
+func SeqAllKinds(a int8, b uint16, c float32, d float64, e bool, f string, g []byte, h int, evs []leanhunterEv) bool {
 	return true
 }
 `)
 	dir := filepath.Join(root, "examples", "strs")
 	overlay := map[string][]byte{filepath.Join(dir, "zz_extra_test.go"): extra}
-	src, targets, skipped, err := Export(root, "github.com/fooexec/countersign/examples/strs", overlay, []Spec{
+	src, targets, skipped, err := Export(root, "github.com/fooexec/leanhunter/examples/strs", overlay, []Spec{
 		{Property: "p_wide", Kind: contract.KindSequence, Spec: "SeqWideIsSmall"},
 		{Property: "p_kinds", Kind: contract.KindSequence, Spec: "SeqAllKinds"},
 		{Property: "p_none", Kind: contract.KindSequence, Spec: "SeqNoInput"},
@@ -241,16 +241,16 @@ func SeqAllKinds(a int8, b uint16, c float32, d float64, e bool, f string, g []b
 	for _, c := range []struct {
 		fuzz string
 		fail bool
-	}{{"FuzzCountersign_SeqWideIsSmall", true}, {"FuzzCountersign_SeqAllKinds", false}, {"FuzzCountersign_SeqNoInput", false}} {
+	}{{"FuzzLeanHunter_SeqWideIsSmall", true}, {"FuzzLeanHunter_SeqAllKinds", false}, {"FuzzLeanHunter_SeqNoInput", false}} {
 		cmd := exec.Command("go", "test", "-run=^"+c.fuzz+"$", ".")
 		cmd.Dir = sdir
 		out, err := cmd.CombinedOutput()
-		if (err != nil) != c.fail || (c.fail && !strings.Contains(string(out), "countersign: SeqWideIsSmall is false")) {
+		if (err != nil) != c.fail || (c.fail && !strings.Contains(string(out), "leanhunter: SeqWideIsSmall is false")) {
 			t.Errorf("%s on the seeds: failed=%v, want %v\n%s", c.fuzz, err != nil, c.fail, out)
 		}
 	}
 	// A spec of no argument fuzzes too (Go rejects a fuzz function of none).
-	cmd := exec.Command("go", "test", "-run=^$", "-fuzz=^FuzzCountersign_SeqNoInput$", "-fuzztime=1s", ".")
+	cmd := exec.Command("go", "test", "-run=^$", "-fuzz=^FuzzLeanHunter_SeqNoInput$", "-fuzztime=1s", ".")
 	cmd.Dir = sdir
 	if out, err := cmd.CombinedOutput(); err != nil && !timedOut(string(out)) {
 		t.Errorf("fuzzing a spec of no argument: %v\n%s", err, out)
@@ -260,26 +260,26 @@ func SeqAllKinds(a int8, b uint16, c float32, d float64, e bool, f string, g []b
 // A seed corpus entry that fails is reported by Go without a corpus file;
 // seedRe and seedArgs recover which entry and its arguments.
 func TestSeedFailureParsing(t *testing.T) {
-	out := "        zz_countersign_fuzz_test.go:70: countersign: SeqAckDelayScaling is false\n    \nFAIL\n" +
+	out := "        zz_leanhunter_fuzz_test.go:70: leanhunter: SeqAckDelayScaling is false\n    \nFAIL\n" +
 		"fuzz: elapsed: 0s, gathering baseline coverage: 0/16 completed\n" +
-		"failure while testing seed corpus entry: FuzzCountersign_SeqAckDelayScaling/seed#2\n"
+		"failure while testing seed corpus entry: FuzzLeanHunter_SeqAckDelayScaling/seed#2\n"
 	m := seedRe.FindStringSubmatch(out)
 	if m == nil || m[1] != "seed#2" || m[2] != "2" || !reportRe.MatchString(out) {
 		t.Fatalf("match %v", m)
 	}
-	src := "func FuzzCountersign_Other(f *testing.F) {\n\tf.Add(uint64(9))\n}\n" +
-		"func FuzzCountersign_SeqAckDelayScaling(f *testing.F) {\n\tf.Add(uint64(0), uint8(0))\n\tf.Add(uint64(1), uint8(1))\n\tf.Add(uint64(18446744073709551615), uint8(255))\n\tf.Fuzz(func(t *testing.T, a0 uint64, a1 uint8) {\n"
-	if got := seedArgs(src, "FuzzCountersign_SeqAckDelayScaling", 2); got != "uint64(18446744073709551615), uint8(255)" {
+	src := "func FuzzLeanHunter_Other(f *testing.F) {\n\tf.Add(uint64(9))\n}\n" +
+		"func FuzzLeanHunter_SeqAckDelayScaling(f *testing.F) {\n\tf.Add(uint64(0), uint8(0))\n\tf.Add(uint64(1), uint8(1))\n\tf.Add(uint64(18446744073709551615), uint8(255))\n\tf.Fuzz(func(t *testing.T, a0 uint64, a1 uint8) {\n"
+	if got := seedArgs(src, "FuzzLeanHunter_SeqAckDelayScaling", 2); got != "uint64(18446744073709551615), uint8(255)" {
 		t.Errorf("seedArgs = %q", got)
 	}
-	if seedArgs(src, "FuzzCountersign_SeqAckDelayScaling", 5) != "" || seedArgs(src, "FuzzCountersign_None", 0) != "" {
+	if seedArgs(src, "FuzzLeanHunter_SeqAckDelayScaling", 5) != "" || seedArgs(src, "FuzzLeanHunter_None", 0) != "" {
 		t.Error("absent seed not empty")
 	}
 }
 
 // A spec that fails two ways (#355): its failures carry the line of the
 // return that gave false, and with the first class passed in
-// COUNTERSIGN_FUZZ_SEEN the same seeds report the second. A panic carries its
+// LEANHUNTER_FUZZ_SEEN the same seeds report the second. A panic carries its
 // site. The instrumented spec file keeps its lines.
 func TestExportFailureClasses(t *testing.T) {
 	if testing.Short() {
@@ -291,7 +291,7 @@ func TestExportFailureClasses(t *testing.T) {
 	}
 	extra := []byte(`package strs
 
-// countersign:sequence Before
+// leanhunter:sequence Before
 func SeqTwoWays(x uint8) bool {
 	if x == 0 {
 		return false
@@ -304,14 +304,14 @@ func SeqTwoWays(x uint8) bool {
 	return true
 }
 
-// countersign:sequence Before
-// countersign:class func() int { if len(s.b) > 0 { return int(s.b[0]) }; return 0 }()
+// leanhunter:sequence Before
+// leanhunter:class func() int { if len(s.b) > 0 { return int(s.b[0]) }; return 0 }()
 func SeqNested(x uint8) bool {
 	s := struct{ b []byte }{b: []byte{x}}
 	return len(s.b) == 1
 }
 
-// countersign:class k
+// leanhunter:class k
 func SeqByKind(x uint8) bool {
 	if x == 1 {
 		return false
@@ -320,7 +320,7 @@ func SeqByKind(x uint8) bool {
 	return k == 1 || x == 4
 }
 
-// countersign:sequence Before
+// leanhunter:sequence Before
 func SeqPanics(x uint8) bool {
 	var m map[string]int
 	if x == 0 {
@@ -331,7 +331,7 @@ func SeqPanics(x uint8) bool {
 `)
 	dir := filepath.Join(root, "examples", "strs")
 	overlay := map[string][]byte{filepath.Join(dir, "zz_classes_test.go"): extra}
-	src, files, targets, skipped, err := ExportAll(root, "github.com/fooexec/countersign/examples/strs", overlay, []Spec{
+	src, files, targets, skipped, err := ExportAll(root, "github.com/fooexec/leanhunter/examples/strs", overlay, []Spec{
 		{Property: "p_two", Kind: contract.KindSequence, Spec: "SeqTwoWays"},
 		{Property: "p_panic", Kind: contract.KindSequence, Spec: "SeqPanics"},
 		{Property: "p_kind", Kind: contract.KindSequence, Spec: "SeqByKind"},
@@ -345,12 +345,12 @@ func SeqPanics(x uint8) bool {
 		t.Fatalf("spec file not instrumented: %v", files)
 	}
 	if strings.Count(string(inst), "\n") != strings.Count(string(extra), "\n") ||
-		!strings.Contains(string(inst), "return countersignRet(6, false)") ||
-		!strings.Contains(string(inst), `return countersignRet(9, Before("a", "b") == false)`) ||
+		!strings.Contains(string(inst), "return leanhunterRet(6, false)") ||
+		!strings.Contains(string(inst), `return leanhunterRet(9, Before("a", "b") == false)`) ||
 		!strings.Contains(string(inst), "func() bool { return false }") ||
-		!strings.Contains(string(inst), "return countersignRetC(20, func() int {") ||
-		!strings.Contains(string(inst), "return countersignRet(26, false)") ||
-		!strings.Contains(string(inst), "return countersignRetC(29, k, k == 1 || x == 4)") {
+		!strings.Contains(string(inst), "return leanhunterRetC(20, func() int {") ||
+		!strings.Contains(string(inst), "return leanhunterRet(26, false)") ||
+		!strings.Contains(string(inst), "return leanhunterRetC(29, k, k == 1 || x == 4)") {
 		t.Fatalf("instrumented spec file:\n%s", inst)
 	}
 	tmp := t.TempDir()
@@ -364,24 +364,24 @@ func SeqPanics(x uint8) bool {
 	run := func(fuzz, seen string) string {
 		cmd := exec.Command("go", "test", "-run=^"+fuzz+"$", ".")
 		cmd.Dir = sdir
-		cmd.Env = append(os.Environ(), "COUNTERSIGN_FUZZ_SEEN="+seen)
+		cmd.Env = append(os.Environ(), "LEANHUNTER_FUZZ_SEEN="+seen)
 		out, _ := cmd.CombinedOutput()
 		return string(out)
 	}
-	if out := run("FuzzCountersign_SeqTwoWays", ""); classRe.FindStringSubmatch(out) == nil || classRe.FindStringSubmatch(out)[1] != "false@6" {
+	if out := run("FuzzLeanHunter_SeqTwoWays", ""); classRe.FindStringSubmatch(out) == nil || classRe.FindStringSubmatch(out)[1] != "false@6" {
 		t.Errorf("first run: want class false@6\n%s", out)
 	}
-	if out := run("FuzzCountersign_SeqTwoWays", "false@6"); classRe.FindStringSubmatch(out) == nil || classRe.FindStringSubmatch(out)[1] != "false@9" {
+	if out := run("FuzzLeanHunter_SeqTwoWays", "false@6"); classRe.FindStringSubmatch(out) == nil || classRe.FindStringSubmatch(out)[1] != "false@9" {
 		t.Errorf("with false@6 seen: want class false@9\n%s", out)
 	}
-	if out := run("FuzzCountersign_SeqTwoWays", "false@6\nfalse@9"); !strings.Contains(out, "ok") {
+	if out := run("FuzzLeanHunter_SeqTwoWays", "false@6\nfalse@9"); !strings.Contains(out, "ok") {
 		t.Errorf("with both seen: want the seeds to pass\n%s", out)
 	}
 	// The class directive's k is not declared at the first return.
-	if out := run("FuzzCountersign_SeqByKind", "false@26"); classRe.FindStringSubmatch(out) == nil || classRe.FindStringSubmatch(out)[1] != "false@29/0" {
+	if out := run("FuzzLeanHunter_SeqByKind", "false@26"); classRe.FindStringSubmatch(out) == nil || classRe.FindStringSubmatch(out)[1] != "false@29/0" {
 		t.Errorf("class directive: want false@29/0\n%s", out)
 	}
-	out := run("FuzzCountersign_SeqPanics", "")
+	out := run("FuzzLeanHunter_SeqPanics", "")
 	m := classRe.FindStringSubmatch(out)
 	if m == nil || !strings.HasPrefix(m[1], "panic@") || !strings.Contains(m[1], "SeqPanics:") || !reportRe.MatchString(out) {
 		t.Errorf("panic: want a panic@...SeqPanics:<line> class\n%s", out)

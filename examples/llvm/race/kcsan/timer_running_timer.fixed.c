@@ -2,7 +2,7 @@
  * lock-discipline specs in kcsan.locks hold here and are violated in
  * timer_running_timer.c (#410).
  */
-#include "../csn_kernel.h"
+#include "../lht_kernel.h"
 
 struct timer_base {
   spinlock_t lock;
@@ -42,13 +42,13 @@ static void *checker(void *arg) {
 }
 
 int main(void) {
-  csn_thread_t a, b;
+  lht_thread_t a, b;
 
   spin_lock_init(&base.lock);
   base.running_timer = &dummy_timer;
-  csn_thread_create(&a, expirer, 0);
-  csn_thread_create(&b, checker, 0);
-  csn_thread_join(&a);
-  csn_thread_join(&b);
+  lht_thread_create(&a, expirer, 0);
+  lht_thread_create(&b, checker, 0);
+  lht_thread_join(&a);
+  lht_thread_join(&b);
   return base.running_timer != NULL;
 }

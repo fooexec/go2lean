@@ -1,4 +1,4 @@
-// countersign-llvm-flags: -fuzz 10s
+// leanhunter-llvm-flags: -fuzz 10s
 // Ground truth for libFuzzer (#270): code the model does not run. strtol is
 // not modelled, so its result is havoc: the model's violation rests on a
 // guess, its replay does not reproduce, and the fuzzer, which runs the real

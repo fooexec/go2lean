@@ -2,7 +2,7 @@
  * lock-discipline specs in kcsan.locks hold here and are violated in
  * workqueue_pwq_stats.c (#410).
  */
-#include "../csn_kernel.h"
+#include "../lht_kernel.h"
 
 #define PWQ_STAT_COMPLETED 0
 #define PWQ_NR_STATS 1
@@ -44,13 +44,13 @@ static void *worker_b(void *arg) {
 }
 
 int main(void) {
-  csn_thread_t a, b;
+  lht_thread_t a, b;
 
   spin_lock_init(&pool.lock);
   pwq.pool = &pool;
-  csn_thread_create(&a, worker_a, 0);
-  csn_thread_create(&b, worker_b, 0);
-  csn_thread_join(&a);
-  csn_thread_join(&b);
+  lht_thread_create(&a, worker_a, 0);
+  lht_thread_create(&b, worker_b, 0);
+  lht_thread_join(&a);
+  lht_thread_join(&b);
   return pwq.stats[PWQ_STAT_COMPLETED];
 }

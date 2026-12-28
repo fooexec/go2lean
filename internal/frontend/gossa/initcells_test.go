@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fooexec/countersign/internal/ir"
+	"github.com/fooexec/leanhunter/internal/ir"
 )
 
 // A package whose functions start goroutines and use a variable its
