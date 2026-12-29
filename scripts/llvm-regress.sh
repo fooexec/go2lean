@@ -14,16 +14,30 @@
 # LEANHUNTER_LLVM_TAGS overrides the build tags of leanhunter (llvm18): set it to
 # "byollvm llvm18" with CGO flags for a static LLVM install that is not
 # /usr/lib/llvm-18.
+# LLVM_SHARD=i/n runs only every n-th example from the i-th (0-based) and
+# checks their lines of the golden: CI splits the examples over two jobs
+# (#495). -update needs the whole run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 WS=${1:?workspace}
+shard=${LLVM_SHARD:-0/1}
+si=${shard%/*} sn=${shard#*/}
+if [ "$sn" != 1 ] && [ "${2:-}" = -update ]; then
+  echo "llvm-regress: -update needs the whole run, not LLVM_SHARD=$shard" >&2
+  exit 2
+fi
 rm -rf "$WS"; mkdir -p "$WS"
 go build -tags "${LEANHUNTER_LLVM_TAGS:-llvm18}" -o "$WS/lht" ./cmd/leanhunter
+idx=-1
+: > "$WS/names.txt"
 for src in examples/llvm/*.c examples/llvm/race/*.c examples/llvm/*/spec.c; do
+  idx=$((idx + 1))
+  [ $((idx % sn)) = "$si" ] || continue
   name=$(basename "$src" .c)
   # A library of several files is a directory with a spec.c: name it after
   # the directory. A concurrency example under race/ keeps its file name.
   [ "$(basename "$src")" = spec.c ] && name=$(basename "$(dirname "$src")")
+  echo "$name" >> "$WS/names.txt"
   # An example may ask for flags on its first line (the fuzzer's budget).
   flags=$(sed -n '1s|^// leanhunter-llvm-flags: ||p' "$src")
   start=$(date +%s)
@@ -83,8 +97,22 @@ if [ "${2:-}" = -update ]; then
   echo "llvm-regress: $golden updated ($(grep -c . "$golden") functions)"
   exit 0
 fi
-if diff -u "$golden" "$WS/outcomes.txt"; then
-  echo "llvm-regress: $(grep -c . "$golden") functions as expected"
+# A shard checks the golden's lines for the examples it ran, in the
+# golden's order; the whole run checks every line, so a line left for a
+# removed example fails it.
+if [ "$sn" = 1 ]; then
+  cp "$golden" "$WS/expected.txt"
+else
+  python3 - "$golden" "$WS/names.txt" > "$WS/expected.txt" <<'PY'
+import sys
+names = set(open(sys.argv[2]).read().split())
+for line in open(sys.argv[1]):
+    if line.split()[1].split(".", 1)[0] in names:
+        sys.stdout.write(line)
+PY
+fi
+if diff -u "$WS/expected.txt" "$WS/outcomes.txt"; then
+  echo "llvm-regress: $(grep -c . "$WS/expected.txt") functions as expected${LLVM_SHARD:+ (shard $shard)}"
 else
   echo "llvm-regress: outcomes differ from $golden (- expected, + now)"
   exit 1
