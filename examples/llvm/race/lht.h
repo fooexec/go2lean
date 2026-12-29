@@ -540,7 +540,18 @@ void __lht_atomic_store8(void *p, int64_t v);
 #define lht_thread_join(t) __lht_thread_join((t))
 #define lht_mutex_init(m) __lht_mutex_init((m))
 #define lht_mutex_lock(m) __lht_mutex_lock((m))
+/* LHT_PREEMPT_UNLOCK (#502; `leanhunter llvm -conc-preempt unlock`): a
+ * scheduling point right after every unlock, in the model and in the
+ * replay alike. A step runs from one thread operation to the next, so
+ * without it the accesses after an unlock are in the unlock's step, and
+ * no other thread runs between the unlock and them: a fix that drops a
+ * lock and then uses what it guarded can pass. lht_preempt() after the
+ * unlock is the same point by hand. */
+#ifdef LHT_PREEMPT_UNLOCK
+#define lht_mutex_unlock(m) (__lht_mutex_unlock((m)), __lht_yield())
+#else
 #define lht_mutex_unlock(m) __lht_mutex_unlock((m))
+#endif
 #define lht_fence() __lht_fence()
 #define lht_preempt() __lht_yield()
 #define lht_await(p, v) __lht_await((p), (v))

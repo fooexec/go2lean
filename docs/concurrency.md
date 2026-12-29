@@ -390,7 +390,11 @@ load and store. It differs from the Go machine above where C does:
   could be preempted. `lht_kernel.h`'s `cond_resched()` and
   `rcu_dereference()` use it, and so does every sleep (`msleep`,
   `usleep_range`, `schedule_timeout`; #473), the kernel's counterpart of
-  an `await`. A busy-wait delay (`udelay`) does not.
+  an `await`. A busy-wait delay (`udelay`) does not. So does every
+  register access of `lht_kernel.h` (`readl`, `writel`, ...; #502), and,
+  with `leanhunter llvm -conc-preempt unlock`, every unlock: the
+  accesses after an unlock are then a step of their own, so another
+  thread can run between the unlock and them.
 - **Frames**: a call to a function that can synchronise pushes a frame
   the thread resumes after a shim call; any other call runs to its end
   inside the step. A function can synchronise when it calls the shim or

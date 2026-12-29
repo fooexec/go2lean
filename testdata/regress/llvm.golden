@@ -42,6 +42,7 @@ confirmed kernel_irq_nosync.main
 confirmed kernel_late_store.main
 confirmed kernel_list_unlinked.main
 exhausted kernel_list_unlinked_fixed.main
+confirmed kernel_mmio_window.main
 confirmed kernel_poll_wait.main
 exhausted kernel_poll_wait_fixed.main
 confirmed kernel_preempt.main
@@ -108,3 +109,4 @@ exhausted strtod.count_numbers
 exhausted thread_index.main
 confirmed uninit.poll_status undefined_behavior
 confirmed uninit_schedule.main
+confirmed unlock_window.main

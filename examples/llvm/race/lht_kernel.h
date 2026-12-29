@@ -178,6 +178,41 @@ typedef struct {
 #define READ_ONCE(x) (*(const volatile __typeof__(x) *)&(x))
 #define WRITE_ONCE(x, v) (*(volatile __typeof__(x) *)&(x) = (v))
 
+/* Device registers (#502). readl()/writel() and their 64-bit and
+ * ioread32()/iowrite32() forms are one atomic access each: a register
+ * access is a single access, not a data race, so two threads that touch a
+ * register are not reported for it, and what the device sees is ordered
+ * by the program alone. readb/readw/writeb/writew are one plain volatile
+ * access (the shim's atomics are 32 and 64 bits wide). The address is an
+ * ordinary variable standing for the register.
+ *
+ * Each register access is preceded by a scheduling point, as another
+ * thread or an interrupt can run between any two of them: a handler that
+ * writes an enable bit back between a disable path's write and its
+ * synchronize_irq() is found (kernel_mmio_window.c). Being atomic, the
+ * accesses are never a race, so without the points a conflict between two
+ * of them in one step would go unseen. Define LHT_MMIO_NO_PREEMPT before
+ * including this header to keep a thread's register accesses between two
+ * thread operations in one step (fewer states). */
+#define __iomem
+#ifdef LHT_MMIO_NO_PREEMPT
+#define __lht_mmio() ((void)0)
+#else
+#define __lht_mmio() lht_preempt()
+#endif
+#define readl(a) (__lht_mmio(), (unsigned)lht_atomic_load((unsigned *)(a)))
+#define writel(v, a) (__lht_mmio(), lht_atomic_store((unsigned *)(a), (unsigned)(v)))
+#define readq(a) (__lht_mmio(), (unsigned long)lht_atomic_load((unsigned long *)(a)))
+#define writeq(v, a) (__lht_mmio(), lht_atomic_store((unsigned long *)(a), (unsigned long)(v)))
+#define readl_relaxed(a) readl(a)
+#define writel_relaxed(v, a) writel(v, a)
+#define ioread32(a) readl(a)
+#define iowrite32(v, a) writel(v, a)
+#define readb(a) (__lht_mmio(), *(volatile unsigned char *)(a))
+#define writeb(v, a) (__lht_mmio(), (void)(*(volatile unsigned char *)(a) = (unsigned char)(v)))
+#define readw(a) (__lht_mmio(), *(volatile unsigned short *)(a))
+#define writew(v, a) (__lht_mmio(), (void)(*(volatile unsigned short *)(a) = (unsigned short)(v)))
+
 /* Acquire and release: the dialect's atomic load and store. The pointee
  * must be int, long or a pointer (the shim's atomic ABI widths). */
 #define smp_load_acquire(p) lht_atomic_load(p)
