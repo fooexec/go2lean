@@ -5,6 +5,22 @@ notes of each release are in [docs/releases/](docs/releases/).
 
 ## Unreleased
 
+`-conc-accept-race` waives known races in main's concurrent search, so a
+property past a pre-existing race can be certified, and a complete
+exhaustive search after `-conc-after-race` says that nothing else fails
+on any schedule (#488).
+
+The exhaustive search of the C concurrent machine hashes clocks by rank,
+so a polling wait (lock, check, unlock, sleep) repeats its state and the
+search ends; it ran on without end before (#489). `kernel_rcu.c`,
+whose reader spins on the published pointer, is now exhausted (30
+states) where it was only held.
+
+A data race or panic in a callee of the C concurrent machine names the
+call sites it was reached through (`helper.c:11, called from
+drivers/demo/demo.c:402`), so a race in a scaffold's helper also points
+at the code under test (#490).
+
 The LLVM model takes stdio output as a no-op (`printf`, `fprintf`,
 `puts`, ... and `stdin`/`stdout`/`stderr`), so a model that prints before
 it aborts reaches the abort, and a concurrent search with any schedule

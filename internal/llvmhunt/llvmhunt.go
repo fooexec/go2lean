@@ -37,7 +37,11 @@ type Options struct {
 	// AfterRace keeps main's concurrent search going after a data race
 	// (#430): the race is recorded, and the search looks on for a
 	// schedule that breaks an assertion, reporting both.
-	AfterRace  bool
+	AfterRace bool
+	// AcceptRace lists races accepted as known (#488): "a.c:10,b.c:20"
+	// waives a race between those two lines, "a.c:10" any race with an
+	// access there. The search goes on past them, to a certificate.
+	AcceptRace []string
 	ExhaustLen int
 	// Init is the model index of the function run before each trial (a Go
 	// package's initialisation), or -1.
@@ -533,6 +537,9 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 		"trials": trials, "seed": opts.Seed, "fuel": concSchedSteps, "stepFuel": fuel,
 		"policy": concPolicy(opts.Engine), "afterRace": opts.AfterRace,
 	}
+	if len(opts.AcceptRace) > 0 {
+		spec["acceptRace"] = opts.AcceptRace
+	}
 	b, err := json.Marshal(spec)
 	if err != nil {
 		return err
@@ -561,6 +568,9 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 			fmt.Fprintf(log, "    no race in %d schedules, but every candidate rests on unmodelled code\n", res.Trials)
 		} else {
 			fmt.Fprintf(log, "    %s\n", summary)
+		}
+		if len(opts.AcceptRace) > 0 {
+			fmt.Fprintf(log, "      with races accepted as known (-conc-accept-race): %s\n", strings.Join(opts.AcceptRace, "; "))
 		}
 		if l := coverageLine(res); l != "" {
 			fmt.Fprintf(log, "      %s\n", l)
@@ -602,7 +612,7 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 		return err
 	}
 	if opts.AfterRace {
-		fmt.Fprintf(log, "    no other failure in %d schedules after the race\n", res.Trials)
+		fmt.Fprintf(log, "    %s\n", afterRaceLine(res))
 	}
 	return nil
 }
@@ -1700,6 +1710,16 @@ func concNoRaceSummary(res concResult) string {
 		sum = fmt.Sprintf("no race in %d schedules (%d deadlocks); exhaustive: no race on all %d states", e.Runs, res.Deadlocks, e.States)
 	}
 	return sum
+}
+
+// afterRaceLine is what a search that went on after a race found past it
+// (#430): with a complete exhaustive search, a certificate that nothing
+// else fails on any schedule (#488).
+func afterRaceLine(res concResult) string {
+	if e := res.Exhaust; e != nil && e.Complete {
+		return fmt.Sprintf("no other failure after the race; exhaustive: on all %d states", e.States)
+	}
+	return fmt.Sprintf("no other failure in %d schedules after the race", res.Trials)
 }
 
 // exhaustLine says why the exhaustive schedule search is no certificate

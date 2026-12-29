@@ -215,7 +215,9 @@ jobs:
         run: scripts/llvm-regress.sh "$RUNNER_TEMP/llvm-regress"
 
       - name: Logs
-        if: failure()
+        # Also when the job's time limit cancels the run: the logs say
+        # which example took the time.
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: llvm-logs

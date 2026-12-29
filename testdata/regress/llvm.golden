@@ -1,3 +1,4 @@
+exhausted accept_race.main
 confirmed access_line.main
 confirmed align.sum_aligned_bad index_out_of_range
 exhausted align.sum_aligned
@@ -24,6 +25,7 @@ confirmed heap.uaf use_after_free
 confirmed heap.dfree double_free
 exhausted heap.grow
 confirmed helper_lock.main
+confirmed helper_site.main
 confirmed hooks.via_hooks use_after_free
 confirmed kernel_completion_stale.main
 exhausted kernel_completion_stale_fixed.main
@@ -35,8 +37,10 @@ confirmed kernel_irq_nosync.main
 confirmed kernel_late_store.main
 confirmed kernel_list_unlinked.main
 exhausted kernel_list_unlinked_fixed.main
+confirmed kernel_poll_wait.main
+exhausted kernel_poll_wait_fixed.main
 confirmed kernel_preempt.main
-held kernel_rcu.main
+exhausted kernel_rcu.main
 confirmed kernel_rcu_early_free.main
 confirmed kernel_saa6588.main
 confirmed kernel_sleep_window.main

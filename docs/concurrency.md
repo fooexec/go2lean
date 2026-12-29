@@ -417,6 +417,11 @@ load and store. It differs from the Go machine above where C does:
   scheduler choices (stateless, as CHESS does), with a set of state
   fingerprints shared by the runs: a run stops at a scheduling point
   whose threads, heap, clocks, shadow and locks an earlier run reached.
+  Clock values are hashed by their rank among their component's values
+  (#489): only thread `i` ticks component `i`, at its own clock, which
+  holds the largest value, and clocks are otherwise joined and compared,
+  so states that differ only by such a relabelling behave alike. A
+  polling loop's rounds then repeat a state.
   A complete enumeration with no stuck, out-of-fuel or havoc-reading run
   is a certificate within the model's bounds (`exhaustive: no race on
   all N states`); one stopped at its budget falls back to the samplers.
@@ -463,7 +468,11 @@ load and store. It differs from the Go machine above where C does:
   own location (`Block.src`), and the frontend puts an `Instr.loc` before
   each load, store or call whose line is not the block's last `loc` (#451),
   so an access is not reported at its block's first line (a call before
-  it, say). A model built without debug information reports as before.
+  it, say). A thread's frames and the callees it runs in one step also
+  carry the call sites they were reached through (`ConcState.via`, #490),
+  appended to the access's location, so a race in a helper names the
+  calling line too. A model built without debug information reports as
+  before.
 - **End of a run**: `main`'s result; a thread blocked with none enabled is
   a deadlock, a thread still running after `main` returns a leak.
   A run that exhausts a thread's step (`-fuel`, 100000 blocks by default)

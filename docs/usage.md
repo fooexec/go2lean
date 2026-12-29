@@ -1007,6 +1007,13 @@ debug intrinsics aside) and an access its own line when it differs
 takes a lock) is reported at its own line rather than the call's, and so
 is an access made in a callee that does not synchronise, which runs
 inside its caller's step (`examples/llvm/race/access_line.c`).
+An access in a callee also names the call sites it was reached through,
+innermost first, up to three (#490): a race in a scaffold's helper reads
+`helper.c:11, called from drivers/demo/demo.c:402`, so a model whose
+driver code sits under a `#line` names the driver's line as well as the
+helper's (`examples/llvm/race/helper_site.c`). A panic site carries the
+same chain. A callee that runs to its end in one step adds its own call
+site; one it calls in turn does not.
 A function synchronises when it calls the shim or calls, directly or
 through a function value, a function that does (#425): an interrupt
 handler that reads a register through a locked accessor, checks the
@@ -1067,7 +1074,11 @@ follows a prefix of choices and takes the first thread after it, and the
 next run advances the last draw with a choice left. A run stops at a
 scheduling point whose state (threads, memory, clocks, the race
 detector's shadow, locks) an earlier run reached, so interleavings of
-independent steps that meet again are explored once. When every schedule
+independent steps that meet again are explored once. Clocks count by
+their order, not their value (#489), so a polling wait (lock, check,
+unlock, sleep) meets its own state again a round later and the search
+ends (`examples/llvm/race/kernel_poll_wait.c`); before, every round was a
+new state and the search did not end. When every schedule
 is explored, and no run got stuck, ran out of fuel or read a havoc value,
 the summary is a certificate within the model's bounds, and
 `scripts/llvm-regress.sh` records `exhausted`:
@@ -1220,6 +1231,26 @@ wait times out on a finished transfer:
     -> confirmed WARNING: ThreadSanitizer: data race
     conc: model explicit on a schedule at trial 1 (pct depth 1) (9 steps), at @main#1 (lost_wakeup.c:70)
     -> confirmed aborted on the model's schedule (exit 134)
+```
+
+With `-engine exhaustive`, a search that went on after a race and found
+nothing else says so for every schedule (#488): `no other failure after
+the race; exhaustive: on all 12 states`.
+
+A race the code has always had and that is not under test (an unlocked
+statistics counter) still stops the search before the property is
+checked. `-conc-accept-race` names such races, separated by `;`:
+`a.c:10,b.c:20` waives a race between those two lines (either way
+round), `a.c:10` any race with an access at that line (a location
+matches the access's own line or a call site it was reached through,
+#490). The search goes on past them, so the property can be certified,
+and the summary names what was accepted
+(`examples/llvm/race/accept_race.c`):
+
+```
+$ leanhunter llvm -engine exhaustive -conc-accept-race accept_race.c:21 examples/llvm/race/accept_race.c
+    no race in 13 schedules (0 deadlocks); exhaustive: no race on all 12 states
+      with races accepted as known (-conc-accept-race): accept_race.c:21
 ```
 
 With no such schedule, the race is reported alone, followed by `no other

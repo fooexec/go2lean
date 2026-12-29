@@ -47,6 +47,9 @@ structure Frame where
   dst : Var := 0
   next : BlockId := 0
   nargs : List Var := []
+  /-- The call sites this frame was reached through (`ConcState.via`,
+  #490). -/
+  via : String := ""
 
 instance : Inhabited Frame :=
   ⟨{ fn := { name := "", params := [], nvals := 0, entry := 0, blocks := #[] }, bid := 0, env := #[] }⟩
@@ -72,6 +75,24 @@ instance : Inhabited Gor := ⟨{ frames := [] }⟩
 
 /-- The thread each `threadCreate` handle names. -/
 abbrev Threads := Std.HashMap (Nat × List Nat) Nat
+
+/-- The call sites a callee is reached through, from the call's line
+`site` and the caller's own (#490). Three are enough to reach the code
+under test from a scaffold's helpers; a callee that a function run to its
+end in one step calls in turn adds none (its accesses name their own
+line, then this chain). -/
+def viaCall (site : Option String) (via : String) : String :=
+  match site with
+  | some c => if (via.splitOn ", called from ").length > 3 then via else s!", called from {c}{via}"
+  | none => via
+
+/-- `site` (`@fn#b (f.c:N): what`) with the call sites `via` after its
+location (#490). -/
+def insertVia (site via : String) : String :=
+  if via.isEmpty then site else
+  match site.splitOn "): " with
+  | a :: b :: rest => a ++ ")" ++ via ++ ": " ++ "): ".intercalate (b :: rest)
+  | _ => site ++ via
 
 /-- The frame a call of `fn` on `args` starts in. -/
 def entryFrame (fn : Func) (args : List Val) : Frame :=
@@ -103,14 +124,14 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
     match fr.fn.blocks[fr.bid]? with
     | none => (.panicked .modelStuck, s)
     | some blk =>
-      match execInstrs (Op := Op) () h true blk.instrs.toList fr.env { s with conc.curSrc := blk.src } with
+      match execInstrs (Op := Op) () h true blk.instrs.toList fr.env { s with conc.curSrc := blk.src, conc.via := fr.via } with
       | (.panic k, s) =>
         -- Name the function and block (once: the innermost site).
         -- At the op's own line, with where a poison operand came from (#462).
         let s := match s.panicAt with
           | some site => if site.startsWith "@" then s
-            else { s with panicAt := some s!"{opSite fr.fn fr.bid k s.panicVar s.panicEnv}: {site}", panicVar := none, panicEnv := #[] }
-          | none => { s with panicAt := some (frameName fr) }
+            else { s with panicAt := some (insertVia s!"{opSite fr.fn fr.bid k s.panicVar s.panicEnv}: {site}" fr.via), panicVar := none, panicEnv := #[] }
+          | none => { s with panicAt := some (frameName fr ++ fr.via) }
         (.panicked k, s)
       | (.outOfFuel, s) => (.outOfFuel, s)
       | (.ok env, s) =>
@@ -118,14 +139,17 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
           { fr with bid := b, env := enter fr.fn b env args, atTerm := false } :: rest
         -- A call: a frame of its own for a function that can synchronise,
         -- else run to its end in this step.
+        -- The callee's accesses also name this call's line (#490): the
+        -- line in effect after the block's instructions is the call's.
+        let via := viaCall s.conc.curSrc fr.via
         let call := fun (f : FuncId) (vals : List Val) (dst next : BlockId) (nargs : List Var) (fb : BlockId) =>
           match p.funcs[f]? with
           | none => (.panicked .modelStuck, s)
           | some callee =>
             if callee.sync then
-              advance p h ({ entryFrame callee vals with dst, next, nargs } :: { fr with env } :: rest) s fuel
+              advance p h ({ entryFrame callee vals with dst, next, nargs, via } :: { fr with env } :: rest) s fuel
             else
-              match runFunc (Op := Op) p () h true f vals s fuel with
+              match runFunc (Op := Op) p () h true f vals { s with conc.via := via } fuel with
               | (.ok v, s') => advance p h (goto next (env.set! dst v) nargs) s' fuel
               | (.panic k, s') =>
                 if k.isStuck then
@@ -133,7 +157,7 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
                   -- site would be reported at the callee's place.
                   let s'' := { s' with heap := s.heap, stuck := s.stuck, panicAt := s.panicAt }
                   advance p h (goto fb env []) (s''.assume (stuckCallNote p f)) fuel
-                else (.panicked k, s')
+                else (.panicked k, { s' with panicAt := s'.panicAt.map (insertVia · via) })
               | (.outOfFuel, s') => (.outOfFuel, s')
         match blk.term with
         | .ret v =>
@@ -146,7 +170,7 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
           | some true => advance p h (goto t env ta) s fuel
           | some false => advance p h (goto f env fa) s fuel
           | none => (.panicked .modelStuck, s)
-        | .panic k => (.panicked k, { s with panicAt := s.panicAt <|> some (frameName fr) })
+        | .panic k => (.panicked k, { s with panicAt := s.panicAt <|> some (frameName fr ++ fr.via) })
         | .call f args dst next nargs fb => call f (args.map (env[·]!)) dst next nargs fb
         | .callv fv args dst next nargs fb =>
           match Dialect.callee (Op := Op) env[fv]! with
@@ -334,6 +358,20 @@ def syncGet (s : HState Val) (k : Nat × List Nat) : Array Nat :=
 def syncSet (s : HState Val) (k : Nat × List Nat) (v : Array Nat) : HState Val :=
   { s with conc.syncVC := s.conc.syncVC.insert k v }
 
+/-- Whether `src` is at location `pat` (`file.c:LINE`): the access's own
+location or a call site it was reached through ends with it. -/
+def locIs (pat : String) : Option String → Bool
+  | some x => (x.splitOn ", called from ").any fun l => l == pat || l.endsWith ("/" ++ pat)
+  | none => false
+
+/-- Whether a race between accesses at `a` and `b` is accepted as known
+(`ConcState.acceptRace`, #488). -/
+def raceAccepted (acc : List String) (a b : Option String) : Bool :=
+  acc.any fun e => match e.splitOn "," with
+    | [x, y] => (locIs x a && locIs y b) || (locIs x b && locIs y a)
+    | [x] => locIs x a || locIs x b
+    | _ => false
+
 /-- Thread `g` with clock `vc` reads or writes `k` (atomically or not): the
 race it makes, or the shadow state with the access added. Two atomic
 accesses never race. `src` is where the access happened (none without
@@ -341,12 +379,13 @@ debug information). -/
 def checkAccess (s : HState Val) (vc : Array Nat) (g : Nat) (k : Nat × List Nat) (write atomic : Bool)
     (src : Option String) :
     Option String × HState Val :=
-  let unordered := fun (h c : Nat) (a : Bool) => h != g && c > vcGet vc h && !(atomic && a)
+  let unordered := fun (h c : Nat) (a : Bool) (hsrc : Option String) =>
+    h != g && c > vcGet vc h && !(atomic && a) && !raceAccepted s.conc.acceptRace src hsrc
   let check := fun (e : Option (Nat × Nat × Bool × Option String) × List (Nat × Nat × Bool × Option String)) =>
     let byWrite := match e.1 with
-      | some (h, c, a, wsrc) => if unordered h c a then some (h, "wrote", wsrc) else none
+      | some (h, c, a, wsrc) => if unordered h c a wsrc then some (h, "wrote", wsrc) else none
       | none => none
-    let byRead := if write then e.2.findSome? fun (h, c, a, rsrc) => if unordered h c a then some (h, "read", rsrc) else none else none
+    let byRead := if write then e.2.findSome? fun (h, c, a, rsrc) => if unordered h c a rsrc then some (h, "read", rsrc) else none else none
     byWrite <|> byRead
   let shadow := s.conc.shadow
   let s := { s with conc.shadow := {} }
@@ -586,21 +625,66 @@ def frameHash (fr : Frame) : UInt64 :=
   mixHash (hash fr.fn.name) (mixHash (hash fr.bid) (mixHash (envHash fr.env)
     (mixHash (hash fr.atTerm) (mixHash (hash fr.dst) (mixHash (hash fr.next) (hash fr.nargs))))))
 
-def gorHash (g : Gor) : UInt64 :=
+/-- Clock values by their rank (#489). A clock component `i` is only ever
+ticked by thread `i` on its own clock, which holds the component's
+largest value, joined (a max) and compared; so two states whose values of
+each component have the same order behave the same from then on, and the
+fingerprint hashes each value's rank among its component's values (0
+stays 0, as a missing entry). Without it a polling loop (lock, check,
+unlock, sleep) reached a new state every round, its clocks one tick
+further, and the exhaustive search never ended. -/
+abbrev ClockRanks := Std.HashMap (Nat × Nat) Nat
+
+def clockRanks (gs : Array Gor) (s : HState Val) : ClockRanks := Id.run do
+  let mut vals : Std.HashMap Nat (Array Nat) := {}
+  let add := fun (m : Std.HashMap Nat (Array Nat)) (i c : Nat) => m.insert i ((m.getD i #[]).push c)
+  for g in gs do
+    for i in [0:g.vc.size] do vals := add vals i g.vc[i]!
+  for (_, v) in s.conc.syncVC.toList do
+    for i in [0:v.size] do vals := add vals i v[i]!
+  for (_, dp) in s.conc.shadow.toList do
+    for (_, e) in dp.2.toList do
+      if let some (h, c, _, _) := e.1 then vals := add vals h c
+      for (h, c, _, _) in e.2 do vals := add vals h c
+  let mut r : ClockRanks := {}
+  for (i, cs) in vals.toList do
+    let sorted := (cs.push 0).qsort (· < ·)
+    let mut k := 0
+    let mut prev := 0
+    for c in sorted do
+      if c != prev then
+        k := k + 1
+        prev := c
+      r := r.insert (i, c) k
+  return r
+
+def rankOf (r : ClockRanks) (i c : Nat) : Nat := if c == 0 then 0 else r.getD (i, c) c
+
+/-- A vector clock by ranks, without trailing zeros. -/
+def vcRanked (r : ClockRanks) (v : Array Nat) : List Nat :=
+  let l := (List.range v.size).map fun i => rankOf r i v[i]!
+  (l.reverse.dropWhile (· == 0)).reverse
+
+def gorHash (r : ClockRanks) (g : Gor) : UInt64 :=
   mixHash (g.frames.foldl (fun a fr => mixHash a (frameHash fr)) 11)
-    (mixHash (hash g.done) (mixHash (valHash g.result) (mixHash (hash g.vc.toList) (hash g.handle))))
+    (mixHash (hash g.done) (mixHash (valHash g.result) (mixHash (hash (vcRanked r g.vc)) (hash g.handle))))
 
 /-- The fingerprint of a scheduling point: threads, thread table and run
-state, without the schedule log. -/
+state, without the schedule log; clocks by rank (#489). -/
 def stateHash (gs : Array Gor) (th : Threads) (s : HState Val) : UInt64 :=
-  let a := gs.foldl (fun a g => mixHash a (gorHash g)) 13
+  let r := clockRanks gs s
+  let entry := fun (e : Nat × Nat × Bool × Option String) =>
+    let (h, c, atomic, src) := e
+    hash (h, rankOf r h c, atomic, src)
+  let a := gs.foldl (fun a g => mixHash a (gorHash r g)) 13
   let a := mixHash a (th.fold (fun x k v => x + mixHash (hash k) (hash v)) 0)
   let a := mixHash a (s.heap.foldl (fun x v => mixHash x (valHash v)) 17)
   let a := mixHash a (hash s.counts.toList)
-  let a := mixHash a (s.conc.syncVC.fold (fun x k v => x + mixHash (hash k) (hash v.toList)) 0)
+  let a := mixHash a (s.conc.syncVC.fold (fun x k v => x + mixHash (hash k) (hash (vcRanked r v))) 0)
   let a := mixHash a (s.conc.mutex.fold (fun x k v => x + mixHash (hash k) (hash v)) 0)
   let a := mixHash a (s.conc.shadow.fold (fun x k dp =>
-    x + mixHash (hash k) (mixHash (hash dp.1) (dp.2.fold (fun y q e => y + mixHash (hash q) (hash e)) 0))) 0)
+    x + mixHash (hash k) (mixHash (hash dp.1) (dp.2.fold (fun y q e =>
+      y + mixHash (hash q) (mixHash (hash (e.1.map entry)) (hash (e.2.map entry)))) 0))) 0)
   let a := mixHash a (hash s.conc.serial.toList)
   mixHash a (hash s.conc.race.isSome)
 
@@ -715,9 +799,10 @@ and every thread it starts. `stepFuel` bounds one thread's run between two
 scheduling points; `fuel` bounds the scheduling steps of the run. -/
 def runConc (p : Prog) (h : Havoc Val) (pol : Policy) (fid : FuncId) (args : List Val)
     (stepFuel fuel : Nat) (heap : Heap Val := #[]) (afterRace : Bool := false)
-    (seen : Std.HashSet UInt64 := {}) : Res Val × HState Val :=
+    (seen : Std.HashSet UInt64 := {}) (acceptRace : List String := []) : Res Val × HState Val :=
   match p.funcs[fid]? with
   | none => (.panic .modelStuck, { heap })
-  | some fn => scheduleS p h pol stepFuel #[{ frames := [entryFrame fn args], vc := #[1] }] {} { heap, conc.afterRace := afterRace, conc.seen := seen } fuel
+  | some fn => scheduleS p h pol stepFuel #[{ frames := [entryFrame fn args], vc := #[1] }] {}
+      { heap, conc.afterRace := afterRace, conc.seen := seen, conc.acceptRace := acceptRace } fuel
 
 end LeanHunter.LLVMConc

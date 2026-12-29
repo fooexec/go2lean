@@ -608,6 +608,9 @@ structure ConcSpec where
   and the trials go on until one breaks an assertion (or another check),
   which is reported with the first race. -/
   afterRace : Bool := false
+  /-- Races accepted as known (`-conc-accept-race`, #488;
+  `ConcState.acceptRace`). -/
+  acceptRace : List String := []
   /-- Runs the exhaustive schedule search may take (#471): with the
   `exhaustive` policy its own budget; with `mixed` it runs first with a
   quarter of the trials, and the sampling trials follow when it did not
@@ -662,7 +665,7 @@ why there is no oracle. Orders whose run does not end are left out. -/
 def serialSet (p : Prog) (heap : Heap Val) (sp : ConcSpec) : Except String (Array String) := Id.run do
   let h := havocOf sp.seed p.havocWidths
   let run (order : List Nat) :=
-    LeanHunter.LLVMConc.runConc p h (.serial order) sp.func [] sp.stepFuel sp.fuel heap sp.afterRace
+    LeanHunter.LLVMConc.runConc p h (.serial order) sp.func [] sp.stepFuel sp.fuel heap sp.afterRace (acceptRace := sp.acceptRace)
   let (_, s0) := run []
   if s0.conc.serial.isEmpty then return .error "no lht_serial_result marker ran"
   let n := s0.conc.sched.foldl (fun m e => max m e.1) 0
@@ -725,7 +728,7 @@ def concExhaust (p : Prog) (heap : Heap Val) (sp : ConcSpec) (limit : Nat)
   let mut caveat : Option String := none
   let mut more := true
   while more && e.runs < limit do
-    let (r, s) := LeanHunter.LLVMConc.runConc p h (.enumerate pre) sp.func [] sp.stepFuel sp.fuel heap sp.afterRace seen
+    let (r, s) := LeanHunter.LLVMConc.runConc p h (.enumerate pre) sp.func [] sp.stepFuel sp.fuel heap sp.afterRace seen sp.acceptRace
     seen := s.conc.seen
     e := { e with runs := e.runs + 1 }
     if s.counts.any (· > 0) then caveat := caveat <|> some "a run read a havoc value (one draw of it was explored)"
@@ -839,7 +842,7 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
   for t in [0:sp.trials] do
     let h := havocOf (sp.seed + t) p.havocWidths
     let (pol, bugDepth) := policyOf sp t longest
-    let (r, s) := LeanHunter.LLVMConc.runConc p h pol sp.func [] sp.stepFuel sp.fuel heap sp.afterRace
+    let (r, s) := LeanHunter.LLVMConc.runConc p h pol sp.func [] sp.stepFuel sp.fuel heap sp.afterRace (acceptRace := sp.acceptRace)
     longest := max longest s.conc.sched.size
     seen := seen.insert (s.conc.sched.foldl (fun a e => mixHash a (hash e.1)) 7)
     let mut per : Array Nat := #[]
@@ -939,6 +942,7 @@ def concSpecOfJson (j : Json) : Except String ConcSpec := do
            fuel := opt "fuel" 100000, stepFuel := opt "stepFuel" 100000,
            policy := (j.getObjValAs? String "policy").toOption.getD "mixed",
            afterRace := (j.getObjValAs? Bool "afterRace").toOption.getD false,
+           acceptRace := (j.getObjValAs? (List String) "acceptRace").toOption.getD [],
            exhaustRuns := opt "exhaustRuns" 100000 }
 
 /-- The driver: `leanhunter-llvm-search <spec.json>` with the spec naming a
