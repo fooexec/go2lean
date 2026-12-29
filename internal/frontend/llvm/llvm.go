@@ -81,6 +81,9 @@ type Model struct {
 	// Concurrent: the module reaches the concurrency shim, so the search
 	// runs the concurrent machine (LeanHunterLLVM.Conc) on main.
 	Concurrent bool
+	// Havocs say what each havoc site of the model stands for and where
+	// ("call foo at a.c:12"), by site index (#500).
+	Havocs []string
 }
 
 // maxBuf bounds the elements of a generated buffer, unless
@@ -351,6 +354,7 @@ func Load(path string, opts Options) (*Model, error) {
 	fmt.Fprintf(&b, "\ndef globals : List LeanHunter.LLVM.GlobalInit := #[%s].toList\n", strings.Join(gs, ", "))
 	model.Lean += b.String()
 	model.Concurrent = l.concurrent
+	model.Havocs = l.havocWhat
 	return model, nil
 }
 
@@ -368,10 +372,11 @@ func WriteModule(model *Model, leanDir, key string) error {
 }
 
 type lowerer struct {
-	td    llvm.TargetData
-	fids  map[string]int
-	opts  Options
-	havoc []int // width of each havoc site
+	td        llvm.TargetData
+	fids      map[string]int
+	opts      Options
+	havoc     []int    // width of each havoc site
+	havocWhat []string // what each stands for, and where (#500)
 	// globals are the module's global variables the lowered code uses, in
 	// the order of their indices; globalIdx maps a name to its index, or
 	// -1 when its initializer is not modelled.
@@ -507,6 +512,17 @@ func (t *fnState) locate(in llvm.Value) {
 	}
 	t.cur.instrs = append(t.cur.instrs, fmt.Sprintf(".loc %q", src))
 	t.cur.loc = src
+}
+
+// havocSite adds a havoc site of width w for what the call in stands for,
+// and returns its index.
+func (t *fnState) havocSite(w int, what string, in llvm.Value) int {
+	if src := instrSrc(in); src != "" {
+		what += " at " + src
+	}
+	t.l.havoc = append(t.l.havoc, w)
+	t.l.havocWhat = append(t.l.havocWhat, what)
+	return len(t.l.havoc) - 1
 }
 
 func (t *fnState) issue(format string, args ...any) {
@@ -1840,8 +1856,7 @@ func (t *fnState) lhtCall(in llvm.Value, name string) {
 		// result is havoc, its effects are not modelled.
 		t.issue("call %s: not modelled", name)
 		if ty := in.Type(); ty.TypeKind() == llvm.IntegerTypeKind {
-			t.l.havoc = append(t.l.havoc, bitWidth(ty))
-			t.cur.instrs = append(t.cur.instrs, fmt.Sprintf(".havoc %d %d", d, len(t.l.havoc)-1))
+			t.cur.instrs = append(t.cur.instrs, fmt.Sprintf(".havoc %d %d", d, t.havocSite(bitWidth(ty), "call "+name, in)))
 		}
 	}
 }
@@ -1947,8 +1962,9 @@ func (t *fnState) call(in llvm.Value) {
 		t.vars[in] = t.fresh()
 		t.emit(t.vars[in], ".abs", a, p)
 		return
-	case strings.HasPrefix(name, "llvm.ctlz.") || strings.HasPrefix(name, "llvm.cttz.") || strings.HasPrefix(name, "llvm.ctpop."):
-		which := map[string]int{"ctlz": 0, "cttz": 1, "ctpop": 2}[strings.Split(name, ".")[1]]
+	case strings.HasPrefix(name, "llvm.ctlz.") || strings.HasPrefix(name, "llvm.cttz.") || strings.HasPrefix(name, "llvm.ctpop.") ||
+		(strings.HasPrefix(name, "llvm.bswap.") || strings.HasPrefix(name, "llvm.bitreverse.")) && in.Type().TypeKind() == llvm.IntegerTypeKind:
+		which := map[string]int{"ctlz": 0, "cttz": 1, "ctpop": 2, "bswap": 3, "bitreverse": 4}[strings.Split(name, ".")[1]]
 		args := []int{t.val(in.Operand(0))}
 		if which < 2 {
 			args = append(args, t.val(in.Operand(1)))
@@ -1956,10 +1972,10 @@ func (t *fnState) call(in llvm.Value) {
 		t.vars[in] = t.fresh()
 		t.emit(t.vars[in], fmt.Sprintf("(.bitCount %d)", which), args...)
 		return
-	case strings.HasPrefix(name, "llvm.fshl."):
+	case strings.HasPrefix(name, "llvm.fshl.") || (strings.HasPrefix(name, "llvm.fshr.") && in.Type().TypeKind() == llvm.IntegerTypeKind):
 		a, b, c := t.val(in.Operand(0)), t.val(in.Operand(1)), t.val(in.Operand(2))
 		t.vars[in] = t.fresh()
-		t.emit(t.vars[in], ".fshl", a, b, c)
+		t.emit(t.vars[in], "."+strings.Split(name, ".")[1], a, b, c)
 		return
 	case strings.HasPrefix(name, "llvm.fabs.") || strings.HasPrefix(name, "llvm.sqrt.") ||
 		strings.HasPrefix(name, "llvm.floor.") || strings.HasPrefix(name, "llvm.ceil.") ||
@@ -2097,8 +2113,7 @@ func (t *fnState) call(in llvm.Value) {
 	if !known {
 		if ty.TypeKind() == llvm.IntegerTypeKind || isFloat(ty) {
 			t.issue("call %s: result is havoc, effects not modelled", name)
-			t.l.havoc = append(t.l.havoc, bitWidth(ty))
-			t.cur.instrs = append(t.cur.instrs, fmt.Sprintf(".havoc %d %d", d, len(t.l.havoc)-1))
+			t.cur.instrs = append(t.cur.instrs, fmt.Sprintf(".havoc %d %d", d, t.havocSite(bitWidth(ty), "call "+name, in)))
 		} else if ty.TypeKind() == llvm.VoidTypeKind {
 			t.issue("call %s: effects not modelled", name)
 		} else {
@@ -2112,7 +2127,7 @@ func (t *fnState) call(in llvm.Value) {
 		args = append(args, t.val(in.Operand(i)))
 	}
 	next, fb := t.newBlock(), t.newBlock()
-	t.blocks[fb].instrs = []string{t.fallback(d, ty, name)}
+	t.blocks[fb].instrs = []string{t.fallback(d, ty, name, in)}
 	t.blocks[fb].term = fmt.Sprintf(".jump %d []", next)
 	t.cur.term = fmt.Sprintf(".call %d %s %d %d [] %d", fid, list(args), d, next, fb)
 	t.l.calls[t.index] = append(t.l.calls[t.index], fid)
@@ -2122,14 +2137,13 @@ func (t *fnState) call(in llvm.Value) {
 // fallback is what a call's result is when the callee gets stuck: havoc for
 // an integer (or no result), stuck for anything else (an aggregate or
 // pointer of havoc would be a value the callee cannot return).
-func (t *fnState) fallback(d int, ty llvm.Type, what string) string {
+func (t *fnState) fallback(d int, ty llvm.Type, what string, in llvm.Value) string {
 	if ty.TypeKind() == llvm.IntegerTypeKind || isFloat(ty) || ty.TypeKind() == llvm.VoidTypeKind {
 		w := 64
 		if ty.TypeKind() != llvm.VoidTypeKind {
 			w = bitWidth(ty)
 		}
-		t.l.havoc = append(t.l.havoc, w)
-		return fmt.Sprintf(".havoc %d %d", d, len(t.l.havoc)-1)
+		return fmt.Sprintf(".havoc %d %d", d, t.havocSite(w, "the result of "+what+" when it got stuck", in))
 	}
 	return fmt.Sprintf(".op %d (.unsupported %q) []", d, "stuck callee "+what)
 }
@@ -2149,7 +2163,7 @@ func (t *fnState) indirectCall(in, callee llvm.Value) {
 		t.vars[in] = d
 	}
 	next, fb := t.newBlock(), t.newBlock()
-	t.blocks[fb].instrs = []string{t.fallback(d, ty, "through a function value")}
+	t.blocks[fb].instrs = []string{t.fallback(d, ty, "a call through a function value", in)}
 	t.blocks[fb].term = fmt.Sprintf(".jump %d []", next)
 	t.cur.term = fmt.Sprintf(".callv %d %s %d %d [] %d", fv, list(args), d, next, fb)
 	t.l.indirect[t.index] = true

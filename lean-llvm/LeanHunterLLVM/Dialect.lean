@@ -198,10 +198,13 @@ inductive Op where
   /-- `llvm.abs`: args `[x, isIntMinPoison]`. -/
   | abs
   /-- `llvm.ctlz` (0), `llvm.cttz` (1), `llvm.ctpop` (2); ctlz and cttz
-  take `[x, isZeroPoison]`. -/
+  take `[x, isZeroPoison]`. `llvm.bswap` (3) and `llvm.bitreverse` (4)
+  take `[x]` (#500). -/
   | bitCount (which : Nat)
   /-- `llvm.fshl`: args `[a, b, c]`, the high half of `a:b << c % w`. -/
   | fshl
+  /-- `llvm.fshr`: args `[a, b, c]`, the low half of `a:b >> c % w` (#500). -/
+  | fshr
   /-- Floating point (#269): a `float` or `double` in a register is its
   IEEE bit pattern, an `i32` or `i64`, so memory holds it as bytes like
   any integer. `fbin` is `fadd` `fsub` `fmul` `fdiv` `frem` on two values
@@ -281,13 +284,23 @@ def bitCount (which : Nat) {w : Nat} (x : LInt w) (zeroPoison : Bool) : LInt w :
     let r := match which with
       | 0 => if n == 0 then w else w - (Nat.log2 n + 1)
       | 1 => (bits.find? (fun i => n.testBit i)).getD w
-      | _ => bits.countP (fun i => n.testBit i)
+      | 2 => bits.countP (fun i => n.testBit i)
+      -- bswap: byte i of the result is byte w/8-1-i of x.
+      | 3 => (List.range (w / 8)).foldl (fun acc i => acc + ((n >>> (8 * i)) % 256) <<< (8 * (w / 8 - 1 - i))) 0
+      -- bitreverse: bit i of the result is bit w-1-i of x.
+      | _ => bits.foldl (fun acc i => if n.testBit i then acc + 2 ^ (w - 1 - i) else acc) 0
     .val (BitVec.ofNat w r)
 
 def fshl {w : Nat} : LInt w → LInt w → LInt w → LInt w
   | .val a, .val b, .val c =>
     let k := c.toNat % w
     .val (if k == 0 then a else (a <<< k) ||| (b >>> (w - k)))
+  | _, _, _ => .poison
+
+def fshr {w : Nat} : LInt w → LInt w → LInt w → LInt w
+  | .val a, .val b, .val c =>
+    let k := c.toNat % w
+    .val (if k == 0 then b else (b >>> k) ||| (a <<< (w - k)))
   | _, _, _ => .poison
 
 /-- Binary integer ops of equal widths. -/
@@ -918,6 +931,8 @@ def denote (_ : Unit) (heap : Heap Val) : Op → List Val → Res (Val × Heap V
   | .bitCount which, [.int w a, .int 1 p] => .ok (.int w (bitCount which a (p == .val 1#1)), heap)
   | .fshl, [.int w a, .int w₁ b, .int w₂ c] =>
     if h : w₁ = w ∧ w₂ = w then .ok (.int w (fshl a (b.cast h.1) (c.cast h.2)), heap) else .panic .modelStuck
+  | .fshr, [.int w a, .int w₁ b, .int w₂ c] =>
+    if h : w₁ = w ∧ w₂ = w then .ok (.int w (fshr a (b.cast h.1) (c.cast h.2)), heap) else .panic .modelStuck
   | .bitCount which, [.int w a] => .ok (.int w (bitCount which a false), heap)
   | .global i, [] =>
     match (heap[2 + i]? : Option Val) with

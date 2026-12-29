@@ -712,6 +712,9 @@ structure Exhaust where
   blockedAtExit : Nat := 0
   /-- Why it is not a certificate, when it finished but is not one. -/
   caveat : Option String := none
+  /-- The first havoc site a run read (#500): the frontend says what it
+  stands for. -/
+  havocSite : Option Nat := none
 
 /-- Explore every schedule of `main` (#471), depth first by re-running the
 program on a prefix of choices: draw `i` of a run takes `pre[i]`, and the
@@ -733,7 +736,10 @@ def concExhaust (p : Prog) (heap : Heap Val) (sp : ConcSpec) (limit : Nat)
     let (r, s) := LeanHunter.LLVMConc.runConc p h (.enumerate pre) sp.func [] sp.stepFuel sp.fuel heap sp.afterRace seen sp.acceptRace
     seen := s.conc.seen
     e := { e with runs := e.runs + 1 }
-    if s.counts.any (· > 0) then caveat := caveat <|> some "a run read a havoc value (one draw of it was explored)"
+    if s.counts.any (· > 0) then
+      caveat := caveat <|> some "a run read a havoc value (one draw of it was explored)"
+      if e.havocSite.isNone then
+        e := { e with havocSite := (List.range s.counts.size).find? (fun i => s.counts[i]! > 0) }
     -- A run that ends with an outcome no serial order gives (#472).
     let nonSerial := match r with
       | .ok _ => !s.conc.pruned && !serial.isEmpty && !serial.contains (serialOutcome s)
@@ -807,7 +813,8 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
     | _ => none
   let exhaustInfo : List (String × Json) := match exhaust with
     | some e => [("exhaust", Json.mkObj [("runs", Json.num e.runs), ("states", Json.num e.states),
-        ("complete", Json.bool e.complete), ("caveat", (e.caveat.map Json.str).getD Json.null)])]
+        ("complete", Json.bool e.complete), ("caveat", (e.caveat.map Json.str).getD Json.null),
+        ("havoc_site", (e.havocSite.map fun (n : Nat) => toJson n).getD Json.null)])]
     | none => []
   if let some e := exhaust then
     -- The consequence of a race with `afterRace`, carrying the race; else

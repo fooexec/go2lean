@@ -263,7 +263,7 @@ urem srem` (with `exact`), `shl lshr ashr and or xor`, `icmp`, `icmpPtr`,
 `select`, `trunc zext sext`, `alloca endFrame load loadPtr store`, `gep` (constant
 offset plus signed index × stride), `cond`, `unreachable`, `unsupported`. For TinyGo's IR also
 `agg` and `fn` values and the ops `zero extract insert goAlloc global
-resolveFn memcpy memset minmax abs bitCount fshl opaque`.
+resolveFn memcpy memset minmax abs bitCount fshl fshr opaque`.
 UB stops the run as a core panic: through null `nilDereference`, into an
 object a `free` ended `useAfterFree`, outside a live object
 `indexOutOfRange`, a second `free` `doubleFree` (#460), into a local of
@@ -343,7 +343,8 @@ What the frontend handles for TinyGo's IR, beyond C's:
   stuck); `inttoptr` constants (GC layout tags) as pointers in no object
   (`Op.addr`, #438);
 - intrinsics `memcpy memmove memset smin smax umin umax abs ctlz cttz
-  ctpop fshl`;
+  ctpop bswap bitreverse fshl fshr` (#500: `bswap`, `bitreverse` and
+  `fshr` on scalar integers);
 - the callees, found breadth-first from the targets through instruction
   operands and global initializers (a compile-time map keeps its
   key-equality function there), up to 400 functions; a callee the model

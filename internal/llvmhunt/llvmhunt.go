@@ -406,7 +406,7 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(log, "    -> %s %s%s\n", v.Status, memTag(v), firstLine(v.Evidence.PanicMsg))
+		fmt.Fprintf(log, "    -> %s %s%s\n", v.Status, memTag(v), verdictMsg(v))
 		if v.Diagnosis != nil && v.Diagnosis.Reason == SpecUB {
 			fmt.Fprintf(log, "      %s: undefined behaviour in the spec itself, not in the code it checks\n", SpecUB)
 		}
@@ -452,7 +452,7 @@ func fuzzLog(ws contract.Workspace, src, key string, fn llvmfe.Func, opts Option
 		ws.WriteHuntRecord(h)
 	default:
 		fmt.Fprintf(log, "    libfuzzer: crash after %s runs, input %s\n", r.Execs, r.Verdict.Evidence.Cmd)
-		fmt.Fprintf(log, "    -> %s %s%s\n", r.Verdict.Status, memTag(r.Verdict), firstLine(r.Verdict.Evidence.PanicMsg))
+		fmt.Fprintf(log, "    -> %s %s%s\n", r.Verdict.Status, memTag(r.Verdict), verdictMsg(r.Verdict))
 	}
 	return nil
 }
@@ -506,6 +506,10 @@ type concExhaust struct {
 	States   int    `json:"states"`
 	Complete bool   `json:"complete"`
 	Caveat   string `json:"caveat"`
+	// HavocSite is the first havoc site a run read (#500), and HavocWhat
+	// what the frontend says it stands for.
+	HavocSite *int   `json:"havoc_site"`
+	HavocWhat string `json:"-"`
 }
 
 // RaceOp is one step of the schedule that led to the race: the thread that
@@ -563,6 +567,9 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 	var res concResult
 	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &res); err != nil {
 		return fmt.Errorf("race search: %v\n%s", err, tail(string(out)))
+	}
+	if e := res.Exhaust; e != nil && e.HavocSite != nil && *e.HavocSite < len(model.Havocs) {
+		e.HavocWhat = model.Havocs[*e.HavocSite]
 	}
 	prop := fmt.Sprintf("p_llvm_%s_race", key)
 	if !res.Found {
@@ -665,7 +672,7 @@ func reportRace(ws contract.Workspace, src, key, prop string, fuel int, res conc
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(log, "    -> %s %s\n", v.Status, firstLine(v.Evidence.PanicMsg))
+	fmt.Fprintf(log, "    -> %s %s\n", v.Status, verdictMsg(v))
 	return nil
 }
 
@@ -717,7 +724,7 @@ func scheduleFailure(ws contract.Workspace, src, key, prop string, fuel int, res
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(log, "    -> %s %s\n", v.Status, firstLine(v.Evidence.PanicMsg))
+	fmt.Fprintf(log, "    -> %s %s\n", v.Status, verdictMsg(v))
 	return nil
 }
 
@@ -1074,14 +1081,18 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 		return v, ws.WriteVerdict(v)
 	}
 	if crash != nil {
+		// A free run crashed with no TSan report: inconclusive, unless the
+		// model's schedule shows the race or its consequence below (#500:
+		// the schedule is tried, and saved, here too).
 		v.Status = contract.VerdictInconclusive
 		v.Evidence = *crash
+		v.Evidence.PanicMsg = fmt.Sprintf("exit %d in a free run, with no TSan report", crash.Exit)
 		v.Diagnosis = &contract.Diagnosis{Reason: "crash_without_tsan_report"}
-		return v, ws.WriteVerdict(v)
+	} else {
+		// No free run reported the race, and none crashed.
+		v.Status = contract.VerdictSpurious
+		v.Diagnosis = &contract.Diagnosis{Reason: "no_race_in_real_run"}
 	}
-	// No free run reported the race, and none crashed.
-	v.Status = contract.VerdictSpurious
-	v.Diagnosis = &contract.Diagnosis{Reason: "no_race_in_real_run"}
 	if schedule == "" {
 		return v, ws.WriteVerdict(v)
 	}
@@ -1292,6 +1303,50 @@ func runOnSchedule(bin, schedule string, extra []string, opts Options) (contract
 		return contract.Evidence{}, "", err
 	}
 	return contract.Evidence{Cmd: "LHT_SCHEDULE=\"" + schedule + "\" " + bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}, stderr, nil
+}
+
+// verdictMsg is what the verdict line says after the status: the
+// evidence's message, or, when the replay saw nothing to quote, why the
+// verdict is what it is (#500: a spurious or inconclusive verdict always
+// says what the real run did).
+func verdictMsg(v *contract.Verdict) string {
+	if m := firstLine(v.Evidence.PanicMsg); m != "" {
+		return m
+	}
+	reason := ""
+	if v.Diagnosis != nil {
+		reason = v.Diagnosis.Reason
+	}
+	exit := v.Evidence.Exit
+	switch reason {
+	case "no_failure_on_schedule":
+		return fmt.Sprintf("the program ran the model's schedule to its end and exited %d, with no sanitizer report", exit)
+	case "no_race_in_real_run":
+		msg := fmt.Sprintf("no TSan report in %s free runs", orThe(v.Observed["tsan_runs"]))
+		if v.Observed["schedule_not_followed"] == "" {
+			msg += ", nor on the model's schedule, and no failure there"
+		}
+		return msg
+	case "no_ub_in_real_run":
+		return fmt.Sprintf("the program ran the model's input and exited %d, with no sanitizer report", exit)
+	case "crash_without_sanitizer_report", "crash_without_tsan_report":
+		return fmt.Sprintf("exit %d with no sanitizer report", exit)
+	case "poc_build_failed":
+		if l := firstLine(v.Evidence.StderrTail); l != "" {
+			return "the PoC did not build: " + l
+		}
+		return "the PoC did not build"
+	case "":
+		return fmt.Sprintf("exit %d", exit)
+	}
+	return fmt.Sprintf("%s (exit %d)", reason, exit)
+}
+
+func orThe(s string) string {
+	if s == "" {
+		return "the"
+	}
+	return s
 }
 
 // memTag labels a confirmed verdict with its memory error class.
@@ -1871,7 +1926,11 @@ func exhaustLine(res concResult) string {
 		return ""
 	}
 	if e.Caveat != "" {
-		return fmt.Sprintf("exhaustive search: %d runs, %d states, not a certificate: %s", e.Runs, e.States, e.Caveat)
+		line := fmt.Sprintf("exhaustive search: %d runs, %d states, not a certificate: %s", e.Runs, e.States, e.Caveat)
+		if e.HavocWhat != "" {
+			line += "; the first read: " + e.HavocWhat
+		}
+		return line
 	}
 	return fmt.Sprintf("exhaustive search: stopped after %d runs (%d states); -engine exhaustive raises the budget", e.Runs, e.States)
 }
