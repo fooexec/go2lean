@@ -1084,7 +1084,13 @@ ends (`examples/llvm/race/kernel_poll_wait.c`); before, every round was a
 new state and the search did not end. When every schedule
 is explored, and no run got stuck, ran out of fuel or read a havoc value,
 the summary is a certificate within the model's bounds, and
-`scripts/llvm-regress.sh` records `exhausted`:
+`scripts/llvm-regress.sh` records `exhausted`. A search that read a havoc
+value says which call or op it stands for and where (#500:
+`not a certificate: a run read a havoc value (one draw of it was
+explored); the first read: call getpid at hv.c:6`). A replay verdict
+with nothing to quote says why it is what it is, such as `-> spurious
+the program ran the model's schedule to its end and exited 0, with no
+sanitizer report`. A certificate reads:
 
 ```
 $ leanhunter llvm examples/llvm/race/lost_wakeup_fixed.c

@@ -5,6 +5,7 @@ confirmed align.sum_aligned_bad index_out_of_range
 exhausted align.sum_aligned
 exhausted align.dims
 exhausted atomic.main
+exhausted bit_intrinsics.main
 exhausted c11_atomic.main
 confirmed cstr.unterminated index_out_of_range
 confirmed cstr.copy index_out_of_range

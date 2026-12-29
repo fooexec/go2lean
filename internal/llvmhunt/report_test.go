@@ -183,3 +183,22 @@ func TestReportMatches(t *testing.T) {
 		t.Errorf("modelSite = %q", s)
 	}
 }
+
+// A verdict with nothing to quote says why it is what it is (#500): a
+// spurious schedule replay names the clean exit, a race the free runs.
+func TestVerdictMsg(t *testing.T) {
+	for _, c := range []struct {
+		v    contract.Verdict
+		want string
+	}{
+		{contract.Verdict{Diagnosis: &contract.Diagnosis{Reason: "no_failure_on_schedule"}}, "the program ran the model's schedule to its end and exited 0, with no sanitizer report"},
+		{contract.Verdict{Diagnosis: &contract.Diagnosis{Reason: "no_race_in_real_run"}, Observed: map[string]string{"tsan_runs": "20"}}, "no TSan report in 20 free runs, nor on the model's schedule, and no failure there"},
+		{contract.Verdict{Diagnosis: &contract.Diagnosis{Reason: "crash_without_sanitizer_report"}, Evidence: contract.Evidence{Exit: 139}}, "exit 139 with no sanitizer report"},
+		{contract.Verdict{Evidence: contract.Evidence{PanicMsg: "ERROR: AddressSanitizer: x\nmore"}}, "ERROR: AddressSanitizer: x"},
+		{contract.Verdict{Diagnosis: &contract.Diagnosis{Reason: "poc_timeout"}, Evidence: contract.Evidence{Exit: -1}}, "poc_timeout (exit -1)"},
+	} {
+		if got := verdictMsg(&c.v); got != c.want {
+			t.Errorf("%+v: got %q, want %q", c.v, got, c.want)
+		}
+	}
+}

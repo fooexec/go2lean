@@ -47,6 +47,7 @@ type Model struct {
 	Funcs      []Func
 	Lean       string
 	Concurrent bool
+	Havocs     []string
 }
 
 func Compile(src, dir string, flags ...string) (string, error) { return "", errNoLLVM }
