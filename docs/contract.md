@@ -55,7 +55,7 @@ These are the steps of #479 on the leanhunter side.
   counterexamples, hunt records, verdicts and PoCs, but no targets,
   properties or model reports: its property ids (`p_llvm_<key>_<func>_noub`
   and the like) name nothing on disk. Its concurrent results are free
-  text: the exhaustive outcome (`exhaustive: no race on all N states`),
+  text: the exhaustive outcome (`exhaustive: no race or deadlock on all N states`),
   the serial check (#472), the race pair and the consequence after a race
   (#430) are in the log and in `HuntRecord.summary`, not in fields; the
   stuck and out-of-fuel sites are only in the log.

@@ -81,12 +81,14 @@ func TestConcNoRaceSummary(t *testing.T) {
 		{concResult{Trials: 2000, Stuck: 2000}, "inconclusive: none of 2000 schedules ran to the end (2000 stuck, 0 out of fuel)"},
 		{concResult{Trials: 50, Stuck: 10, OutOfFuel: 40}, "inconclusive: none of 50 schedules ran to the end (10 stuck, 40 out of fuel)"},
 		// Some schedules stuck (#485): not a pass either.
-		{concResult{Trials: 2000, Stuck: 503, Deadlocks: 1}, "inconclusive: 503 of 2000 schedules stuck on an op the model does not support (below); no race in the 1497 that ran to the end (1 deadlocks, 0 out of fuel)"},
-		{concResult{Trials: 2000, OutOfFuel: 3, Deadlocks: 1}, "no race in 2000 schedules (1 deadlocks, 0 stuck, 3 out of fuel)"},
-		{concResult{Trials: 2000}, "no race in 2000 schedules (0 deadlocks, 0 stuck, 0 out of fuel)"},
+		{concResult{Trials: 2000, Stuck: 503, BlockedAtExit: 1}, "inconclusive: 503 of 2000 schedules stuck on an op the model does not support (below); no race or deadlock in the 1497 that ran to the end (0 out of fuel)"},
+		{concResult{Trials: 2000, OutOfFuel: 3, BlockedAtExit: 1}, "no race or deadlock in 2000 schedules (0 stuck, 3 out of fuel)"},
+		{concResult{Trials: 2000}, "no race or deadlock in 2000 schedules (0 stuck, 0 out of fuel)"},
 		// Every schedule explored (#471): the exhaustive search's counts.
-		{concResult{Trials: 4, Exhaust: &concExhaust{Runs: 4, States: 3, Complete: true}}, "no race in 4 schedules (0 deadlocks); exhaustive: no race on all 3 states"},
-		{concResult{Trials: 2000, Exhaust: &concExhaust{Runs: 500, States: 9000}}, "no race in 2000 schedules (0 deadlocks, 0 stuck, 0 out of fuel)"},
+		{concResult{Trials: 4, Exhaust: &concExhaust{Runs: 4, States: 3, Complete: true}}, "no race or deadlock in 4 schedules; exhaustive: no race or deadlock on all 3 states"},
+		// One thread, or threads that never overlap (#498).
+		{concResult{Trials: 1, Exhaust: &concExhaust{Runs: 1, States: 0, Complete: true}}, "no race or deadlock in 1 schedules; exhaustive: one interleaving only (no two threads could run at once)"},
+		{concResult{Trials: 2000, Exhaust: &concExhaust{Runs: 500, States: 9000}}, "no race or deadlock in 2000 schedules (0 stuck, 0 out of fuel)"},
 	} {
 		if got := concNoRaceSummary(c.res); got != c.want {
 			t.Errorf("%+v: got %q, want %q", c.res, got, c.want)

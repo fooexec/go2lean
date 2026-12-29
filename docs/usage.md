@@ -1058,7 +1058,7 @@ about 1 of 200 free runs): a teardown clears and frees a clock under a
 lock while a handler loads it after its own unlock and uses it later.
 `examples/llvm/race/race.c` is two threads incrementing a
 shared counter; `safe.c` is the same under a mutex and reports
-`no race in 2000 schedules`; `atomic.c` stores and loads an int atomically
+`no race or deadlock in 2000 schedules`; `atomic.c` stores and loads an int atomically
 and is race-free too, and so is `c11_atomic.c`, which does the same with
 C11 `_Atomic` accesses and counts with `atomic_fetch_add` (an atomic load,
 store or `atomicrmw` add/sub/and/or/xor/xchg on an integer is an atomic op
@@ -1085,7 +1085,7 @@ the summary is a certificate within the model's bounds, and
 
 ```
 $ leanhunter llvm examples/llvm/race/lost_wakeup_fixed.c
-    no race in 4 schedules (0 deadlocks); exhaustive: no race on all 3 states
+    no race or deadlock in 4 schedules; exhaustive: no race or deadlock on all 3 states
 ```
 
 The default `-engine all` gives it a quarter of `-trials` runs (500) and
@@ -1115,7 +1115,7 @@ $ leanhunter llvm examples/llvm/race/serial_lost_update.c
     conc: model not_linearizable on a schedule at trial 11 (exhaustive) (17 steps), at outcome t0=[i64 0]; t2=[i64 0] matches no serial order (t0=[i64 2]; t2=[i64 0])
     -> confirmed LHT_SERIAL: outcome t0=[i64 0]; t2=[i64 0] matches no serial order
 $ leanhunter llvm examples/llvm/race/serial_lost_update_fixed.c
-    no race in 25 schedules (0 deadlocks); exhaustive: no race on all 24 states
+    no race or deadlock in 25 schedules; exhaustive: no race or deadlock on all 24 states
       every run that ended matched the serial outcome t0=[i64 2]; t2=[i64 0]
 ```
 
@@ -1138,7 +1138,7 @@ exhaustive search of `-engine all` finds it at its 4th run).
 
 ```
 $ leanhunter llvm -engine random examples/llvm/race/late_short.c
-    no race in 2000 schedules (0 deadlocks, 0 stuck, 0 out of fuel)
+    no race or deadlock in 2000 schedules (0 stuck, 0 out of fuel)
       61 distinct (uniform); most steps per thread: t0 185, t1 3
 $ leanhunter llvm -engine pct examples/llvm/race/late_short.c
     conc: model explicit on a schedule at trial 11 (pct depth 3) (188 steps), at @main#6 (examples/llvm/race/late_short.c:52)
@@ -1162,15 +1162,46 @@ $ leanhunter llvm -fuel 5000 examples/llvm/race/long_tail.c
 
 When no schedule ran to the end, because every one ran out of fuel or got
 stuck on an operation the model does not support, the headline says
-`inconclusive`, not `no race` (#456): nothing was checked past that
+`inconclusive`, not `no race or deadlock` (#456): nothing was checked past that
 point. So does a search where only some schedules got stuck (#485),
 since those may be just the ones that fail: `inconclusive: 503 of 2000
-schedules stuck on an op the model does not support (below); no race in
-the 1497 that ran to the end`. The `stuck` lines after it name the
+schedules stuck on an op the model does not support (below); no race or
+deadlock in the 1497 that ran to the end`. The `stuck` lines after it name the
 operation.
 
 The per-function search keeps 5000 as `-fuel`'s default, and prints the
 same line when its trials run out.
+
+A deadlock is a failure like any other (#498): when every thread is
+blocked and `main` has not returned, the search reports it with the
+schedule that led there and what each thread waits for. A run where
+`main` returned with a thread still blocked is not one: the exit ends
+that thread, and the summary only counts such runs. The replay runs the
+real program on the schedule, and the shim keeps watching once the
+schedule is used up. Then a lock, join or `lht_await` polls, and when
+every thread that has not returned waits in one and none ends for
+200 ms, the run prints `LHT_DEADLOCK:` with each thread's wait and exits
+with 87, which confirms the deadlock. A deadlock on another failure's
+schedule leaves that replay inconclusive (`poc_deadlock`).
+`examples/llvm/race/kernel_cancel_deadlock.c` holds a lock across
+`cancel_work_sync()` of a work that takes it, and `abba.c` takes two
+locks in opposite orders:
+
+```
+$ leanhunter llvm examples/llvm/race/kernel_cancel_deadlock.c
+    conc: model deadlock on a schedule at trial 19 (exhaustive) (15 steps), at all threads are blocked: thread 0 at threadJoin (examples/llvm/race/lht_kernel.h:598), thread 1 at lock (examples/llvm/race/kernel_cancel_deadlock.c:17)
+    -> confirmed LHT_DEADLOCK: every thread is blocked after the schedule: thread 0 joins thread 1; thread 1 waits for a lock;
+```
+
+Before, the search only counted deadlocks, and its headline (`no race in
+30 schedules (3 deadlocks); exhaustive: no race on all 29 states`) read
+as a certificate. A thread joined twice is undefined behaviour at the
+second join (#497, `double_join.c`): glibc and ASan abort there. A join
+of a handle no thread was created under (a copy of the `lht_thread_t`,
+say) gets the run stuck rather than certified, since the model names a
+thread by the address of its handle. A program where no two threads
+can ever run at once says `exhaustive: one interleaving only`, not
+`no race on all 0 states`.
 
 A schedule on which the program fails without a data race is a finding
 too (#427): an `abort()` or failed assertion in `main` after the joins,
@@ -1249,7 +1280,7 @@ and the summary names what was accepted
 
 ```
 $ leanhunter llvm -engine exhaustive -conc-accept-race accept_race.c:21 examples/llvm/race/accept_race.c
-    no race in 13 schedules (0 deadlocks); exhaustive: no race on all 12 states
+    no race or deadlock in 13 schedules; exhaustive: no race or deadlock on all 12 states
       with races accepted as known (-conc-accept-race): accept_race.c:21
 ```
 
