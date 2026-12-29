@@ -1,6 +1,10 @@
 package llvmhunt
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/fooexec/leanhunter/internal/contract"
+)
 
 func TestSanitizerReport(t *testing.T) {
 	for in, want := range map[string]string{
@@ -143,5 +147,39 @@ func TestAfterRaceLine(t *testing.T) {
 	}
 	if got, want := afterRaceLine(concResult{Trials: 2000}), "no other failure in 2000 schedules after the race"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// A sanitizer report confirms the model's failure only when it is of the
+// model's kind or at its line (#499): UBSan in another thread does not
+// confirm an abort in main.
+func TestReportMatches(t *testing.T) {
+	ubsan := "zynq.c:815:2: runtime error: applying non-zero offset 60 to null pointer\n"
+	asan := "==1==ERROR: AddressSanitizer: heap-use-after-free on address 0x1\n    #0 0x55 in walk /src/repro/list.c:775:9\n"
+	for _, c := range []struct {
+		kind, at, report, stderr string
+		want                     bool
+	}{
+		{"explicit", "@main#4 (repro/zynq.c:1201)", firstLine(ubsan), ubsan, false},
+		{"undefined_behavior", "@main#4 (repro/zynq.c:1201)", firstLine(ubsan), ubsan, true},
+		{"explicit", "@f#2 (repro/zynq.c:815)", firstLine(ubsan), ubsan, true},
+		{"use_after_free", "@walk#1 (list.c:775)", firstLine(asan), asan, true},
+		{"index_out_of_range", "@walk#1 (list.c:775)", firstLine(asan), asan, true},
+		{"index_out_of_range", "@walk#1 (list.c:12)", firstLine(asan), asan, false},
+		{"use_after_return", "@f#1 (a.c:3)", "ERROR: AddressSanitizer: stack-use-after-scope on address", "", true},
+		{"explicit", "@main#6 (a.c:52)", "a.out: a.c:52: int main(void): Assertion `!spoiled' failed.", "", true},
+		{"data_race", "", "ERROR: AddressSanitizer: SEGV", "", true},
+		{"undefined_behavior", "@main#7 (a.c:39)", "WARNING: MemorySanitizer: use-of-uninitialized-value in main /x/a.c:39:7", "", true},
+	} {
+		cx := &contract.Counterexample{ModelOutput: &contract.ModelOutput{Panic: contract.PanicKind(c.kind)}, PanicAt: c.at}
+		if got := reportMatches(cx, c.report, c.stderr); got != c.want {
+			t.Errorf("%s at %q, report %q: got %v, want %v", c.kind, c.at, c.report, got, c.want)
+		}
+	}
+	if s := reportSite(asan); s != "list.c:775" {
+		t.Errorf("reportSite(asan) = %q", s)
+	}
+	if s := modelSite("@main#3 (examples/llvm/race/double_join.c:26): threadJoin of a thread that was joined already"); s != "double_join.c:26" {
+		t.Errorf("modelSite = %q", s)
 	}
 }

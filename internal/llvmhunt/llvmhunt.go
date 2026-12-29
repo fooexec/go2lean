@@ -113,7 +113,7 @@ func (o Options) libObjects(work string, fuzzer bool) ([]string, error) {
 	for i, src := range o.Lib {
 		obj := filepath.Join(dir, fmt.Sprintf("%03d_%s.o", i, strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))))
 		if _, err := os.Stat(obj); err != nil {
-			args := append(append(append([]string{"-g", "-O1", "-DLHT_REPLAY", "-fno-omit-frame-pointer", "-w", "-c"}, san...), o.CFlags...), src, "-o", obj)
+			args := append(append(append(append([]string{"-O1", "-c"}, replayCFlags...), san...), o.CFlags...), src, "-o", obj)
 			if out, err := exec.Command("clang", args...).CombinedOutput(); err != nil {
 				return nil, fmt.Errorf("clang %s: %v\n%s", src, err, firstLine(string(out)))
 			}
@@ -731,7 +731,14 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 		return nil, err
 	}
 	v := &contract.Verdict{Counterexample: cx.ID, PocDir: dir}
-	bin, failed := buildReplay(dir, "poc", src, opts.sanitizers(false), opts)
+	// A use after return needs the dead frame to be a frame of its own: at
+	// -O1 the callee is inlined and ASan names the access
+	// stack-use-after-scope (#499).
+	olevel, san := "-O1", opts.sanitizers(false)
+	if cx.ModelOutput.Panic == panicUseAfterReturn {
+		olevel, san = "-O0", append(san, "-fsanitize-address-use-after-return=always")
+	}
+	bin, failed := buildReplayAt(dir, "poc", src, olevel, san, opts)
 	if failed != nil {
 		v.Status = contract.VerdictInconclusive
 		v.Evidence = *failed
@@ -777,11 +784,17 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 		v.Status = contract.VerdictInconclusive
 		v.Diagnosis = &contract.Diagnosis{Reason: "poc_deadlock"}
 		v.Evidence.PanicMsg = deadlockLine(stderr)
-	case report != "" && cx.ModelOutput.Panic == panicDeadlock:
-		// A sanitizer report before the threads block: not the deadlock.
+	case report != "" && !reportMatches(cx, report, stderr):
+		// A sanitizer report of another kind and at another line than the
+		// model's failure (#499): the run failed, but not as the model
+		// said, so it does not confirm it (a deadlock's schedule included:
+		// the report came before the threads blocked).
 		v.Status = contract.VerdictInconclusive
 		v.Diagnosis = &contract.Diagnosis{Reason: "poc_other_failure"}
 		v.Evidence.PanicMsg = report
+		if site := reportSite(stderr); site != "" {
+			v.Evidence.PanicMsg += " (at " + site + ")"
+		}
 	case report != "":
 		v.Status = contract.VerdictConfirmed
 		v.Evidence.PanicMsg = report
@@ -810,8 +823,10 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 		// reports: the schedule reached the program's own check.
 		v.Status = contract.VerdictConfirmed
 		v.Evidence.PanicMsg = fmt.Sprintf("aborted on the model's schedule (exit %d)", exit)
-		if l := firstLine(stderr); l != "" {
-			v.Evidence.PanicMsg += ": " + l
+		// The program's own last line before the abort, labelled as such:
+		// its first line is often a progress note, not the failure (#499).
+		if l := lastLine(stderr); l != "" {
+			v.Evidence.PanicMsg += "; its last output: " + l
 		}
 	default:
 		v.Status = contract.VerdictInconclusive
@@ -823,6 +838,81 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 // panicNotLinearizable: a concurrent run whose marked values no serial
 // order of its threads gives (#472).
 const panicNotLinearizable = contract.PanicKind("not_linearizable")
+
+// panicUseAfterReturn: an access to a local of a function that has
+// returned (#484).
+const panicUseAfterReturn = contract.PanicKind("use_after_return")
+
+// reportKinds: the words of a sanitizer report that name each panic kind
+// of the model's (#499). A report with none of its kind's words, and not
+// at the model's failure line, is another failure than the model's.
+var reportKinds = map[contract.PanicKind][]string{
+	"use_after_free":       {"heap-use-after-free"},
+	"double_free":          {"double-free"},
+	"use_after_return":     {"stack-use-after-return", "stack-use-after-scope"},
+	"index_out_of_range":   {"buffer-overflow", "out of bounds", "out-of-bounds"},
+	"slice_bounds":         {"buffer-overflow", "out of bounds", "out-of-bounds"},
+	"nil_dereference":      {"SEGV", "null pointer"},
+	"divide_by_zero":       {"division by zero", "FPE"},
+	"negative_shift":       {"shift"},
+	"undefined_behavior":   {"runtime error:", msanReport, "Joining already joined thread"},
+	"explicit":             {"Assertion", "assertion"},
+	panicNotLinearizable:   {},
+	contract.PanicDeadlock: {},
+}
+
+// reportMatches: the sanitizer report is the failure the model found, by
+// its kind or by its line. A kind the table does not know matches any
+// report, as before.
+func reportMatches(cx *contract.Counterexample, report, stderr string) bool {
+	words, known := reportKinds[cx.ModelOutput.Panic]
+	if !known {
+		return true
+	}
+	for _, w := range words {
+		if strings.Contains(report, w) {
+			return true
+		}
+	}
+	model := modelSite(cx.PanicAt)
+	return model != "" && model == reportSite(stderr)
+}
+
+// modelSite is the file name and line of the model's failure, from its
+// panic_at ("@f#3 (dir/a.c:26): ..."), as "a.c:26"; "" when it has none.
+func modelSite(panicAt string) string {
+	m := modelSiteRe.FindStringSubmatch(panicAt)
+	if m == nil {
+		return ""
+	}
+	return filepath.Base(m[1]) + ":" + m[2]
+}
+
+var modelSiteRe = regexp.MustCompile(`\(([^():\s]+\.[ch]):(\d+)\)`)
+
+// reportSite is the file name and line where a sanitizer report puts the
+// error: UBSan's "a.c:12:3: runtime error", else the first frame of ASan's
+// stack ("#0 0x... in f /dir/a.c:12:3"); "" when neither is there.
+func reportSite(stderr string) string {
+	if m := ubsanSiteRe.FindStringSubmatch(stderr); m != nil {
+		return filepath.Base(m[1]) + ":" + m[2]
+	}
+	if m := asanSiteRe.FindStringSubmatch(stderr); m != nil {
+		return filepath.Base(m[1]) + ":" + m[2]
+	}
+	return ""
+}
+
+var (
+	ubsanSiteRe = regexp.MustCompile(`(?m)^(\S+\.[ch]):(\d+):\d+: runtime error:`)
+	asanSiteRe  = regexp.MustCompile(`(?m)^\s*#0 0x[0-9a-f]+ in \S+ (\S+\.[ch]):(\d+)`)
+)
+
+// lastLine is the last line of s that is not empty.
+func lastLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
+}
 
 // panicDeadlock: every thread blocked with main still running (#498).
 const panicDeadlock = contract.PanicDeadlock
@@ -1164,8 +1254,18 @@ func abnormalExit(exit int) bool {
 // pthreads) with the given sanitizer flags as dir/name. On failure it
 // returns the build's evidence.
 func buildReplay(dir, name, src string, sanitize []string, opts Options) (string, *contract.Evidence) {
+	return buildReplayAt(dir, name, src, "-O1", sanitize, opts)
+}
+
+// replayCFlags keep every frame in a sanitizer's stacks: no frame pointer
+// omitted, and no sibling call, which would drop the frame of a function
+// whose last act is a free (a work function's kfree(), #499).
+var replayCFlags = []string{"-g", "-DLHT_REPLAY", "-fno-omit-frame-pointer", "-fno-optimize-sibling-calls", "-w"}
+
+// buildReplayAt is buildReplay at an optimisation level of its own.
+func buildReplayAt(dir, name, src, olevel string, sanitize []string, opts Options) (string, *contract.Evidence) {
 	bin := filepath.Join(dir, name)
-	args := append([]string{"-g", "-O1", "-DLHT_REPLAY", "-fno-omit-frame-pointer", "-w"}, sanitize...)
+	args := append(append([]string{olevel}, replayCFlags...), sanitize...)
 	args = append(args, opts.CFlags...)
 	args = append(args, src)
 	args = append(args, opts.Lib...)
