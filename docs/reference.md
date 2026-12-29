@@ -115,7 +115,7 @@ Completion is counted in items; ✅ done, 🚧 in progress, ⬜ not started.
 - ✅ glibc `ctype` (`isdigit`, `isspace`, `tolower`, ... via `__ctype_*_loc`) as the real C-locale tables
 - ✅ `strtod` (decimal; no hex, `inf` or `nan`) and `errno`
 - ⬜ `frem`, more intrinsics, `sprintf`, `sscanf`, the rest of libc
-- ✅ CI for the LLVM line: the `llvm` job runs its unit tests and `scripts/llvm-regress.sh` (the C examples against `testdata/regress/llvm.golden`) when the line or the core it is built on changes (#268)
+- ✅ CI for the LLVM line: the `llvm` job runs its unit tests and `scripts/llvm-regress.sh` (the C examples against `testdata/regress/llvm.golden`) when the line or the core it is built on changes (#268), split over two jobs (`LLVM_SHARD=0/2`, `1/2`; #495)
 
 **Agent and scale**: 2 / 4
 - ✅ Resumable full passes over a module; parallel searches

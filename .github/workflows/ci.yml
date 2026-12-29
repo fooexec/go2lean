@@ -188,9 +188,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.llvm == 'true'
     runs-on: ubuntu-24.04
-    # The C examples run one after another, about 35 s each; the job took
-    # 29-42 minutes at 82 functions, so 45 left no room for a slow runner.
-    timeout-minutes: 60
+    # The C examples run one after another, 30-60 s each depending on the
+    # runner: at 76 examples one job took 40-60+ minutes and ran past its
+    # limit on slow runners (#495), so two jobs take half each.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['0/2', '1/2']
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -209,9 +214,12 @@ jobs:
           restore-keys: lean-llvm-${{ hashFiles('lean/lean-toolchain', 'lean-llvm/lake-manifest.json') }}-
 
       - name: Unit tests (llvm18 tag)
+        if: matrix.shard == '0/2'
         run: go test -tags llvm18 ./internal/frontend/llvm ./internal/llvmhunt ./cmd/leanhunter
 
       - name: C examples against testdata/regress/llvm.golden
+        env:
+          LLVM_SHARD: ${{ matrix.shard }}
         run: scripts/llvm-regress.sh "$RUNNER_TEMP/llvm-regress"
 
       - name: Logs
@@ -220,6 +228,6 @@ jobs:
         if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: llvm-logs
+          name: llvm-logs-${{ strategy.job-index }}
           path: ${{ runner.temp }}/llvm-regress/*.log
           if-no-files-found: ignore
