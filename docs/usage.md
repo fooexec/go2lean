@@ -898,7 +898,10 @@ names the kind itself (#460): an access to an object a `free` ended is
 a function that has returned `use_after_return` (#484: a return ends the
 frame's stack objects, except `main`'s, so a reply slot a waiter
 published and gave up on is caught when the late reply writes it; the
-replay runs ASan with `detect_stack_use_after_return=1`;
+replay runs ASan with `detect_stack_use_after_return=1`, and a schedule
+replay of one is built at `-O0` with
+`-fsanitize-address-use-after-return=always`, so the dead frame is not
+inlined and ASan names it `stack-use-after-return`, #499;
 `examples/llvm/race/kernel_dead_frame.c`), an access outside a live
 object `index_out_of_range`; its location carries the source line of the
 faulting op itself, not of its block's first instruction (#462), as in
@@ -1226,6 +1229,18 @@ lock, unlock) and runs to the next, as a step of the model does. The
 schedule is saved as `schedule.txt` in the PoC directory, so
 `LHT_SCHEDULE="$(cat schedule.txt)" ./poc` reruns it. The run confirms the
 finding when it fails the same way, and is spurious when it does not.
+"The same way" is checked (#499): a sanitizer report confirms only when
+it names the model's kind (`heap-use-after-free` for `use_after_free`,
+a failed assertion for `explicit`, a UBSan `runtime error` for
+`undefined_behavior`, and so on) or puts the error on the model's
+failure line. A report of another kind at another line, such as UBSan
+in one thread while the model failed at an `abort()` in `main`, leaves
+the verdict inconclusive (`poc_other_failure`), with the report and its
+line quoted. An abort with no report quotes the program's last line
+before it, labelled as its output (`aborted on the model's schedule
+(exit 134); its last output: ...`). The replay builds keep every frame
+(`-fno-optimize-sibling-calls`), so a work function whose last act is a
+`free` stays in ASan's "freed by" stack.
 A schedule the program cannot follow (another build's, such as the plain
 build's schedule on a fixed one, or a model step the real code does not
 take) stops the run instead of hanging it (#440). While the schedule
