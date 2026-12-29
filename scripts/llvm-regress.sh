@@ -26,12 +26,16 @@ for src in examples/llvm/*.c examples/llvm/race/*.c examples/llvm/*/spec.c; do
   [ "$(basename "$src")" = spec.c ] && name=$(basename "$(dirname "$src")")
   # An example may ask for flags on its first line (the fuzzer's budget).
   flags=$(sed -n '1s|^// leanhunter-llvm-flags: ||p' "$src")
+  start=$(date +%s)
   # shellcheck disable=SC2086
   "$WS/lht" llvm $flags -workspace "$WS/ws-$name" "$src" > "$WS/$name.log" 2>&1 || {
     echo "llvm-regress: leanhunter llvm failed on $src; log: $WS/$name.log"
     tail -20 "$WS/$name.log"
     exit 1
   }
+  # Each example's time as it ends, so a run cut off by the job's time
+  # limit still shows where the time went.
+  echo "llvm-regress: $(( $(date +%s) - start ))s $name"
 done
 python3 - "$WS" > "$WS/outcomes.txt" <<'PY'
 import glob, os, re, sys
