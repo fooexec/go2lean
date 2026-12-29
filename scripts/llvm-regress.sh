@@ -84,8 +84,8 @@ for log in sorted(glob.glob(os.path.join(ws, "*.log"))):
             continue
         if line.startswith("    no UB in ") and fn is not None and seen is None:
             seen = "exhausted" if "exhaustive: no UB on all" in line else "held"
-        if line.startswith("    no race in ") and fn is not None and seen is None:
-            seen = "exhausted" if "exhaustive: no race on all" in line else "held"
+        if line.startswith("    no race or deadlock in ") and fn is not None and seen is None:
+            seen = "exhausted" if "; exhaustive: " in line else "held"
         if line.startswith("    inconclusive: ") and fn is not None and seen is None:
             seen = "inconclusive"
     flush()

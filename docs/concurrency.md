@@ -473,8 +473,11 @@ load and store. It differs from the Go machine above where C does:
   appended to the access's location, so a race in a helper names the
   calling line too. A model built without debug information reports as
   before.
-- **End of a run**: `main`'s result; a thread blocked with none enabled is
-  a deadlock, a thread still running after `main` returns a leak.
+- **End of a run**: `main`'s result. Every thread blocked with `main`
+  among them is a deadlock, reported with its schedule and replayed
+  (#498). A thread still blocked after `main` returns is only counted,
+  since the exit ends it. A second join of one thread is undefined
+  behaviour (#497).
   A run that exhausts a thread's step (`-fuel`, 100000 blocks by default)
   or its scheduling steps (100000) is out of fuel, and the summary names
   where (#437).

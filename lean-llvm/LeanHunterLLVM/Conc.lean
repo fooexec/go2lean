@@ -70,6 +70,9 @@ structure Gor where
   vc : Array Nat := #[]
   /-- The `threadCreate` handle it is registered under, for `threadJoin`. -/
   handle : Option (Nat × List Nat) := none
+  /-- A `threadJoin` has returned for it (#497): a second join of the same
+  thread is undefined in C (`pthread_join`), and glibc and ASan abort. -/
+  joined : Bool := false
 
 instance : Inhabited Gor := ⟨{ frames := [] }⟩
 
@@ -526,6 +529,29 @@ def stepGor (p : Prog) (h : Havoc Val) (th : Threads) (gs : Array Gor) (i : Nat)
               | none => (.error .modelStuck, s)
           | .sync .. =>
             let pend := pendingSync g
+            -- A join names a thread that was created and not joined yet
+            -- (#497). A second join of one thread is undefined in C (glibc
+            -- and ASan abort). A join of a handle no thread was created
+            -- under is a copy of the handle, which the model cannot follow
+            -- (it names a thread by its lht_thread_t's address), or an
+            -- uninitialised one: the model is stuck there, not certified.
+            let joinOf : Option (Except Bool Nat) := match pend with
+              | some (.threadJoin, h :: _) =>
+                if (pendingUB s.heap gs i).isSome then none else
+                match locKeyOf h with
+                | some k => match th.get? k with
+                  | some j => if (gs[j]?.map (·.joined)).getD false then some (.error true) else some (.ok j)
+                  | none => some (.error false)
+                | none => none
+              | _ => none
+            if let some (.error twice) := joinOf then
+              if twice then
+                (.error .undefinedBehavior, { s with panicAt := s.panicAt <|> some s!"{frameName f}: threadJoin of a thread that was joined already" })
+              else (.error .modelStuck, { s with stuck := s.stuck <|> some "threadJoin of a handle no thread was created under (the model names a thread by the address of its lht_thread_t: join through that variable)" })
+            else
+            let gs := match joinOf with
+              | some (.ok j) => gs.modify j fun g => { g with joined := true }
+              | _ => gs
             match fire s.heap gs i with
             | .done gs heap =>
               -- A lock takes its mutex and an unlock frees it. A thread that
@@ -667,7 +693,7 @@ def vcRanked (r : ClockRanks) (v : Array Nat) : List Nat :=
 
 def gorHash (r : ClockRanks) (g : Gor) : UInt64 :=
   mixHash (g.frames.foldl (fun a fr => mixHash a (frameHash fr)) 11)
-    (mixHash (hash g.done) (mixHash (valHash g.result) (mixHash (hash (vcRanked r g.vc)) (hash g.handle))))
+    (mixHash (hash g.done) (mixHash (valHash g.result) (mixHash (hash (vcRanked r g.vc)) (mixHash (hash g.handle) (hash g.joined)))))
 
 /-- The fingerprint of a scheduling point: threads, thread table and run
 state, without the schedule log; clocks by rank (#489). -/

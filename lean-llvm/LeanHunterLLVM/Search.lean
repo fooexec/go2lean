@@ -707,7 +707,9 @@ structure Exhaust where
   complete : Bool := false
   runs : Nat := 0
   states : Nat := 0
-  deadlocks : Nat := 0
+  /-- Runs that ended with `main` returned and a thread still blocked: the
+  process exit ends it, so it is no failure in C; counted only. -/
+  blockedAtExit : Nat := 0
   /-- Why it is not a certificate, when it finished but is not one. -/
   caveat : Option String := none
 
@@ -739,12 +741,14 @@ def concExhaust (p : Prog) (heap : Heap Val) (sp : ConcSpec) (limit : Nat)
     let s := if nonSerial then { s with panicAt := some (serialMsg serial s) } else s
     let tag : Option String := if nonSerial then some "not_linearizable" else match r with
       | .panic .dataRace => some "data_race"
-      | .panic .deadlock | .panic .goroutineLeak => none
+      -- Every thread blocked with `main` still running is a hang of the
+      -- real program, a failure like any other (#498).
+      | .panic .goroutineLeak => none
       | .panic .modelStuck => none
       | .panic k => some k.tag
       | _ => none
     match r with
-    | .panic .deadlock | .panic .goroutineLeak => e := { e with deadlocks := e.deadlocks + 1 }
+    | .panic .goroutineLeak => e := { e with blockedAtExit := e.blockedAtExit + 1 }
     | .panic .modelStuck => caveat := caveat <|> some "a run got stuck"
     | .outOfFuel => caveat := caveat <|> some "a run ran out of fuel"
     | _ => pure ()
@@ -820,12 +824,12 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
       return Json.mkObj (([("found", Json.bool false), ("trials", Json.num e.runs),
         ("policy", Json.str "exhaustive"), ("distinct", Json.num 0),
         ("thread_steps", Json.arr #[]),
-        ("deadlocks", Json.num e.deadlocks), ("stuck", Json.num 0),
+        ("blocked_at_exit", Json.num e.blockedAtExit), ("stuck", Json.num 0),
         ("out_of_fuel", Json.num 0), ("assumptions", Json.arr #[]),
         ("stuck_sites", Json.mkObj []), ("fuel_sites", Json.mkObj [])] : List (String × Json)) ++ exhaustInfo ++ serialInfo)
   let mut found : Option Json := none
   let mut firstRace : Option Json := none
-  let mut deadlocks := 0
+  let mut blockedAtExit := 0
   let mut stuck := 0
   let mut fuelOut := 0
   let mut sites : List (String × Nat) := []
@@ -884,7 +888,7 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
       -- model's own; one that did is reported only if no other turned up.
       if s.assumed.isEmpty then return hit "data_race"
       if found.isNone then found := some (hit "data_race")
-    | .panic .deadlock | .panic .goroutineLeak => deadlocks := deadlocks + 1
+    | .panic .goroutineLeak => blockedAtExit := blockedAtExit + 1
     | .panic .modelStuck =>
       stuck := stuck + 1
       let site := (s.stuck.getD (s.panicAt.getD "a thread step")).take 120 |>.toString
@@ -896,7 +900,8 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
       -- the joins, a memory error) is the program's on that interleaving:
       -- an atomicity violation that no data race shows, as when each
       -- access to a device register is atomic behind a bus lock but a
-      -- read-modify-write of it is not (#427).
+      -- read-modify-write of it is not (#427). A deadlock (every thread
+      -- blocked, `main` among them) is one too (#498).
       if s.assumed.isEmpty then return withRace (hit k.tag)
       if found.isNone then found := some (hit k.tag)
     | .outOfFuel =>
@@ -929,7 +934,7 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
   return Json.mkObj (([("found", Json.bool false), ("trials", Json.num sp.trials),
     ("policy", Json.str sp.policy), ("distinct", Json.num seen.size),
     ("thread_steps", Json.arr (depth.map fun (n : Nat) => toJson n)),
-    ("deadlocks", Json.num deadlocks), ("stuck", Json.num stuck),
+    ("blocked_at_exit", Json.num blockedAtExit), ("stuck", Json.num stuck),
     ("out_of_fuel", Json.num fuelOut), ("assumptions", Json.arr (assumed.map Json.str)),
     ("stuck_sites", Json.mkObj (top.map fun (k, n) => (k, Json.num n))),
     ("fuel_sites", Json.mkObj (topFuel.map fun (k, n) => (k, Json.num n)))] : List (String × Json)) ++ exhaustInfo ++ serialInfo)

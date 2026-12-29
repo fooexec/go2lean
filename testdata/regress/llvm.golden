@@ -1,3 +1,4 @@
+confirmed abba.main
 exhausted accept_race.main
 confirmed access_line.main
 confirmed align.sum_aligned_bad index_out_of_range
@@ -13,6 +14,7 @@ exhausted cstr.name
 confirmed ctype.collect_bad
 exhausted ctype.collect_ok
 exhausted ctype.first_lower
+confirmed double_join.main
 exhausted exported_helper.main
 confirmed float.scaled index_out_of_range
 exhausted float.scaled_ok
@@ -27,6 +29,8 @@ exhausted heap.grow
 confirmed helper_lock.main
 confirmed helper_site.main
 confirmed hooks.via_hooks use_after_free
+confirmed kernel_cancel_deadlock.main
+exhausted kernel_cancel_deadlock_fixed.main
 confirmed kernel_completion_stale.main
 exhausted kernel_completion_stale_fixed.main
 confirmed kernel_dead_frame.main

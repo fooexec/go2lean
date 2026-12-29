@@ -475,13 +475,16 @@ type concResult struct {
 	Schedule    []RaceOp `json:"schedule"`
 	Assumptions []string `json:"assumptions"`
 	// HavocDependent: the race needs an unmodelled call's value.
-	HavocDependent bool           `json:"havoc_dependent"`
-	Trials         int            `json:"trials"`
-	Deadlocks      int            `json:"deadlocks"`
-	Stuck          int            `json:"stuck"`
-	OutOfFuel      int            `json:"out_of_fuel"`
-	FuelSites      map[string]int `json:"fuel_sites"`
-	StuckSites     map[string]int `json:"stuck_sites"`
+	HavocDependent bool `json:"havoc_dependent"`
+	Trials         int  `json:"trials"`
+	// BlockedAtExit: runs that ended with main returned and a thread
+	// still blocked; the exit ends it, so it is no failure in C (#498). A
+	// deadlock (main blocked too) is a failure the search reports.
+	BlockedAtExit int            `json:"blocked_at_exit"`
+	Stuck         int            `json:"stuck"`
+	OutOfFuel     int            `json:"out_of_fuel"`
+	FuelSites     map[string]int `json:"fuel_sites"`
+	StuckSites    map[string]int `json:"stuck_sites"`
 	// Race: with -conc-after-race, the first data race of the search, when
 	// the result itself is a later failure (#430).
 	Race *concResult `json:"race"`
@@ -565,7 +568,7 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 	if !res.Found {
 		summary := concNoRaceSummary(res)
 		if res.HavocDependent {
-			fmt.Fprintf(log, "    no race in %d schedules, but every candidate rests on unmodelled code\n", res.Trials)
+			fmt.Fprintf(log, "    no race or deadlock in %d schedules, but every candidate rests on unmodelled code\n", res.Trials)
 		} else {
 			fmt.Fprintf(log, "    %s\n", summary)
 		}
@@ -574,6 +577,9 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 		}
 		if l := coverageLine(res); l != "" {
 			fmt.Fprintf(log, "      %s\n", l)
+		}
+		if res.BlockedAtExit > 0 {
+			fmt.Fprintf(log, "      %d runs ended with main returned and a thread still blocked (the exit ends it)\n", res.BlockedAtExit)
 		}
 		if l := exhaustLine(res); l != "" {
 			fmt.Fprintf(log, "      %s\n", l)
@@ -760,6 +766,22 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 		}
 	}
 	switch {
+	case cx.ModelOutput.Panic == panicDeadlock && report == "" && deadlockLine(stderr) != "":
+		// The shim saw every thread blocked once the schedule was used
+		// up (#498): the deadlock the model reached at its end.
+		v.Status = contract.VerdictConfirmed
+		v.Evidence.PanicMsg = deadlockLine(stderr)
+	case report == "" && deadlockLine(stderr) != "":
+		// A deadlock the model did not report on this schedule: another
+		// failure than the model's.
+		v.Status = contract.VerdictInconclusive
+		v.Diagnosis = &contract.Diagnosis{Reason: "poc_deadlock"}
+		v.Evidence.PanicMsg = deadlockLine(stderr)
+	case report != "" && cx.ModelOutput.Panic == panicDeadlock:
+		// A sanitizer report before the threads block: not the deadlock.
+		v.Status = contract.VerdictInconclusive
+		v.Diagnosis = &contract.Diagnosis{Reason: "poc_other_failure"}
+		v.Evidence.PanicMsg = report
 	case report != "":
 		v.Status = contract.VerdictConfirmed
 		v.Evidence.PanicMsg = report
@@ -801,6 +823,19 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 // panicNotLinearizable: a concurrent run whose marked values no serial
 // order of its threads gives (#472).
 const panicNotLinearizable = contract.PanicKind("not_linearizable")
+
+// panicDeadlock: every thread blocked with main still running (#498).
+const panicDeadlock = contract.PanicDeadlock
+
+// deadlockLine is the shim's line when every thread of a run on a
+// schedule is blocked after the schedule (lht.h's __lht_deadlock_locked),
+// or "".
+func deadlockLine(stderr string) string {
+	if i := strings.Index(stderr, "LHT_DEADLOCK: "); i >= 0 {
+		return firstLine(stderr[i:])
+	}
+	return ""
+}
 
 // serialMismatch starts the shim's line when the outcome of a run on a
 // schedule matches none of LHT_SERIAL's (lht.h's __lht_serial_check).
@@ -1699,15 +1734,21 @@ func concNoRaceSummary(res concResult) string {
 		// and it may be just the one that fails (a model that prints
 		// before it aborts, #485): the stuck share is unexplored, and the
 		// search is no pass.
-		return fmt.Sprintf("inconclusive: %d of %d schedules stuck on an op the model does not support (below); no race in the %d that ran to the end (%d deadlocks, %d out of fuel)",
-			res.Stuck, res.Trials, res.Trials-res.Stuck-res.OutOfFuel, res.Deadlocks, res.OutOfFuel)
+		return fmt.Sprintf("inconclusive: %d of %d schedules stuck on an op the model does not support (below); no race or deadlock in the %d that ran to the end (%d out of fuel)",
+			res.Stuck, res.Trials, res.Trials-res.Stuck-res.OutOfFuel, res.OutOfFuel)
 	}
-	sum := fmt.Sprintf("no race in %d schedules (%d deadlocks, %d stuck, %d out of fuel)",
-		res.Trials, res.Deadlocks, res.Stuck, res.OutOfFuel)
+	// A deadlock is a failure the search reports with its schedule (#498),
+	// so a headline with none is also a claim that no schedule deadlocks.
+	sum := fmt.Sprintf("no race or deadlock in %d schedules (%d stuck, %d out of fuel)",
+		res.Trials, res.Stuck, res.OutOfFuel)
 	if e := res.Exhaust; e != nil && e.Complete {
 		// Every schedule was explored (#471): a certificate within the
-		// model's bounds.
-		sum = fmt.Sprintf("no race in %d schedules (%d deadlocks); exhaustive: no race on all %d states", e.Runs, res.Deadlocks, e.States)
+		// model's bounds. With no point where two threads could both
+		// move, there was one interleaving only.
+		if e.States == 0 {
+			return fmt.Sprintf("no race or deadlock in %d schedules; exhaustive: one interleaving only (no two threads could run at once)", e.Runs)
+		}
+		sum = fmt.Sprintf("no race or deadlock in %d schedules; exhaustive: no race or deadlock on all %d states", e.Runs, e.States)
 	}
 	return sum
 }

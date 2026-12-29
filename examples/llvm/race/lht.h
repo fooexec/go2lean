@@ -76,8 +76,18 @@ typedef pthread_mutex_t lht_mutex_t;
  * is held, or joins a thread that has not finished, no other thread can
  * ever take the turn. The run prints why on stderr and exits with
  * LHT_SCHEDULE_STUCK; so does a turn that reaches no thread operation in
- * LHT_SCHEDULE_GRACE seconds (default 10), blocked somewhere else. */
+ * LHT_SCHEDULE_GRACE seconds (default 10), blocked somewhere else.
+ *
+ * Once the schedule is used up, a run that was given one still watches
+ * its threads' waits (#498): a lock, join or await polls, and when every
+ * thread that has not returned (main among them) waits in one and none
+ * ends for 200 ms, the run prints "LHT_DEADLOCK: ..." with what each
+ * waits for and exits with LHT_DEADLOCK_EXIT. The model's deadlock
+ * schedules end where every thread is blocked, so their replay stops
+ * there instead of hanging. A wait outside the shim (a sleep, a spin) is
+ * not one of them, and such a run still hangs. */
 #define LHT_SCHEDULE_STUCK 86
+#define LHT_DEADLOCK_EXIT 87
 #define __LHT_MAX_THREADS 1024
 struct __lht_sched {
   pthread_mutex_t mu;
@@ -86,8 +96,13 @@ struct __lht_sched {
   int n, step, next_id, on, grace;
   pthread_t tid[__LHT_MAX_THREADS];
   char done[__LHT_MAX_THREADS];
+  /* After the schedule (#498): what each thread waits for (0: running),
+   * and a count of the waits that ended, for the deadlock check. */
+  char waits[__LHT_MAX_THREADS];
+  int waitarg[__LHT_MAX_THREADS];
+  unsigned long progress;
 };
-static struct __lht_sched __lht_s = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, { 0 }, 0, 0, 1, -1, 10, { 0 }, { 0 } };
+static struct __lht_sched __lht_s = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, { 0 }, 0, 0, 1, -1, 10, { 0 }, { 0 }, { 0 }, { 0 }, 0 };
 static __thread int __lht_me;
 
 static inline int __lht_sched_on(void) {
@@ -218,6 +233,90 @@ static inline void __lht_check_wait(int blocked, int arg) {
   __LHT_SYNC_HIDDEN_END();
 }
 
+/* After the schedule, wait polling `ready` (#498): kind 1 a lock, 2 a
+ * join of thread arg, 3 an await. When every thread that has not returned
+ * waits here and no wait ends for 200 ms, the program is deadlocked. */
+static inline const char *__lht_wait_name(int kind) {
+  return kind == 1 ? "waits for a lock" : kind == 2 ? "joins thread" : "waits for a word to change";
+}
+static inline void __lht_deadlock_locked(void) {
+  int i;
+  fprintf(stderr, "LHT_DEADLOCK: every thread is blocked after the schedule:");
+  for (i = 0; i < __lht_s.next_id && i < __LHT_MAX_THREADS; i++) {
+    if (__lht_s.done[i] || !__lht_s.waits[i])
+      continue;
+    fprintf(stderr, " thread %d %s", i, __lht_wait_name(__lht_s.waits[i]));
+    if (__lht_s.waits[i] == 2)
+      fprintf(stderr, " %d", __lht_s.waitarg[i]);
+    fprintf(stderr, ";");
+  }
+  fprintf(stderr, "\n");
+  fflush(stderr);
+  __LHT_SYNC_HIDDEN_END();
+  _exit(LHT_DEADLOCK_EXIT);
+}
+static inline int __lht_all_waiting_locked(void) {
+  int i;
+  for (i = 0; i < __lht_s.next_id && i < __LHT_MAX_THREADS; i++)
+    if (!__lht_s.done[i] && !__lht_s.waits[i])
+      return 0;
+  return 1;
+}
+static inline void __lht_wait_poll(int kind, int arg, int (*ready)(void *, int), void *obj, int v) {
+  unsigned long seen;
+  int calm = 0;
+  struct timespec nap = { 0, 1000000 };
+  if (__lht_me >= __LHT_MAX_THREADS) {
+    while (!ready(obj, v))
+      sched_yield();
+    return;
+  }
+  __LHT_SYNC_HIDDEN_BEGIN();
+  pthread_mutex_lock(&__lht_s.mu);
+  __lht_s.waits[__lht_me] = (char)kind;
+  __lht_s.waitarg[__lht_me] = arg;
+  seen = __lht_s.progress;
+  pthread_mutex_unlock(&__lht_s.mu);
+  __LHT_SYNC_HIDDEN_END();
+  for (;;) {
+    if (ready(obj, v))
+      break;
+    __LHT_SYNC_HIDDEN_BEGIN();
+    pthread_mutex_lock(&__lht_s.mu);
+    if (__lht_s.progress == seen && __lht_all_waiting_locked()) {
+      if (++calm >= 200)
+        __lht_deadlock_locked();
+    } else {
+      calm = 0;
+      seen = __lht_s.progress;
+    }
+    pthread_mutex_unlock(&__lht_s.mu);
+    __LHT_SYNC_HIDDEN_END();
+    nanosleep(&nap, NULL);
+  }
+  __LHT_SYNC_HIDDEN_BEGIN();
+  pthread_mutex_lock(&__lht_s.mu);
+  __lht_s.waits[__lht_me] = 0;
+  __lht_s.progress++;
+  pthread_mutex_unlock(&__lht_s.mu);
+  __LHT_SYNC_HIDDEN_END();
+}
+static inline int __lht_ready_lock(void *m, int v) {
+  (void)v;
+  return pthread_mutex_trylock((pthread_mutex_t *)m) == 0;
+}
+static inline int __lht_ready_join(void *unused, int id) {
+  int d;
+  (void)unused;
+  __LHT_SYNC_HIDDEN_BEGIN();
+  pthread_mutex_lock(&__lht_s.mu);
+  d = __lht_s.done[id];
+  pthread_mutex_unlock(&__lht_s.mu);
+  __LHT_SYNC_HIDDEN_END();
+  return d;
+}
+static inline int __lht_ready_await(void *p, int v) { return __atomic_load_n((int *)p, __ATOMIC_SEQ_CST) != v; }
+
 /* The schedule's number of a thread, 0 if it has none. */
 static inline int __lht_id_of(pthread_t t) {
   int id = 0, i;
@@ -298,8 +397,11 @@ static inline void __lht_thread_join(lht_thread_t *t) {
   int id;
   __lht_op();
   __LHT_TOUCH(t);
-  if (__lht_sched_on() && (id = __lht_id_of(*t)) > 0)
+  if (__lht_sched_on() && (id = __lht_id_of(*t)) > 0) {
     __lht_check_wait(2, id);
+    if (id < __LHT_MAX_THREADS)
+      __lht_wait_poll(2, id, __lht_ready_join, NULL, id);
+  }
   pthread_join(*t, NULL);
 }
 static inline void __lht_mutex_init(lht_mutex_t *m) { pthread_mutex_init(m, NULL); }
@@ -310,6 +412,8 @@ static inline void __lht_mutex_lock(lht_mutex_t *m) {
     if (pthread_mutex_trylock(m) == 0)
       return;
     __lht_check_wait(1, 0);
+    __lht_wait_poll(1, 0, __lht_ready_lock, m, 0);
+    return;
   }
   pthread_mutex_lock(m);
 }
@@ -335,6 +439,8 @@ static inline void __lht_await(int *p, int v) {
     if (__atomic_load_n(p, __ATOMIC_SEQ_CST) != v)
       return;
     __lht_check_wait(3, 0);
+    __lht_wait_poll(3, 0, __lht_ready_await, p, v);
+    return;
   }
   while (__atomic_load_n(p, __ATOMIC_SEQ_CST) == v)
     sched_yield();
