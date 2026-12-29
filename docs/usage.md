@@ -1351,6 +1351,32 @@ each keeps of the kernel.
   `kernel_preempt.c` calls through an ops pointer copied under a lock
   after the unlock, while another thread frees the table: found only with
   the `cond_resched()` there, and confirmed by ASan on the schedule.
+- **A point after every unlock** (#502): `-conc-preempt unlock` puts a
+  scheduling point right after each unlock, in the model and the replay
+  (it compiles both with `-DLHT_PREEMPT_UNLOCK`), so a fix check does not
+  depend on remembering `lht_preempt()` after each unlock.
+  `unlock_window.c` reads an entry after dropping the lock that guards
+  it while another thread unlinks and frees it: the default search
+  certifies it, and with the option it finds the use after free, which
+  ASan confirms on the schedule. The option multiplies the states of a
+  search, so it is not the default: the 26 examples the exhaustive
+  search certifies stay certified with it, with 1x to 6.5x the states
+  (median about 2.5x; 36 to 186 for `kernel_cancel_deadlock_fixed.c`,
+  5587 to 36222 for `kernel_stale_timeout_fixed.c`). Use it for a fix
+  check.
+- **Device registers** (#502): `readl`/`writel`, `readq`/`writeq`,
+  their `_relaxed` forms and `ioread32`/`iowrite32` are one atomic access
+  each, so two threads touching a register are not reported as a race;
+  `readb`/`readw`/`writeb`/`writew` are one plain volatile access. Each
+  register access is a scheduling point, since another thread or an
+  interrupt can run between any two of them. `kernel_mmio_window.c`
+  acknowledges an event in its handler by reading the enable register and
+  writing it back, while the disable path writes 0 and waits for the
+  handler: the search puts the write between the handler's read and write,
+  and main's check fails on that schedule in the replay too.
+  `-cflags -DLHT_MMIO_NO_PREEMPT` keeps a thread's register accesses
+  between two thread operations in one step; the same model is then
+  certified.
 - **Sleeps** (#473): `msleep`, `msleep_interruptible`, `ssleep`,
   `usleep_range`, `fsleep` above 10 us, `schedule_timeout*` and
   `might_sleep` are that scheduling point. The replay really sleeps and
