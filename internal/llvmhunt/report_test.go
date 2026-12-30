@@ -1,9 +1,11 @@
 package llvmhunt
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/fooexec/leanhunter/internal/contract"
+	llvmfe "github.com/fooexec/leanhunter/internal/frontend/llvm"
 )
 
 func TestSanitizerReport(t *testing.T) {
@@ -221,5 +223,21 @@ func TestRaceIn(t *testing.T) {
 		if got := raceIn(c.stderr, c.cx) >= 0; got != c.want {
 			t.Errorf("raceIn(%q, %q) = %v, want %v", c.stderr, c.cx.PanicAt, got, c.want)
 		}
+	}
+}
+
+// -conc-accept-race takes a line, a range, or a function, which becomes
+// its lines (#503).
+func TestResolveAcceptRace(t *testing.T) {
+	spans := map[string]llvmfe.Span{"fill": {File: "examples/llvm/race/a.c", Lo: 10, Hi: 14}}
+	got, err := resolveAcceptRace([]string{"a.c:fill,a.c:30", "b.c:5-7"}, spans)
+	if err != nil || strings.Join(got, ";") != "a.c:10-14,a.c:30;b.c:5-7" {
+		t.Errorf("got %q, %v", got, err)
+	}
+	if _, err := resolveAcceptRace([]string{"a.c:nosuch"}, spans); err == nil {
+		t.Errorf("an unknown function: no error")
+	}
+	if _, err := resolveAcceptRace([]string{"b.c:fill"}, spans); err == nil {
+		t.Errorf("a function in another file: no error")
 	}
 }

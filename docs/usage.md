@@ -1287,7 +1287,36 @@ wait times out on a finished transfer:
 
 With `-engine exhaustive`, a search that went on after a race and found
 nothing else says so for every schedule (#488): `no other failure after
-the race; exhaustive: on all 12 states`.
+the race; exhaustive: on all 12 states`. Under `-engine all` the
+exhaustive part has a quarter of the trials; when it stops there with a
+race and nothing else, the sampling trials still look for what follows
+the race, and a search that finds nothing more says the exhaustive part
+was cut short (#503): `no other failure in 12 schedules after the race;
+exhaustive search: stopped after 3 runs (3 states); -engine exhaustive
+raises the budget`.
+
+`-conc-each-failure` (#503) goes further: the search goes on past every
+failure, a race, an assertion, a memory error or a deadlock, and
+reports each distinct one once (its kind and the places its message
+names), with the shortest schedule met for it and its own replay. A
+search that stops at the first failure can report the rarer of two:
+`examples/llvm/race/each_failure.c` frees a buffer a worker writes
+through after dropping the lock, and checks a count the worker may not
+have made yet:
+
+```
+$ leanhunter llvm -engine exhaustive -conc-each-failure examples/llvm/race/each_failure.c
+    conc: model data race at trial 13 (exhaustive), data race on object 6 at []: thread 0 frees it (each_failure.c:44), thread 1 wrote it (each_failure.c:28), neither ordered before the other
+    -> confirmed WARNING: ThreadSanitizer: data race
+    conc: model explicit on a schedule at trial 1 (exhaustive) (13 steps), at @main#1 (each_failure.c:50)
+    -> confirmed aborted on the model's schedule (exit 134)
+    another failure (-conc-each-failure):
+    conc: model use_after_free on a schedule at trial 12 (exhaustive) (8 steps), at @worker#1 (each_failure.c:28): LeanHunter.LLVM.Op.store
+    -> confirmed ==2==ERROR: AddressSanitizer: heap-use-after-free
+    3 distinct failures in 16 schedules; exhaustive: on all 15 states
+```
+
+The default search reports the use after free alone.
 
 A race the code has always had and that is not under test (an unlocked
 statistics counter) still stops the search before the property is
@@ -1295,7 +1324,10 @@ checked. `-conc-accept-race` names such races, separated by `;`:
 `a.c:10,b.c:20` waives a race between those two lines (either way
 round), `a.c:10` any race with an access at that line (a location
 matches the access's own line or a call site it was reached through,
-#490). The search goes on past them, so the property can be certified,
+#490). A place can also be a line range, `a.c:10-14`, or a function,
+`a.c:fill`, which stands for its lines (#503): `a.c:fill,a.c:30`
+waives every race between the writes in `fill` and the `memcpy` at line
+30 in one entry. The search goes on past them, so the property can be certified,
 and the summary names what was accepted
 (`examples/llvm/race/accept_race.c`):
 

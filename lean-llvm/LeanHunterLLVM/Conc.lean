@@ -361,10 +361,33 @@ def syncGet (s : HState Val) (k : Nat × List Nat) : Array Nat :=
 def syncSet (s : HState Val) (k : Nat × List Nat) (v : Array Nat) : HState Val :=
   { s with conc.syncVC := s.conc.syncVC.insert k v }
 
-/-- Whether `src` is at location `pat` (`file.c:LINE`): the access's own
-location or a call site it was reached through ends with it. -/
+/-- A location `file.c:N` split into its file and line. -/
+def splitLoc (l : String) : Option (String × Nat) :=
+  match l.splitOn ":" |>.reverse with
+  | n :: rest => n.toNat?.map fun k => (":".intercalate rest.reverse, k)
+  | [] => none
+
+/-- Whether `l` (`dir/file.c:N`) is at `pat`: `file.c:LINE`, or a line
+range `file.c:LO-HI` (#503; the frontend turns `file.c:func` into its
+lines). The file matches as itself or as the end of a path. -/
+def locMatch (pat l : String) : Bool :=
+  if l == pat || l.endsWith ("/" ++ pat) then true else
+  match pat.splitOn ":" |>.reverse with
+  | r :: rest =>
+    match r.splitOn "-" with
+    | [a, b] =>
+      match a.toNat?, b.toNat?, splitLoc l with
+      | some lo, some hi, some (f, n) =>
+        let pf := ":".intercalate rest.reverse
+        (f == pf || f.endsWith ("/" ++ pf)) && lo ≤ n && n ≤ hi
+      | _, _, _ => false
+    | _ => false
+  | [] => false
+
+/-- Whether `src` is at location `pat` (`locMatch`): the access's own
+location or a call site it was reached through. -/
 def locIs (pat : String) : Option String → Bool
-  | some x => (x.splitOn ", called from ").any fun l => l == pat || l.endsWith ("/" ++ pat)
+  | some x => (x.splitOn ", called from ").any (locMatch pat)
   | none => false
 
 /-- Whether a race between accesses at `a` and `b` is accepted as known

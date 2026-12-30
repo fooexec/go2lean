@@ -48,6 +48,13 @@ type Model struct {
 	Lean       string
 	Concurrent bool
 	Havocs     []string
+	Spans      map[string]Span
+}
+
+// Span is a function's source lines.
+type Span struct {
+	File   string
+	Lo, Hi int
 }
 
 func Compile(src, dir string, flags ...string) (string, error) { return "", errNoLLVM }

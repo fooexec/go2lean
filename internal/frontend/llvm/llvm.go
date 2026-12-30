@@ -84,6 +84,43 @@ type Model struct {
 	// Havocs say what each havoc site of the model stands for and where
 	// ("call foo at a.c:12"), by site index (#500).
 	Havocs []string
+	// Spans: each defined function's source lines, by name (#503), for
+	// -conc-accept-race's "file.c:func".
+	Spans map[string]Span
+}
+
+// Span is a function's source lines: its file (as debug information names
+// it), from its declaration line to its last line of code of its own.
+type Span struct {
+	File   string
+	Lo, Hi int
+}
+
+// funcSpan is f's Span: from its subprogram's line to the last line of an
+// instruction of its own (not one inlined from another function).
+func funcSpan(f llvm.Value) (Span, bool) {
+	sp := f.Subprogram()
+	if sp.C == nil {
+		return Span{}, false
+	}
+	file := sp.ScopeFile()
+	if file.C == nil {
+		return Span{}, false
+	}
+	sn := Span{File: file.FileFilename(), Lo: int(sp.SubprogramLine())}
+	sn.Hi = sn.Lo
+	for b := f.FirstBasicBlock(); !b.IsNil(); b = llvm.NextBasicBlock(b) {
+		for in := b.FirstInstruction(); !in.IsNil(); in = llvm.NextInstruction(in) {
+			md := in.InstructionDebugLoc()
+			if md.C == nil || md.LocationInlinedAt().C != nil {
+				continue
+			}
+			if line := int(md.LocationLine()); line > sn.Hi {
+				sn.Hi = line
+			}
+		}
+	}
+	return sn, sn.File != "" && sn.Lo > 0
 }
 
 // maxBuf bounds the elements of a generated buffer, unless
@@ -257,7 +294,13 @@ func Load(path string, opts Options) (*Model, error) {
 	l := &lowerer{td: llvm.NewTargetData(m.DataLayout()), fids: map[string]int{}, opts: opts, globalIdx: map[string]int{},
 		calls: map[int][]int{}, indirect: map[int]bool{}}
 	var defs []llvm.Value
+	spans := map[string]Span{}
 	for f := m.FirstFunction(); !f.IsNil(); f = llvm.NextFunction(f) {
+		if !f.IsDeclaration() {
+			if sn, ok := funcSpan(f); ok {
+				spans[f.Name()] = sn
+			}
+		}
 		if !f.IsDeclaration() && (opts.Keep == nil || opts.Keep(f.Name())) {
 			l.fids[f.Name()] = len(defs)
 			defs = append(defs, f)
@@ -355,6 +398,7 @@ func Load(path string, opts Options) (*Model, error) {
 	model.Lean += b.String()
 	model.Concurrent = l.concurrent
 	model.Havocs = l.havocWhat
+	model.Spans = spans
 	return model, nil
 }
 
