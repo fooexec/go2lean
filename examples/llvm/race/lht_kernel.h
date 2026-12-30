@@ -42,12 +42,14 @@
  *     of it: follow it with lht_preempt(), or the device can never run
  *     between the start and the next statement (lost_wakeup.c, #430).
  *   - RCU's read side, guard()/scoped_guard(), threaded interrupts,
- *     workqueues, devres, completions, wait queues, lists and the xarray
+ *     clock gating, workqueues, devres, completions, wait queues, lists
+ *     and the xarray
  *     are at the end of the file, each with what it keeps of the kernel.
  *
  * This is for cut-down models, not for building the kernel: it defines the
- * lock, atomic, RCU, guard, interrupt, workqueue, devres, completion,
- * wait queue, list and xarray types and operations, and nothing else.
+ * lock, atomic, RCU, guard, interrupt, clock, workqueue, devres,
+ * completion, wait queue, list and xarray types and operations, and
+ * nothing else.
  */
 #ifndef LEANHUNTER_LHT_KERNEL_H
 #define LEANHUNTER_LHT_KERNEL_H
@@ -612,6 +614,96 @@ static inline void lht_irq_fire(unsigned irq) {
   if (l->oneshot)
     mutex_unlock(&l->hard);
 }
+
+/* Clocks (#514): a peripheral is frozen while its clock is gated. A
+ * struct clk counts prepares and enables, as the common clock framework
+ * does; clk_prepare_enable() and clk_disable_unprepare() (and the
+ * separate prepare and enable calls) change the counts under the clock's
+ * lock. The device side of a model calls lht_clk_irq_fire(clk, irq) in
+ * place of lht_irq_fire(irq): it waits until the clock runs and keeps it
+ * running while the line's handlers run, so an event the device had
+ * pending when the driver gated the clock lands after the next enable,
+ * possibly in the next transfer, and never while the clock is off. A
+ * device that changes its registers on its own does the same between
+ * lht_clk_gate_wait(clk) and lht_clk_gate_done(clk). A clock disable waits
+ * for such a section to end, as a suspend path that synchronises its
+ * interrupt does; a handler run from lht_clk_irq_fire() must not gate its
+ * own clock (it would wait for itself). Rates, parents and an unbalanced
+ * disable (which the kernel warns about) are not modelled; a disable
+ * below zero stays at zero. clk_get_rate() returns what clk_set_rate()
+ * stored, LHT_CLK_RATE (100 MHz) before that. A scaffold with clock stubs
+ * of its own defines LHT_NO_CLK before including this header.
+ */
+#ifndef LHT_NO_CLK
+#ifndef LHT_CLK_RATE
+#define LHT_CLK_RATE 100000000UL
+#endif
+struct clk {
+  int lht_on;      /* enable count, read and written atomically */
+  int lht_prep;    /* prepare count */
+  unsigned long lht_rate;
+  struct mutex lht_mu;
+};
+static inline unsigned long clk_get_rate(struct clk *c) { return c->lht_rate ? c->lht_rate : LHT_CLK_RATE; }
+static inline int clk_set_rate(struct clk *c, unsigned long rate) {
+  c->lht_rate = rate;
+  return 0;
+}
+static inline int clk_prepare(struct clk *c) {
+  mutex_lock(&c->lht_mu);
+  lht_atomic_store(&c->lht_prep, lht_atomic_load(&c->lht_prep) + 1);
+  mutex_unlock(&c->lht_mu);
+  return 0;
+}
+static inline void clk_unprepare(struct clk *c) {
+  int n;
+  mutex_lock(&c->lht_mu);
+  n = lht_atomic_load(&c->lht_prep);
+  if (n > 0)
+    lht_atomic_store(&c->lht_prep, n - 1);
+  mutex_unlock(&c->lht_mu);
+}
+static inline int clk_enable(struct clk *c) {
+  mutex_lock(&c->lht_mu);
+  lht_atomic_store(&c->lht_on, lht_atomic_load(&c->lht_on) + 1);
+  mutex_unlock(&c->lht_mu);
+  return 0;
+}
+static inline void clk_disable(struct clk *c) {
+  int n;
+  mutex_lock(&c->lht_mu);
+  n = lht_atomic_load(&c->lht_on);
+  if (n > 0)
+    lht_atomic_store(&c->lht_on, n - 1);
+  mutex_unlock(&c->lht_mu);
+}
+static inline int clk_prepare_enable(struct clk *c) {
+  clk_prepare(c);
+  return clk_enable(c);
+}
+static inline void clk_disable_unprepare(struct clk *c) {
+  clk_disable(c);
+  clk_unprepare(c);
+}
+static inline bool __clk_is_enabled(struct clk *c) { return lht_atomic_load(&c->lht_on) > 0; }
+/* Device side: wait until the clock runs, and keep it running until
+ * lht_clk_gate_done(). */
+static inline void lht_clk_gate_wait(struct clk *c) {
+  for (;;) {
+    lht_await(&c->lht_on, 0);
+    mutex_lock(&c->lht_mu);
+    if (lht_atomic_load(&c->lht_on) > 0)
+      return;
+    mutex_unlock(&c->lht_mu);
+  }
+}
+static inline void lht_clk_gate_done(struct clk *c) { mutex_unlock(&c->lht_mu); }
+static inline void lht_clk_irq_fire(struct clk *c, unsigned irq) {
+  lht_clk_gate_wait(c);
+  lht_irq_fire(irq);
+  lht_clk_gate_done(c);
+}
+#endif /* LHT_NO_CLK */
 
 /* Workqueues (#465). INIT_WORK() names a work's function; queue_work()
  * and its relatives queue it, and each queued instance runs on a kworker

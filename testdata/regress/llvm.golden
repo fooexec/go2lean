@@ -37,6 +37,8 @@ exhausted kernel_bitops.main
 exhausted kernel_call_rcu.main
 confirmed kernel_cancel_deadlock.main
 exhausted kernel_cancel_deadlock_fixed.main
+confirmed kernel_clk_gate.main
+exhausted kernel_clk_gate_fixed.main
 confirmed kernel_completion_stale.main
 exhausted kernel_completion_stale_fixed.main
 confirmed kernel_dead_frame.main

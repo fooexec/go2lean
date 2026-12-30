@@ -1518,6 +1518,22 @@ each keeps of the kernel.
   into, a confirmed race. Run the remove path in a thread of its own, as
   these do: `main`'s code between creating the device thread and joining
   it is one step, which no handler can split.
+- **Clocks** (#514): `struct clk` with `clk_prepare_enable`,
+  `clk_disable_unprepare`, `clk_prepare`/`clk_unprepare`,
+  `clk_enable`/`clk_disable`, `__clk_is_enabled` and
+  `clk_get_rate`/`clk_set_rate`, counting enables (a scaffold with clock
+  stubs of its own defines `LHT_NO_CLK` before the include). A
+  device frozen while its clock is gated raises its line with
+  `lht_clk_irq_fire(clk, irq)`: it waits until the clock runs and keeps it
+  running while the handlers run, so an event pending when the driver
+  gated the clock lands after the next enable, and never while the clock
+  is off. A device that changes registers on its own brackets that with
+  `lht_clk_gate_wait(clk)` and `lht_clk_gate_done(clk)`. A handler fired
+  this way must not gate its own clock. In `kernel_clk_gate.c` runtime
+  suspend gates the clock and frees the handler's buffer, and resume
+  enables the clock before it allocates a new one: the old job's late
+  interrupt races with resume (confirmed). Allocating first holds, which a
+  device firing at any point (`lht_irq_fire`) could not show.
 - **Workqueues** (#465): `INIT_WORK`, `queue_work`, `schedule_work`,
   `mod_delayed_work` and the delayed forms run each queued instance on a
   kworker thread of its own, created at queue time. A pending work is not
