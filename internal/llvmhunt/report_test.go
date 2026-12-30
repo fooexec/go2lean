@@ -202,3 +202,24 @@ func TestVerdictMsg(t *testing.T) {
 		}
 	}
 }
+
+// A race with a free is confirmed by TSan's data race or by its
+// heap-use-after-free, whichever order the real run took (#509); any
+// other race only by a data race.
+func TestRaceIn(t *testing.T) {
+	free := &contract.Counterexample{PanicAt: "data race on object 6 at []: thread 1 frees it (a.c:30), thread 0 read it (a.c:47), neither ordered before the other"}
+	plain := &contract.Counterexample{PanicAt: "data race on object 6 at [0]: thread 1 writes it (a.c:30), thread 0 read it (a.c:47), neither ordered before the other"}
+	uaf := "==1==\nWARNING: ThreadSanitizer: heap-use-after-free (pid=2)\n"
+	race := "WARNING: ThreadSanitizer: data race (pid=2)\n"
+	for _, c := range []struct {
+		stderr string
+		cx     *contract.Counterexample
+		want   bool
+	}{
+		{race, free, true}, {uaf, free, true}, {race, plain, true}, {uaf, plain, false}, {"", free, false},
+	} {
+		if got := raceIn(c.stderr, c.cx) >= 0; got != c.want {
+			t.Errorf("raceIn(%q, %q) = %v, want %v", c.stderr, c.cx.PanicAt, got, c.want)
+		}
+	}
+}

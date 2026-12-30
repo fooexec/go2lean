@@ -116,7 +116,7 @@ func preemptDefines(list string) ([]string, error) {
 		case "unlock":
 			defs = append(defs, "-DLHT_PREEMPT_UNLOCK")
 		default:
-			return nil, fmt.Errorf("llvm: -conc-preempt %s: want unlock (lht_kernel.h's register accesses are scheduling points already)", p)
+			return nil, fmt.Errorf("llvm: -conc-preempt %s: want unlock (atomic and register accesses are scheduling points already)", p)
 		}
 	}
 	return defs, nil

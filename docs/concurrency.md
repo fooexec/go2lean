@@ -394,7 +394,14 @@ load and store. It differs from the Go machine above where C does:
   register access of `lht_kernel.h` (`readl`, `writel`, ...; #502), and,
   with `leanhunter llvm -conc-preempt unlock`, every unlock: the
   accesses after an unlock are then a step of their own, so another
-  thread can run between the unlock and them.
+  thread can run between the unlock and them. So does every
+  atomic access of `lht.h` (#509; `LHT_ATOMIC_NO_PREEMPT` to turn it
+  off): atomics never race, so without the point two of them in one step
+  would be neither interleaved nor reported.
+- **A free is a write** (#509): `free` and `realloc` write the whole
+  object (its key with no offset, which every byte's entry is checked
+  against), so an access that is not ordered before the free races with
+  it, as ThreadSanitizer reports.
 - **Frames**: a call to a function that can synchronise pushes a frame
   the thread resumes after a shim call; any other call runs to its end
   inside the step. A function can synchronise when it calls the shim or
