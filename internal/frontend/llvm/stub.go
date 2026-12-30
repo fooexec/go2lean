@@ -64,11 +64,12 @@ func CompileAll(srcs []string, dir string, flags ...string) (string, error) { re
 
 // Options say what to lower and how parameters are passed.
 type Options struct {
-	Keep    func(name string) bool
-	GoABI   bool
-	Callees bool
-	Types   map[string][]any
-	MaxBuf  int
+	Keep      func(name string) bool
+	GoABI     bool
+	NullArith bool
+	Callees   bool
+	Types     map[string][]any
+	MaxBuf    int
 }
 
 func Load(path string, opts Options) (*Model, error)      { return nil, errNoLLVM }

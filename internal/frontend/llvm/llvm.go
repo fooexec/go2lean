@@ -139,6 +139,12 @@ type Options struct {
 	// `x.cap` are a slice (a string has no cap), and the trailing `context`
 	// pointer is nil for a plain function.
 	GoABI bool
+	// NullArith: a nonzero offset applied to the null pointer is undefined
+	// behaviour, as in C (#506). Set it only for C that Compile built
+	// (at -O0, mem2reg alone), where no getelementptr is hoisted over a
+	// null check; an optimised module may compute such an address
+	// speculatively, which LLVM allows.
+	NullArith bool
 	// Callees also lowers the functions the kept ones call or take the
 	// address of, transitively (up to maxCallees), so a call into the
 	// standard library or TinyGo's runtime runs its code instead of being
@@ -725,6 +731,17 @@ func aggLen(ty llvm.Type) int {
 		return ty.StructElementTypesCount()
 	}
 	return ty.ArrayLength()
+}
+
+// inbounds: the getelementptr's text carries the inbounds flag (go-llvm
+// has no accessor for it).
+func inbounds(in llvm.Value) bool {
+	s := in.String()
+	if i := strings.Index(s, "="); i >= 0 {
+		s = s[i+1:]
+	}
+	fs := strings.Fields(s)
+	return len(fs) > 1 && fs[0] == "getelementptr" && fs[1] == "inbounds"
 }
 
 // flags reads nsw, nuw and exact from the instruction's text (go-llvm has
@@ -1769,7 +1786,11 @@ func (t *fnState) gep(in llvm.Value) {
 		strides = append(strides, lint(stride))
 	}
 	t.vars[in] = t.fresh()
-	t.emit(t.vars[in], fmt.Sprintf("(.gep %s [%s])", lint(offset), strings.Join(strides, ", ")), append([]int{p}, idxs...)...)
+	nullUB := ""
+	if t.l.opts.NullArith && inbounds(in) {
+		nullUB = " true"
+	}
+	t.emit(t.vars[in], fmt.Sprintf("(.gep %s [%s]%s)", lint(offset), strings.Join(strides, ", "), nullUB), append([]int{p}, idxs...)...)
 }
 
 // syncPrep allocates the result register of a call that may end its
