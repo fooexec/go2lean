@@ -17,6 +17,7 @@ confirmed ctype.collect_bad
 exhausted ctype.collect_ok
 exhausted ctype.first_lower
 confirmed double_join.main
+confirmed each_failure.main
 exhausted exported_helper.main
 confirmed float.scaled index_out_of_range
 exhausted float.scaled_ok

@@ -608,6 +608,11 @@ structure ConcSpec where
   and the trials go on until one breaks an assertion (or another check),
   which is reported with the first race. -/
   afterRace : Bool := false
+  /-- Search on past every failure (`-conc-each-failure`, #503): each
+  distinct failure (its kind and the places its message names) is kept
+  with the shortest schedule met for it, and all are reported, the first
+  as the result and the others under `more`. Implies `afterRace`. -/
+  eachFailure : Bool := false
   /-- Races accepted as known (`-conc-accept-race`, #488;
   `ConcState.acceptRace`). -/
   acceptRace : List String := []
@@ -694,6 +699,27 @@ def concHit (t seed : Nat) (policyName tag : String) (s : HState Val) (assumed :
       Json.mkObj [("thread", Json.num i), ("op", Json.str name)])),
     ("assumptions", Json.arr (assumed.map Json.str))]
 
+/-- A failure's identity for `eachFailure` (#503): its kind and the
+places its message names (each `(...)`, sorted, so a race is the same
+whichever thread's access came first). -/
+def failKey (j : Json) : String :=
+  let tag := ((j.getObjVal? "model_output").toOption.bind (fun m => (m.getObjValAs? String "panic").toOption)).getD ""
+  let msg := (j.getObjValAs? String "panic_at").toOption.getD ""
+  let places := ((msg.splitOn "(").drop 1).map fun x => (x.splitOn ")").headD ""
+  tag ++ "|" ++ "|".intercalate (places.toArray.qsort (· < ·)).toList
+
+/-- Keep failure `j` (its schedule `n` steps long, `clean` when it took no
+under-approximation) in `all`: a new one is added (up to 32), a known one
+replaced by a shorter or cleaner schedule. -/
+def addFail (all : Array (String × Json × Nat × Bool)) (j : Json) (n : Nat) (clean : Bool) :
+    Array (String × Json × Nat × Bool) :=
+  let k := failKey j
+  match all.findIdx? (·.1 == k) with
+  | some i =>
+    let (_, _, m, c) := all[i]!
+    if (clean && !c) || (clean == c && n < m) then all.set! i (k, j, n, clean) else all
+  | none => if all.size < 32 then all.push (k, j, n, clean) else all
+
 /-- What the exhaustive schedule search found (#471). -/
 structure Exhaust where
   /-- The shortest failing schedule it met (fewest steps), preferring one
@@ -715,6 +741,8 @@ structure Exhaust where
   /-- The first havoc site a run read (#500): the frontend says what it
   stands for. -/
   havocSite : Option Nat := none
+  /-- With `eachFailure`, every distinct failure met (#503). -/
+  all : Array (String × Json × Nat × Bool) := #[]
 
 /-- Explore every schedule of `main` (#471), depth first by re-running the
 program on a prefix of choices: draw `i` of a run takes `pre[i]`, and the
@@ -771,13 +799,16 @@ def concExhaust (p : Prog) (heap : Heap Val) (sp : ConcSpec) (limit : Nat)
       | some (_, m, c) => (clean && !c) || (clean == c && n < m)
     let clean := s.assumed.isEmpty
     if let some t := tag then
+      let j := concHit e.runs sp.seed "exhaustive" t s s.assumed
       if better e.hit s.conc.sched.size clean then
-        e := { e with hit := some (concHit e.runs sp.seed "exhaustive" t s s.assumed, s.conc.sched.size, clean) }
+        e := { e with hit := some (j, s.conc.sched.size, clean) }
+      if sp.eachFailure then e := { e with all := addFail e.all j s.conc.sched.size clean }
     if let some (j, n) := raceHit then
       if better e.race n clean then e := { e with race := some (j, n, clean) }
+      if sp.eachFailure then e := { e with all := addFail e.all j n clean }
     -- Before the sampling trials, the first failure that took no
     -- under-approximation is enough.
-    if firstHit && (e.hit.any (·.2.2)) then
+    if firstHit && !sp.eachFailure && (e.hit.any (·.2.2)) then
       return { e with states := seen.size, caveat := some "stopped at the first failure" }
     -- The next prefix: advance the last draw with a choice left.
     let ar := s.conc.arity
@@ -816,17 +847,47 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
         ("complete", Json.bool e.complete), ("caveat", (e.caveat.map Json.str).getD Json.null),
         ("havoc_site", (e.havocSite.map fun (n : Nat) => toJson n).getD Json.null)])]
     | none => []
+  let withExhaust (j : Json) : Json := withSerial (exhaustInfo.foldl (fun j (k, v) => j.setObjVal! k v) j)
+  -- With `eachFailure` (#503): the distinct failures, the first as the
+  -- result (a failure other than a race, on a clean schedule first,
+  -- carrying the first race), the others under `more`.
+  let eachOut (all : Array (String × Json × Nat × Bool)) (runs : Nat) : Option Json :=
+    let isRace := fun (x : String × Json × Nat × Bool) => x.1.startsWith "data_race|"
+    let pick := (all.find? fun x => !isRace x && x.2.2.2) <|> (all.find? fun x => !isRace x) <|> all[0]?
+    match pick with
+    | none => none
+    | some (k, j, _, c) =>
+      let race := if k.startsWith "data_race|" then none else all.find? isRace
+      let j := match race with
+        | some (_, r, _, _) => j.setObjVal! "race" r
+        | none => j
+      let rk := (race.map (·.1)).getD ""
+      let more := (all.filter fun x => x.1 != k && x.1 != rk).map (·.2.1)
+      let j := (j.setObjVal! "more" (Json.arr more)).setObjVal! "trials" (Json.num runs)
+      some (withExhaust (if c then j else j.setObjVal! "havoc_dependent" true))
+  let mut all : Array (String × Json × Nat × Bool) := #[]
+  let mut firstRace : Option Json := none
   if let some e := exhaust then
-    -- The consequence of a race with `afterRace`, carrying the race; else
-    -- the race alone.
-    let res := match e.hit, e.race with
-      | some (j, _, c), some (r, _, _) => some (j.setObjVal! "race" r, c)
-      | some (j, _, c), none => some (j, c)
-      | none, some (r, _, c) => some (r.setObjVal! "trials" (Json.num e.runs), c)
-      | none, none => none
-    if let some (j, clean) := res then
-      let j := withSerial (exhaustInfo.foldl (fun j (k, v) => j.setObjVal! k v) j)
-      return if clean then j else j.setObjVal! "havoc_dependent" true
+    if sp.eachFailure then
+      if e.complete || sp.policy == "exhaustive" then
+        if let some j := eachOut e.all e.runs then return j
+      all := e.all
+    else
+      -- The consequence of a race with `afterRace`, carrying the race; else
+      -- the race alone.
+      let res := match e.hit, e.race with
+        | some (j, _, c), some (r, _, _) => some (j.setObjVal! "race" r, c)
+        | some (j, _, c), none => some (j, c)
+        | none, some (r, _, c) => some (r.setObjVal! "trials" (Json.num e.runs), c)
+        | none, none => none
+      -- A race alone from an exhaustive pass that did not finish (`mixed`,
+      -- with `afterRace`): the sampling trials still look for what follows
+      -- it, carrying it (#503); before, the search ended there.
+      if e.hit.isNone && e.race.isSome && sp.afterRace && !e.complete && sp.policy == "mixed" then
+        firstRace := e.race.map (·.1)
+      else if let some (j, clean) := res then
+        let j := withExhaust j
+        return if clean then j else j.setObjVal! "havoc_dependent" true
     if e.complete || sp.policy == "exhaustive" then
       return Json.mkObj (([("found", Json.bool false), ("trials", Json.num e.runs),
         ("policy", Json.str "exhaustive"), ("distinct", Json.num 0),
@@ -835,7 +896,6 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
         ("out_of_fuel", Json.num 0), ("assumptions", Json.arr #[]),
         ("stuck_sites", Json.mkObj []), ("fuel_sites", Json.mkObj [])] : List (String × Json)) ++ exhaustInfo ++ serialInfo)
   let mut found : Option Json := none
-  let mut firstRace : Option Json := none
   let mut blockedAtExit := 0
   let mut stuck := 0
   let mut fuelOut := 0
@@ -886,14 +946,23 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
             Json.mkObj [("thread", Json.num i), ("op", Json.str name)])),
           ("assumptions", Json.arr (s.assumed.map Json.str))]
         firstRace := some j
-    let withRace (j : Json) : Json := match firstRace with
+      if sp.eachFailure then
+        let j := Json.mkObj [("found", true), ("engine", "conc"), ("trial", t), ("seed", sp.seed),
+          ("policy", Json.str policyName),
+          ("model_output", Json.mkObj [("res", "panic"), ("panic", "data_race")]),
+          ("panic_at", Json.str e),
+          ("schedule", Json.arr ((s.conc.sched.extract 0 n).map fun (i, name, _, _) =>
+            Json.mkObj [("thread", Json.num i), ("op", Json.str name)])),
+          ("assumptions", Json.arr (s.assumed.map Json.str))]
+        all := addFail all j n s.assumed.isEmpty
+    let withRace (j : Json) : Json := withExhaust (match firstRace with
       | some r => j.setObjVal! "race" r
-      | none => j
+      | none => j)
     match r with
     | .panic .dataRace =>
       -- A race on a schedule that took no under-approximation is the
       -- model's own; one that did is reported only if no other turned up.
-      if s.assumed.isEmpty then return hit "data_race"
+      if s.assumed.isEmpty then return withExhaust (hit "data_race")
       if found.isNone then found := some (hit "data_race")
     | .panic .goroutineLeak => blockedAtExit := blockedAtExit + 1
     | .panic .modelStuck =>
@@ -909,8 +978,11 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
       -- access to a device register is atomic behind a bus lock but a
       -- read-modify-write of it is not (#427). A deadlock (every thread
       -- blocked, `main` among them) is one too (#498).
-      if s.assumed.isEmpty then return withRace (hit k.tag)
-      if found.isNone then found := some (hit k.tag)
+      if sp.eachFailure then
+        all := addFail all (hit k.tag) s.conc.sched.size s.assumed.isEmpty
+      else
+        if s.assumed.isEmpty then return withRace (hit k.tag)
+        if found.isNone then found := some (hit k.tag)
     | .outOfFuel =>
       fuelOut := fuelOut + 1
       -- Where it ran out: a thread's step (stepGor names it), else the
@@ -924,16 +996,21 @@ def concSearch (p : Prog) (globals : List GlobalInit) (sp : ConcSpec) : Json := 
       if !serial.isEmpty && !serial.contains (serialOutcome s) then
         let j := withSerial (concHit t sp.seed policyName "not_linearizable"
           { s with panicAt := some (serialMsg serial s) } s.assumed)
-        if s.assumed.isEmpty then return withRace j
-        if found.isNone then found := some j
+        if sp.eachFailure then
+          all := addFail all j s.conc.sched.size s.assumed.isEmpty
+        else
+          if s.assumed.isEmpty then return withRace j
+          if found.isNone then found := some j
+  if sp.eachFailure then
+    if let some j := eachOut all sp.trials then return j
   if let some j := found then
     let j := match firstRace with
       | some r => j.setObjVal! "race" r
       | none => j
-    return j.setObjVal! "havoc_dependent" true
+    return withExhaust (j.setObjVal! "havoc_dependent" true)
   -- Races but no other failure: the first race, as without `afterRace`.
   if let some r := firstRace then
-    let r := r.setObjVal! "trials" (Json.num sp.trials)
+    let r := withExhaust (r.setObjVal! "trials" (Json.num sp.trials))
     let assumedRace := (r.getObjVal? "assumptions" |>.toOption) != some (Json.arr #[])
     return if assumedRace then r.setObjVal! "havoc_dependent" true else r
   let top := (sites.toArray.qsort (fun a b => a.2 > b.2)).toList.take 3
@@ -953,7 +1030,9 @@ def concSpecOfJson (j : Json) : Except String ConcSpec := do
   return { func := func, trials := opt "trials" 200, seed := opt "seed" 42,
            fuel := opt "fuel" 100000, stepFuel := opt "stepFuel" 100000,
            policy := (j.getObjValAs? String "policy").toOption.getD "mixed",
-           afterRace := (j.getObjValAs? Bool "afterRace").toOption.getD false,
+           afterRace := (j.getObjValAs? Bool "afterRace").toOption.getD false ||
+             (j.getObjValAs? Bool "eachFailure").toOption.getD false,
+           eachFailure := (j.getObjValAs? Bool "eachFailure").toOption.getD false,
            acceptRace := (j.getObjValAs? (List String) "acceptRace").toOption.getD [],
            exhaustRuns := opt "exhaustRuns" 100000 }
 

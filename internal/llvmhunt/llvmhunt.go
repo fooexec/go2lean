@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,6 +35,10 @@ type Options struct {
 	// default (seqFuel, concStepFuel).
 	Fuel   int
 	Engine string // random, exhaustive, pct or all (pct: the concurrent search only)
+	// EachFailure keeps main's concurrent search going past every failure
+	// and reports each distinct one with its own schedule and replay
+	// (-conc-each-failure, #503). It implies AfterRace.
+	EachFailure bool
 	// AfterRace keeps main's concurrent search going after a data race
 	// (#430): the race is recorded, and the search looks on for a
 	// schedule that breaks an assertion, reporting both.
@@ -495,6 +500,11 @@ type concResult struct {
 	// why it marks values but has no oracle (too many threads to order).
 	Serial    []string `json:"serial"`
 	SerialOff string   `json:"serial_off"`
+	// More: with -conc-each-failure, the other distinct failures, each
+	// with its own schedule (#503).
+	More []concResult `json:"more"`
+	// idSuffix tells apart the counterexamples of one search's failures.
+	idSuffix string
 }
 
 // concExhaust is the exhaustive schedule search's account (#471): its runs,
@@ -542,10 +552,15 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 	spec := map[string]any{
 		"model": key, "conc": true, "func": mainIdx,
 		"trials": trials, "seed": opts.Seed, "fuel": concSchedSteps, "stepFuel": fuel,
-		"policy": concPolicy(opts.Engine), "afterRace": opts.AfterRace,
+		"policy": concPolicy(opts.Engine), "afterRace": opts.AfterRace || opts.EachFailure,
+		"eachFailure": opts.EachFailure,
 	}
 	if len(opts.AcceptRace) > 0 {
-		spec["acceptRace"] = opts.AcceptRace
+		acc, err := resolveAcceptRace(opts.AcceptRace, model.Spans)
+		if err != nil {
+			return err
+		}
+		spec["acceptRace"] = acc
 	}
 	b, err := json.Marshal(spec)
 	if err != nil {
@@ -619,14 +634,54 @@ func raceSearch(ws contract.Workspace, src, key, leanDir string, model *llvmfe.M
 				return err
 			}
 		}
-		return scheduleFailure(ws, src, key, prop, fuel, res, scheduleTrace(res.Schedule), opts, log)
+		if err := scheduleFailure(ws, src, key, prop, fuel, res, scheduleTrace(res.Schedule), opts, log); err != nil {
+			return err
+		}
+		return reportMore(ws, src, key, prop, fuel, res, opts, log)
 	}
 	if err := reportRace(ws, src, key, prop, fuel, res, opts, log); err != nil {
 		return err
 	}
+	if opts.EachFailure {
+		return reportMore(ws, src, key, prop, fuel, res, opts, log)
+	}
 	if opts.AfterRace {
 		fmt.Fprintf(log, "    %s\n", afterRaceLine(res))
 	}
+	return nil
+}
+
+// reportMore reports, with -conc-each-failure, the search's other distinct
+// failures, each with its own schedule and replay (#503), and how many it
+// found in all.
+func reportMore(ws contract.Workspace, src, key, prop string, fuel int, res concResult, opts Options, log io.Writer) error {
+	if !opts.EachFailure {
+		return nil
+	}
+	n := 1 + len(res.More)
+	if res.Race != nil {
+		n++
+	}
+	for i, m := range res.More {
+		m.idSuffix = fmt.Sprintf("_f%d", i+2)
+		fmt.Fprintf(log, "    another failure (-conc-each-failure):\n")
+		var err error
+		if m.ModelOutput.Panic == contract.PanicDataRace {
+			err = reportRace(ws, src, key, prop, fuel, m, opts, log)
+		} else {
+			err = scheduleFailure(ws, src, key, prop, fuel, m, scheduleTrace(m.Schedule), opts, log)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	line := fmt.Sprintf("%d distinct failures in %d schedules", n, res.Trials)
+	if l := exhaustLine(res); l != "" {
+		line += "; " + l
+	} else if e := res.Exhaust; e != nil && e.Complete {
+		line += fmt.Sprintf("; exhaustive: on all %d states", e.States)
+	}
+	fmt.Fprintf(log, "    %s\n", line)
 	return nil
 }
 
@@ -648,7 +703,7 @@ func reportRace(ws contract.Workspace, src, key, prop string, fuel int, res conc
 	// says is whether the program races at all, which is the property.
 	trace := scheduleTrace(res.Schedule)
 	cx := &contract.Counterexample{
-		ID:                fmt.Sprintf("cx_llvm_%s_race_conc_s%d", key, res.Seed),
+		ID:                fmt.Sprintf("cx_llvm_%s_race_conc_s%d%s", key, res.Seed, res.idSuffix),
 		Property:          prop,
 		Frontend:          "llvm",
 		Engine:            "conc",
@@ -693,7 +748,7 @@ func scheduleThreads(sched []RaceOp) string {
 func scheduleFailure(ws contract.Workspace, src, key, prop string, fuel int, res concResult, trace []string, opts Options, log io.Writer) error {
 	k := res.ModelOutput.Panic
 	cx := &contract.Counterexample{
-		ID:                fmt.Sprintf("cx_llvm_%s_sched_conc_s%d", key, res.Seed),
+		ID:                fmt.Sprintf("cx_llvm_%s_sched_conc_s%d%s", key, res.Seed, res.idSuffix),
 		Property:          prop,
 		Frontend:          "llvm",
 		Engine:            "conc",
@@ -1935,7 +1990,13 @@ func afterRaceLine(res concResult) string {
 	if e := res.Exhaust; e != nil && e.Complete {
 		return fmt.Sprintf("no other failure after the race; exhaustive: on all %d states", e.States)
 	}
-	return fmt.Sprintf("no other failure in %d schedules after the race", res.Trials)
+	line := fmt.Sprintf("no other failure in %d schedules after the race", res.Trials)
+	// The exhaustive part of -engine all that did not finish (#503): the
+	// sampling trials are no certificate either.
+	if l := exhaustLine(res); l != "" {
+		line += "; " + l
+	}
+	return line
 }
 
 // exhaustLine says why the exhaustive schedule search is no certificate
@@ -1953,4 +2014,46 @@ func exhaustLine(res concResult) string {
 		return line
 	}
 	return fmt.Sprintf("exhaustive search: stopped after %d runs (%d states); -engine exhaustive raises the budget", e.Runs, e.States)
+}
+
+// resolveAcceptRace turns -conc-accept-race's places into the search's
+// (#503): "file.c:N" and a range "file.c:LO-HI" stay as they are, and
+// "file.c:func" becomes the function's lines, from the frontend's spans.
+func resolveAcceptRace(entries []string, spans map[string]llvmfe.Span) ([]string, error) {
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		parts := strings.Split(e, ",")
+		for i, p := range parts {
+			c := strings.LastIndex(p, ":")
+			if c < 0 {
+				return nil, fmt.Errorf("-conc-accept-race %s: want file.c:LINE, file.c:LO-HI or file.c:func", p)
+			}
+			file, at := p[:c], p[c+1:]
+			if lineOrRange(at) {
+				continue
+			}
+			sn, ok := spans[at]
+			if !ok {
+				return nil, fmt.Errorf("-conc-accept-race %s: no function %s in the model", p, at)
+			}
+			if sn.File != file && !strings.HasSuffix(sn.File, "/"+file) {
+				return nil, fmt.Errorf("-conc-accept-race %s: %s is in %s", p, at, sn.File)
+			}
+			parts[i] = fmt.Sprintf("%s:%d-%d", file, sn.Lo, sn.Hi)
+		}
+		out = append(out, strings.Join(parts, ","))
+	}
+	return out, nil
+}
+
+// lineOrRange: "N" or "LO-HI".
+func lineOrRange(s string) bool {
+	isNum := func(x string) bool {
+		_, err := strconv.Atoi(x)
+		return err == nil
+	}
+	if lo, hi, ok := strings.Cut(s, "-"); ok {
+		return isNum(lo) && isNum(hi)
+	}
+	return isNum(s)
 }

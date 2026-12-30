@@ -27,6 +27,7 @@ func cmdLLVM(args []string) error {
 	internal := fs.Bool("internal", false, "also search static functions (by default only the externally visible ones)")
 	specsOnly := fs.Bool("specs-only", false, "search only the functions marked annotate(\"leanhunter:spec\")")
 	afterRace := fs.Bool("conc-after-race", false, "main's concurrent search goes on after a data race, for a schedule that breaks an assertion (a lost wakeup's timeout), and reports both")
+	eachFailure := fs.Bool("conc-each-failure", false, "main's concurrent search goes on past every failure (a race, an assertion, a memory error) and reports each distinct one with its own schedule and replay; implies -conc-after-race")
 	acceptRace := fs.String("conc-accept-race", "", "races main's concurrent search accepts as known and goes on past, separated by ';': \"a.c:10,b.c:20\" a race between those lines, \"a.c:10\" any race with an access there")
 	preempt := fs.String("conc-preempt", "", "more scheduling points for main's concurrent search: \"unlock\", one after every unlock, so another thread can run between an unlock and the accesses after it; the model and the replay both get it (#502)")
 	eachFunc := fs.Bool("each-func", false, "when main runs threads, also search each function on its own (by default main's concurrent search stands for them)")
@@ -50,7 +51,7 @@ func cmdLLVM(args []string) error {
 		return err
 	}
 	ws := contract.Workspace{Root: *workspace}
-	opts := llvmhunt.Options{FuzzConfirmed: *fuzzConfirmed, Trials: *trials, Seed: *seed, Fuel: *fuel, Engine: *engine, ExhaustLen: *exhaustLen, Init: -1, Internal: *internal, SpecsOnly: *specsOnly, EachFunc: *eachFunc, AfterRace: *afterRace, AcceptRace: acceptRaces(*acceptRace), Fuzz: *fuzzFor, Memory: *memory, CFlags: splitFlags(*cflags), LDFlags: strings.Fields(*ldflags), MaxLen: *maxLen}
+	opts := llvmhunt.Options{FuzzConfirmed: *fuzzConfirmed, Trials: *trials, Seed: *seed, Fuel: *fuel, Engine: *engine, ExhaustLen: *exhaustLen, Init: -1, Internal: *internal, SpecsOnly: *specsOnly, EachFunc: *eachFunc, AfterRace: *afterRace, EachFailure: *eachFailure, AcceptRace: acceptRaces(*acceptRace), Fuzz: *fuzzFor, Memory: *memory, CFlags: splitFlags(*cflags), LDFlags: strings.Fields(*ldflags), MaxLen: *maxLen}
 	defs, err := preemptDefines(*preempt)
 	if err != nil {
 		return err
