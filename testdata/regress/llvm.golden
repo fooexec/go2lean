@@ -33,6 +33,8 @@ exhausted heap.grow
 confirmed helper_lock.main
 confirmed helper_site.main
 confirmed hooks.via_hooks use_after_free
+exhausted kernel_bitops.main
+exhausted kernel_call_rcu.main
 confirmed kernel_cancel_deadlock.main
 exhausted kernel_cancel_deadlock_fixed.main
 confirmed kernel_completion_stale.main
@@ -40,12 +42,14 @@ exhausted kernel_completion_stale_fixed.main
 confirmed kernel_dead_frame.main
 exhausted kernel_dead_frame_fixed.main
 confirmed kernel_guard.main
+confirmed kernel_hrtimer.main
 exhausted kernel_irq.main
 confirmed kernel_irq_nosync.main
 confirmed kernel_late_store.main
 confirmed kernel_list_unlinked.main
 exhausted kernel_list_unlinked_fixed.main
 confirmed kernel_mmio_window.main
+exhausted kernel_ordered_wq.main
 confirmed kernel_poll_wait.main
 exhausted kernel_poll_wait_fixed.main
 confirmed kernel_preempt.main
