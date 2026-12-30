@@ -79,24 +79,6 @@ instance : Inhabited Gor := ⟨{ frames := [] }⟩
 /-- The thread each `threadCreate` handle names. -/
 abbrev Threads := Std.HashMap (Nat × List Nat) Nat
 
-/-- The call sites a callee is reached through, from the call's line
-`site` and the caller's own (#490). Three are enough to reach the code
-under test from a scaffold's helpers; a callee that a function run to its
-end in one step calls in turn adds none (its accesses name their own
-line, then this chain). -/
-def viaCall (site : Option String) (via : String) : String :=
-  match site with
-  | some c => if (via.splitOn ", called from ").length > 3 then via else s!", called from {c}{via}"
-  | none => via
-
-/-- `site` (`@fn#b (f.c:N): what`) with the call sites `via` after its
-location (#490). -/
-def insertVia (site via : String) : String :=
-  if via.isEmpty then site else
-  match site.splitOn "): " with
-  | a :: b :: rest => a ++ ")" ++ via ++ ": " ++ "): ".intercalate (b :: rest)
-  | _ => site ++ via
-
 /-- The frame a call of `fn` on `args` starts in. -/
 def entryFrame (fn : Func) (args : List Val) : Frame :=
   { fn, bid := fn.entry, env := bindParams (Array.replicate fn.nvals default) fn.params args }
@@ -127,7 +109,7 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
     match fr.fn.blocks[fr.bid]? with
     | none => (.panicked .modelStuck, s)
     | some blk =>
-      match execInstrs (Op := Op) () h true blk.instrs.toList fr.env { s with conc.curSrc := blk.src, conc.via := fr.via } with
+      match execInstrs (Op := Op) () h true blk.instrs.toList fr.env { s with conc.curSrc := blk.src, conc.via := fr.via, conc.chain := true } with
       | (.panic k, s) =>
         -- Name the function and block (once: the innermost site).
         -- At the op's own line, with where a poison operand came from (#462).
@@ -144,6 +126,8 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
         -- else run to its end in this step.
         -- The callee's accesses also name this call's line (#490): the
         -- line in effect after the block's instructions is the call's.
+        -- A callee run to its end here adds it itself (`runFunc`, #501),
+        -- and so does each call it makes in turn.
         let via := viaCall s.conc.curSrc fr.via
         let call := fun (f : FuncId) (vals : List Val) (dst next : BlockId) (nargs : List Var) (fb : BlockId) =>
           match p.funcs[f]? with
@@ -152,7 +136,7 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
             if callee.sync then
               advance p h ({ entryFrame callee vals with dst, next, nargs, via } :: { fr with env } :: rest) s fuel
             else
-              match runFunc (Op := Op) p () h true f vals { s with conc.via := via } fuel with
+              match runFunc (Op := Op) p () h true f vals s fuel with
               | (.ok v, s') => advance p h (goto next (env.set! dst v) nargs) s' fuel
               | (.panic k, s') =>
                 if k.isStuck then
@@ -160,7 +144,13 @@ def advance (p : Prog) (h : Havoc Val) : List Frame → HState Val → Nat → S
                   -- site would be reported at the callee's place.
                   let s'' := { s' with heap := s.heap, stuck := s.stuck, panicAt := s.panicAt }
                   advance p h (goto fb env []) (s''.assume (stuckCallNote p f)) fuel
-                else (.panicked k, { s' with panicAt := s'.panicAt.map (insertVia · via) })
+                else
+                  -- A site with no source line (a libc stub run as the
+                  -- callee) gains the call's chain (#490); any other has
+                  -- it already (`runFunc`).
+                  let site := fun (x : String) =>
+                    if (x.splitOn "): ").length > 1 || (x.splitOn ", called from ").length > 1 then x else x ++ via
+                  (.panicked k, { s' with panicAt := s'.panicAt.map site })
               | (.outOfFuel, s') => (.outOfFuel, s')
         match blk.term with
         | .ret v =>

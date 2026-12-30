@@ -351,6 +351,10 @@ it ran. The replay stage replays it. -/
   a race in a scaffold's helper also names the line of the code under test
   that called it. The C machine sets it; the Go machine leaves it empty. -/
   via : String := ""
+  /-- Whether calls run to their end inside a step extend `via` (#501):
+  the C machine sets it, so an access or a panic deep in a step's calls
+  names each call site; the Go machine leaves it off. -/
+  chain : Bool := false
   /-- The race detector's state: the vector clock of each synchronisation
   object (by heap location) and, per location, its last write and the reads
   since (goroutine, clock, whether the access was atomic, and its source
@@ -407,6 +411,44 @@ def callerSite {Op : Type} (fn : Func Op) (bid : BlockId) (site : String) : Stri
   else match fn.blocks[bid]? >>= (·.src) with
     | some _ => s!"{site}, called from {blockSite fn bid}"
     | none => site
+
+/-- Whether `l` (`dir/f.h:N`) is in the concurrency shim's headers
+(`lht.h`, `lht_kernel.h`): a call site there is the shim's plumbing (an
+interrupt fired through `lht_irq_fire`), noise in a call chain (#501). -/
+def shimLoc (l : String) : Bool :=
+  let file := ((l.splitOn ":").headD "").splitOn "/" |>.getLast!
+  file.startsWith "lht" && file.endsWith ".h"
+
+/-- The call sites a callee is reached through, from the call's line
+`site` and the caller's own (#490): innermost first, at most six (the
+outermost, nearest the code under test, are kept), call sites in the
+shim's headers left out (#501). -/
+def viaCall (site : Option String) (via : String) : String :=
+  match site with
+  | some c =>
+    if shimLoc c || (via.splitOn ", called from ").length > 6 then via
+    else s!", called from {c}{via}"
+  | none => via
+
+/-- `site` (`@fn#b (f.c:N): what`) with the call sites `via` after its
+location (#490). -/
+def insertVia (site via : String) : String :=
+  if via.isEmpty then site else
+  match site.splitOn "): " with
+  | a :: b :: rest => a ++ ")" ++ via ++ ": " ++ "): ".intercalate (b :: rest)
+  | _ => site ++ via
+
+/-- `insertVia`, for a site with a source location only: one in a
+function without debug information (a libc stub) gains its caller's
+location and chain instead (`callerSite`). -/
+def siteVia (site via : String) : String :=
+  if (site.splitOn "): ").length > 1 then insertVia site via else site
+
+/-- `callerSite`, with the caller's chain `via` after the caller's
+location when it added one. -/
+def callerSiteVia {Op : Type} (fn : Func Op) (bid : BlockId) (via site : String) : String :=
+  let c := callerSite fn bid site
+  if c == site then c else c ++ via
 
 abbrev Env (Val : Type) := Array Val
 
@@ -608,15 +650,15 @@ def runBlock (p : Prog Op) (or : Oracle) (h : Havoc Val) (track : Bool) (fn : Fu
         -- Name the function and block of the op the instructions recorded
         -- (once: callers see the innermost site), at the op's own line.
         let s := match s.panicAt with
-          | some site => if site.startsWith "@" then { s with panicAt := some (callerSite fn bid site) }
-            else { s with panicAt := some s!"{opSite fn bid k s.panicVar s.panicEnv}: {site}", panicVar := none, panicEnv := #[] }
-          | none => { s with panicAt := some (blockSite fn bid) }
+          | some site => if site.startsWith "@" then { s with panicAt := some (callerSiteVia fn bid s.conc.via site) }
+            else { s with panicAt := some (siteVia s!"{opSite fn bid k s.panicVar s.panicEnv}: {site}" s.conc.via), panicVar := none, panicEnv := #[] }
+          | none => { s with panicAt := some (blockSite fn bid ++ s.conc.via) }
         (.panic k, s)
       | .outOfFuel, s => (.outOfFuel, s)
       | .ok env, s =>
         match blk.term with
         | .ret v => (.ok env[v]!, { s with exit := some (fn.name, bid) })
-        | .panic k => (.panic k, { s with panicAt := s.panicAt <|> some s!"{blockSite fn bid}: panic" })
+        | .panic k => (.panic k, { s with panicAt := s.panicAt <|> some (siteVia s!"{blockSite fn bid}: panic" s.conc.via) })
         | .jump b args =>
           runBlock p or h track fn b (enter fn b env args) s fuel
         | .br c t targs f fargs =>
@@ -635,7 +677,7 @@ def runBlock (p : Prog Op) (or : Oracle) (h : Havoc Val) (track : Bool) (fn : Fu
               -- heap and take the fallback, which havocs the result.
               let s'' := { s' with heap := s.heap, stuck := s.stuck }
               runBlock p or h track fn fb (enter fn fb env []) (s''.assume (stuckCallNote p f)) fuel
-            else (.panic k, { s' with panicAt := s'.panicAt.map (callerSite fn bid) })
+            else (.panic k, { s' with panicAt := s'.panicAt.map (callerSiteVia fn bid s.conc.via) })
           | (.outOfFuel, s') => (.outOfFuel, s')
         | .callv fv args dst next nargs fb =>
           match Dialect.callee (Op := Op) env[fv]! with
@@ -650,7 +692,7 @@ def runBlock (p : Prog Op) (or : Oracle) (h : Havoc Val) (track : Bool) (fn : Fu
               if k.isStuck then
                 let s'' := { s' with heap := s.heap, stuck := s.stuck }
                 runBlock p or h track fn fb (enter fn fb env []) (s''.assume (stuckCallNote p f)) fuel
-              else (.panic k, { s' with panicAt := s'.panicAt.map (callerSite fn bid) })
+              else (.panic k, { s' with panicAt := s'.panicAt.map (callerSiteVia fn bid s.conc.via) })
             | (.outOfFuel, s') => (.outOfFuel, s')
         | .spawn .. | .sync .. =>
           -- Concurrency needs the machine; run alone, the function is stuck.
@@ -695,7 +737,15 @@ def runFunc (p : Prog Op) (or : Oracle) (h : Havoc Val) (track : Bool) (fid : Fu
     | none => (.panic .modelStuck, s)
     | some fn =>
       let env := bindParams (Array.replicate fn.nvals default) fn.params args
-      runBlock p or h track fn fn.entry env s fuel
+      match track with
+      | false => runBlock p or h track fn fn.entry env s fuel
+      | true =>
+        if s.conc.chain then
+          -- The call site joins the chain for the callee's accesses and
+          -- panics; the caller's chain and line come back on return (#501).
+          let (r, s') := runBlock p or h track fn fn.entry env { s with conc.via := viaCall s.conc.curSrc s.conc.via } fuel
+          (r, { s' with conc.via := s.conc.via, conc.curSrc := s.conc.curSrc })
+        else runBlock p or h track fn fn.entry env s fuel
 
 end
 
