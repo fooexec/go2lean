@@ -844,7 +844,11 @@ with UBSan (`null_arith.c`). An offset of 0 (`&base->pad[0]`) is not. This
 holds for C that leanhunter compiled, at `-O0`; a `.ll` or `.bc` module
 given as it is may be optimised, and an optimiser may compute an address
 ahead of the null check that guards its use, which LLVM allows, so there
-the address only fails when it is used, as before.
+the address only fails when it is used, as before. A scaffold that
+stubs `readl`/`writel` over a small array of registers must point the
+driver's `__iomem` base at that array rather than at 0 and decode the
+offset from it: a base of 0 plus a register offset is this undefined
+behaviour, and UBSan reports it in the replay too.
 
 Output is a no-op (#485): `printf`, `fprintf`, `puts`, `fputs`, `fputc`,
 `putc`, `putchar`, `fwrite`, `fflush`, `perror` and friends consume their
