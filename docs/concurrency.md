@@ -482,7 +482,9 @@ load and store. It differs from the Go machine above where C does:
   it, say). A thread's frames and the callees it runs in one step also
   carry the call sites they were reached through (`ConcState.via`, #490),
   appended to the access's location, so a race in a helper names the
-  calling line too. A model built without debug information reports as
+  calling line too. `runFunc` pushes the call site for every call it runs
+  inside a step and pops it on return (`ConcState.chain`, which only the C
+  machine sets, #501); a site in the shim's headers is left out. A model built without debug information reports as
   before.
 - **End of a run**: `main`'s result. Every thread blocked with `main`
   among them is a deadlock, reported with its schedule and replayed

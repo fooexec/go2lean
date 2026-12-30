@@ -8,6 +8,7 @@ exhausted atomic.main
 confirmed atomic_window.main
 exhausted bit_intrinsics.main
 exhausted c11_atomic.main
+confirmed call_chain.main
 confirmed cstr.unterminated index_out_of_range
 confirmed cstr.copy index_out_of_range
 exhausted cstr.lookup
