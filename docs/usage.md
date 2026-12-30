@@ -1383,7 +1383,10 @@ each keeps of the kernel.
   object for the race detector, as for ThreadSanitizer, so an access not
   ordered before the free races with it. Before, a read after an unlock
   and a free in another thread were reported by neither the race detector
-  nor, without a scheduling point between them, the search.
+  nor, without a scheduling point between them, the search. The replay
+  confirms such a race by ThreadSanitizer's `data race` (the access came
+  first) or its `heap-use-after-free` (the free came first, as on a
+  loaded or one-CPU machine).
 - **Device registers** (#502): `readl`/`writel`, `readq`/`writeq`,
   their `_relaxed` forms and `ioread32`/`iowrite32` are one atomic access
   each, so two threads touching a register are not reported as a race;

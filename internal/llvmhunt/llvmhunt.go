@@ -962,6 +962,25 @@ const asanOptions = "ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=1
 // tsanReport is the line ThreadSanitizer prints when it finds a race.
 const tsanReport = "WARNING: ThreadSanitizer: data race"
 
+// tsanUseAfterFree is the line ThreadSanitizer prints for an access to
+// freed memory.
+const tsanUseAfterFree = "WARNING: ThreadSanitizer: heap-use-after-free"
+
+// raceIn is where stderr has a ThreadSanitizer report of the model's
+// race, or -1. A race with a free (the model's "frees it", #509) is the
+// same pair of accesses whichever comes first: TSan reports a data race
+// when the access comes first, and a heap-use-after-free when the free
+// does.
+func raceIn(stderr string, cx *contract.Counterexample) int {
+	if i := strings.Index(stderr, tsanReport); i >= 0 {
+		return i
+	}
+	if strings.Contains(cx.PanicAt, " frees it") {
+		return strings.Index(stderr, tsanUseAfterFree)
+	}
+	return -1
+}
+
 // scheduleStuck is the shim's line when the real program cannot follow
 // the schedule (#440; lht.h's __lht_stuck_locked), or "".
 func scheduleStuck(stderr string) string {
@@ -1038,12 +1057,12 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 		}
 		v.Evidence = contract.Evidence{Cmd: bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}
 		v.Observed = map[string]string{"tsan_runs": fmt.Sprint(runs)}
-		switch {
-		case strings.Contains(stderr, tsanReport):
+		switch at := raceIn(stderr, cx); {
+		case at >= 0:
 			// The line with the two accesses follows the warning; the first
 			// is enough to identify what and where.
 			v.Status = contract.VerdictConfirmed
-			v.Evidence.PanicMsg = firstLine(stderr[strings.Index(stderr, tsanReport):])
+			v.Evidence.PanicMsg = firstLine(stderr[at:])
 			if runs > 1 {
 				v.Evidence.PanicMsg += fmt.Sprintf(" (free run %d)", runs)
 			}
@@ -1109,7 +1128,8 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 			return nil, err
 		}
 		// A report printed before the run stopped is still the race.
-		if !strings.Contains(stderr, tsanReport) {
+		at := raceIn(stderr, cx)
+		if at < 0 {
 			if notFollowed(v, stderr) {
 				// Then the consequence run cannot follow it either.
 				return v, ws.WriteVerdict(v)
@@ -1119,7 +1139,7 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 		v.Status = contract.VerdictConfirmed
 		v.Diagnosis = nil
 		v.Evidence = ev
-		v.Evidence.PanicMsg = fmt.Sprintf("on the model's schedule: %s (none in %d free runs)", firstLine(stderr[strings.Index(stderr, tsanReport):]), runs)
+		v.Evidence.PanicMsg = fmt.Sprintf("on the model's schedule: %s (none in %d free runs)", firstLine(stderr[at:]), runs)
 		v.Observed = map[string]string{"race": "data", "on": "schedule", "tsan_runs": fmt.Sprint(runs), "schedule_runs": fmt.Sprint(i)}
 		return v, ws.WriteVerdict(v)
 	}
