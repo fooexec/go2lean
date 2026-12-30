@@ -145,8 +145,13 @@ inductive Op where
   release of the location, and an atomic write. -/
   | atomicStore (w : Nat)
   /-- `getelementptr`: args `p :: idxs`; the address is `p + offset +
-  Σ idx * stride` with each index signed. -/
-  | gep (offset : Int) (strides : List Int)
+  Σ idx * stride` with each index signed. `nullUB`: a nonzero offset
+  applied to the null pointer is undefined behaviour (#506), as in C and
+  UBSan's pointer-overflow check; the frontend sets it for an `inbounds`
+  gep of C it compiled itself, at -O0, where no gep is hoisted over a
+  null check. Without it, as in LLVM, the result is an address in no
+  object that fails only when used. -/
+  | gep (offset : Int) (strides : List Int) (nullUB : Bool := false)
   /-- A branch condition: undefined behaviour when poison. -/
   | cond
   /-- `unreachable` reached. -/
@@ -804,7 +809,7 @@ def denote (_ : Unit) (heap : Heap Val) : Op → List Val → Res (Val × Heap V
   | .atomicStore w, [.int w' v, .ptr p] =>
     if h : w' = w then storeAt heap (.int w (v.cast h)) p else .panic .modelStuck
   | .atomicStore _, _ => .panic .modelStuck
-  | .gep offset strides, .ptr p :: idxs =>
+  | .gep offset strides nullUB, .ptr p :: idxs =>
     match p with
     | .poison => .ok (.ptr .poison, heap)
     | .val p =>
@@ -813,7 +818,9 @@ def denote (_ : Unit) (heap : Heap Val) : Op → List Val → Res (Val × Heap V
         | some a, .int _ (.val x) => some (a + x.toInt * stride)
         | _, _ => none
       match (idxs.zip strides).foldl step (some (p.address.toNat + offset)) with
-      | some addr => .ok (.ptr (.val ⟨p.object, UInt64.ofInt addr⟩), heap)
+      | some addr =>
+        if nullUB && p.object == 0 && p.address == 0 && addr != 0 then .panic .undefinedBehavior
+        else .ok (.ptr (.val ⟨p.object, UInt64.ofInt addr⟩), heap)
       | none => .ok (.ptr .poison, heap)
   | .cond, [.int 1 c] =>
     match c with

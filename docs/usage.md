@@ -836,6 +836,16 @@ argument, `(void *)(long)i`, comes back exact
 (`examples/llvm/race/thread_index.c`). Where trials get stuck, the log names the site, so
 the next thing to model is visible.
 
+Arithmetic on the null pointer is undefined behaviour at the arithmetic
+(#506), as C and UBSan's pointer-overflow check have it: `&base->ids`
+with `base` null fails where the address is computed, even when nothing
+is accessed through it (a stubbed `writel`), and the replay confirms it
+with UBSan (`null_arith.c`). An offset of 0 (`&base->pad[0]`) is not. This
+holds for C that leanhunter compiled, at `-O0`; a `.ll` or `.bc` module
+given as it is may be optimised, and an optimiser may compute an address
+ahead of the null check that guards its use, which LLVM allows, so there
+the address only fails when it is used, as before.
+
 Output is a no-op (#485): `printf`, `fprintf`, `puts`, `fputs`, `fputc`,
 `putc`, `putchar`, `fwrite`, `fflush`, `perror` and friends consume their
 arguments and return success, and `stdin`, `stdout` and `stderr` are null

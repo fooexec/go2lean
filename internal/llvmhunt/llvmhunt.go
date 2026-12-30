@@ -261,7 +261,9 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 			}
 		}
 	}
-	model, err := llvmfe.Load(bc, llvmfe.Options{Types: types, MaxBuf: opts.MaxLen})
+	// C compiled here, at -O0: arithmetic on null is undefined (#506).
+	nullArith := filepath.Ext(src) == ".c"
+	model, err := llvmfe.Load(bc, llvmfe.Options{Types: types, MaxBuf: opts.MaxLen, NullArith: nullArith})
 	if err != nil {
 		return err
 	}
