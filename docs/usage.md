@@ -1355,15 +1355,19 @@ Kernel code keeps the kernel's names: `examples/llvm/race/lht_kernel.h`
 defines `mutex_*`, the spinlock forms (`spin_lock`, `_bh`, `_irq`,
 `spin_lock_irqsave`, and the `raw_*` aliases), read-write locks and
 semaphores, `atomic_t`/`atomic_long_t` with `atomic_read`, `atomic_set`,
-`atomic_add`/`_inc`/`_dec` and their `_return`/`_and_test` forms,
+`atomic_add`/`_sub`/`_inc`/`_dec` and their `_return`/`_and_test` forms,
+`atomic_fetch_*`, `atomic_xchg` and `atomic_cmpxchg`, the bit operations
+(`set_bit`, `clear_bit`, `change_bit`, `test_bit`, their `test_and_`
+forms, the non-atomic `__` forms and `DECLARE_BITMAP`),
 `READ_ONCE`/`WRITE_ONCE`, `smp_load_acquire`/`smp_store_release` and the
 fences, on top of the same markers, so a function copied out of a driver
 needs no edit to its synchronisation. Sleeping and spinning locks are
 both the shim's exclusive mutex (interrupt context is not modelled);
 read-write locks are the same mutex, which only removes interleavings
-among readers; an atomic increment is an atomic load and an atomic store,
-so it is never reported as a race but does not carry the lost-update
-guarantee. `kernel_late_store.c` is `late_store.c` in those names, a
+among readers. An atomic read-modify-write (`atomic_inc_return`,
+`test_and_set_bit`) is one scheduling point and then its load and store
+in one step, so no update is lost (#504; `kernel_bitops.c` takes a
+one-time flag and tickets from two threads and holds). `kernel_late_store.c` is `late_store.c` in those names, a
 store after `mutex_unlock` racing a read under `mutex_lock`, and
 `kernel_spin.c` keeps a `WRITE_ONCE` and a `READ_ONCE` under
 `spin_lock_irqsave` and shares an `atomic_t`; it is race-free. A driver
@@ -1476,7 +1480,11 @@ each keeps of the kernel.
   `rcu_assign_pointer` a releasing store. `kernel_rcu.c` frees after
   `synchronize_rcu()` and holds over 2000 schedules;
   `kernel_rcu_early_free.c` frees at once and is a confirmed
-  use-after-free. `call_rcu` and `kfree_rcu` are not provided.
+  use-after-free. `call_rcu`, `kfree_rcu` and `rcu_barrier` (#504) run
+  the callback, or the free, on a thread of its own after
+  `synchronize_rcu()`: `kernel_call_rcu.c` reads inside the read-side
+  section while the updater hands the old object to `kfree_rcu`, and
+  holds; a read after `rcu_read_unlock()` races with the free.
 - **`guard()` and `scoped_guard()`**: on `__attribute__((cleanup))`, for
   `mutex`, the spinlock forms, `read_lock`/`write_lock`,
   `rwsem_read`/`rwsem_write` and `rcu`. `kernel_guard.c` stores a field
@@ -1506,9 +1514,22 @@ each keeps of the kernel.
   `flush_work` and `flush_workqueue` wait. The shim never touches a work
   after a cancel returns or after its function starts, so a work may free
   its own container. A delay is not modelled (the work may run at any
-  point after it is queued), and every workqueue runs works concurrently,
-  as `system_wq` does. End `main` with `lht_work_drain()`, which waits
-  for every instance.
+  point after it is queued). `system_wq` and `alloc_workqueue` queues run
+  works concurrently; an ordered queue (`alloc_ordered_workqueue`,
+  `create_singlethread_workqueue`) runs one at a time in queue order
+  (#504): `kernel_ordered_wq.c` puts a transfer work and its timeout work
+  on one ordered queue, and holds; on `alloc_workqueue` the two race.
+  End `main` with `lht_work_drain()`, which waits for every instance (a
+  kworker never joined is a thread leak to ThreadSanitizer).
+- **Timers** (#504): `hrtimer_setup`/`hrtimer_init`, `hrtimer_start`,
+  `hrtimer_cancel`, `hrtimer_try_to_cancel`, and `timer_setup`,
+  `mod_timer`, `add_timer`, `del_timer`(`_sync`), `timer_delete`(`_sync`)
+  and `timer_shutdown`(`_sync`). A timer is a work whose callback may run
+  at any point after it is started (the expiry is not modelled); the
+  `_sync` deletes and `hrtimer_cancel` wait for a running callback, the
+  others do not, and `hrtimer_try_to_cancel` returns -1 while it runs.
+  `kernel_hrtimer.c` frees a buffer after `hrtimer_try_to_cancel()`, a
+  confirmed race with the callback; with `hrtimer_cancel()` it holds.
 - **Devres** (#465): `devm_kzalloc` (and `devm_kmalloc`, `devm_kcalloc`),
   `devm_add_action`, `devm_add_action_or_reset`, `devm_request_irq`,
   `devm_request_threaded_irq` and `devm_work_autocancel` register their
@@ -1544,7 +1565,7 @@ each keeps of the kernel.
   kernel. `kernel_waitqueue.c` writes the data after the wake-up, a
   confirmed race; `kernel_waitqueue_fixed.c` writes it first and holds.
 - **Lists** (#487): `struct list_head` and the kernel's operations and
-  iterators. `list_del` poisons the entry, and the checks of
+  iterators, the reverse, `_continue` and `_from` ones included (#504). `list_del` poisons the entry, and the checks of
   `CONFIG_DEBUG_LIST` run: a corrupt `list_add` or a double add, a
   `list_del` of a deleted entry, and an iteration that advances from an
   entry `list_del`ed meanwhile (where the kernel follows `LIST_POISON1`)

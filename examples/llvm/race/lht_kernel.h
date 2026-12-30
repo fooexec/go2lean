@@ -155,24 +155,108 @@ typedef struct {
   long long counter;
 } atomic64_t;
 
+/* A read-modify-write is one scheduling point, then its load and its
+ * store in one step, so no other thread runs between them (#504): with a
+ * point before each, as lht_atomic_load() and lht_atomic_store() have, two
+ * atomic_inc() could lose one. __lht_atomic_op() gives the new value,
+ * __lht_atomic_fetch_op() the old one. */
+#define __lht_atomic_op(p, op, i)                       \
+  ({                                                    \
+    __typeof__(*(p)) *__lht_p = (p);                    \
+    __typeof__(*(p)) __lht_n;                           \
+    __lht_atomic_point();                               \
+    __lht_n = __lht_atomic_load_raw(__lht_p) op (i);    \
+    __lht_atomic_store_raw(__lht_p, __lht_n);           \
+    __lht_n;                                            \
+  })
+#define __lht_atomic_fetch_op(p, op, i)                 \
+  ({                                                    \
+    __typeof__(*(p)) *__lht_p = (p);                    \
+    __typeof__(*(p)) __lht_o;                           \
+    __lht_atomic_point();                               \
+    __lht_o = __lht_atomic_load_raw(__lht_p);           \
+    __lht_atomic_store_raw(__lht_p, __lht_o op (i));    \
+    __lht_o;                                            \
+  })
+#define __lht_atomic_xchg(p, v)                         \
+  ({                                                    \
+    __typeof__(*(p)) *__lht_p = (p);                    \
+    __typeof__(*(p)) __lht_o;                           \
+    __lht_atomic_point();                               \
+    __lht_o = __lht_atomic_load_raw(__lht_p);           \
+    __lht_atomic_store_raw(__lht_p, (v));               \
+    __lht_o;                                            \
+  })
+#define __lht_atomic_cmpxchg(p, old, v)                 \
+  ({                                                    \
+    __typeof__(*(p)) *__lht_p = (p);                    \
+    __typeof__(*(p)) __lht_o;                           \
+    __lht_atomic_point();                               \
+    __lht_o = __lht_atomic_load_raw(__lht_p);           \
+    if (__lht_o == (old))                               \
+      __lht_atomic_store_raw(__lht_p, (v));             \
+    __lht_o;                                            \
+  })
+
 #define atomic_read(v) lht_atomic_load(&(v)->counter)
 #define atomic_set(v, i) lht_atomic_store(&(v)->counter, (i))
-#define atomic_add(i, v) \
-  lht_atomic_store(&(v)->counter, lht_atomic_load(&(v)->counter) + (i))
-#define atomic_sub(i, v) \
-  lht_atomic_store(&(v)->counter, lht_atomic_load(&(v)->counter) - (i))
+#define atomic_add(i, v) ((void)__lht_atomic_op(&(v)->counter, +, (i)))
+#define atomic_sub(i, v) ((void)__lht_atomic_op(&(v)->counter, -, (i)))
 #define atomic_inc(v) atomic_add(1, v)
 #define atomic_dec(v) atomic_sub(1, v)
-#define atomic_inc_return(v) (atomic_inc(v), atomic_read(v))
-#define atomic_dec_return(v) (atomic_dec(v), atomic_read(v))
+#define atomic_add_return(i, v) __lht_atomic_op(&(v)->counter, +, (i))
+#define atomic_sub_return(i, v) __lht_atomic_op(&(v)->counter, -, (i))
+#define atomic_inc_return(v) atomic_add_return(1, v)
+#define atomic_dec_return(v) atomic_sub_return(1, v)
+#define atomic_fetch_add(i, v) __lht_atomic_fetch_op(&(v)->counter, +, (i))
+#define atomic_fetch_sub(i, v) __lht_atomic_fetch_op(&(v)->counter, -, (i))
+#define atomic_fetch_inc(v) atomic_fetch_add(1, v)
+#define atomic_fetch_dec(v) atomic_fetch_sub(1, v)
 #define atomic_dec_and_test(v) (atomic_dec_return(v) == 0)
 #define atomic_inc_and_test(v) (atomic_inc_return(v) == 0)
-#define atomic_sub_and_test(i, v) (atomic_sub((i), (v)), atomic_read(v) == 0)
+#define atomic_sub_and_test(i, v) (atomic_sub_return((i), (v)) == 0)
+#define atomic_xchg(v, i) __lht_atomic_xchg(&(v)->counter, (i))
+#define atomic_cmpxchg(v, old, i) __lht_atomic_cmpxchg(&(v)->counter, (old), (i))
 
 #define atomic_long_read(v) lht_atomic_load(&(v)->counter)
 #define atomic_long_set(v, i) lht_atomic_store(&(v)->counter, (i))
-#define atomic_long_inc(v) atomic_long_set(v, atomic_long_read(v) + 1)
-#define atomic_long_dec(v) atomic_long_set(v, atomic_long_read(v) - 1)
+#define atomic_long_add(i, v) ((void)__lht_atomic_op(&(v)->counter, +, (i)))
+#define atomic_long_sub(i, v) ((void)__lht_atomic_op(&(v)->counter, -, (i)))
+#define atomic_long_inc(v) atomic_long_add(1, v)
+#define atomic_long_dec(v) atomic_long_sub(1, v)
+#define atomic_long_inc_return(v) __lht_atomic_op(&(v)->counter, +, 1)
+#define atomic_long_dec_return(v) __lht_atomic_op(&(v)->counter, -, 1)
+#define atomic_long_xchg(v, i) __lht_atomic_xchg(&(v)->counter, (i))
+#define atomic_long_cmpxchg(v, old, i) __lht_atomic_cmpxchg(&(v)->counter, (old), (i))
+
+/* Bit operations (#504), on an array of unsigned long as in the kernel.
+ * set_bit() and its relatives are atomic read-modify-writes (above),
+ * test_bit() an atomic load; the __ forms are plain accesses, racy as
+ * the kernel's are. The _lock and _unlock forms are the atomic ones. */
+#define BITS_PER_LONG ((int)(8 * sizeof(long)))
+#ifndef BIT
+#define BIT(nr) (1UL << (nr))
+#endif
+#define BIT_MASK(nr) (1UL << ((nr) % BITS_PER_LONG))
+#define BIT_WORD(nr) ((nr) / BITS_PER_LONG)
+#define __lht_bitw(nr, addr) ((unsigned long *)(addr) + BIT_WORD(nr))
+#define set_bit(nr, addr) ((void)__lht_atomic_fetch_op(__lht_bitw((nr), (addr)), |, BIT_MASK(nr)))
+#define clear_bit(nr, addr) ((void)__lht_atomic_fetch_op(__lht_bitw((nr), (addr)), &~, BIT_MASK(nr)))
+#define change_bit(nr, addr) ((void)__lht_atomic_fetch_op(__lht_bitw((nr), (addr)), ^, BIT_MASK(nr)))
+#define test_and_set_bit(nr, addr) ((__lht_atomic_fetch_op(__lht_bitw((nr), (addr)), |, BIT_MASK(nr)) & BIT_MASK(nr)) != 0)
+#define test_and_clear_bit(nr, addr) ((__lht_atomic_fetch_op(__lht_bitw((nr), (addr)), &~, BIT_MASK(nr)) & BIT_MASK(nr)) != 0)
+#define test_and_change_bit(nr, addr) ((__lht_atomic_fetch_op(__lht_bitw((nr), (addr)), ^, BIT_MASK(nr)) & BIT_MASK(nr)) != 0)
+#define test_bit(nr, addr) ((lht_atomic_load(__lht_bitw((nr), (addr))) & BIT_MASK(nr)) != 0)
+#define test_and_set_bit_lock(nr, addr) test_and_set_bit((nr), (addr))
+#define clear_bit_unlock(nr, addr) clear_bit((nr), (addr))
+#define __set_bit(nr, addr) ((void)(*__lht_bitw((nr), (addr)) |= BIT_MASK(nr)))
+#define __clear_bit(nr, addr) ((void)(*__lht_bitw((nr), (addr)) &= ~BIT_MASK(nr)))
+#define __change_bit(nr, addr) ((void)(*__lht_bitw((nr), (addr)) ^= BIT_MASK(nr)))
+#define __test_and_set_bit(nr, addr) \
+  ({ unsigned long *__lht_w = __lht_bitw((nr), (addr)); unsigned long __lht_o = *__lht_w; *__lht_w = __lht_o | BIT_MASK(nr); (__lht_o & BIT_MASK(nr)) != 0; })
+#define __test_and_clear_bit(nr, addr) \
+  ({ unsigned long *__lht_w = __lht_bitw((nr), (addr)); unsigned long __lht_o = *__lht_w; *__lht_w = __lht_o & ~BIT_MASK(nr); (__lht_o & BIT_MASK(nr)) != 0; })
+#define DECLARE_BITMAP(name, bits) unsigned long name[((bits) + BITS_PER_LONG - 1) / BITS_PER_LONG]
 
 /* One plain access, as in the kernel. */
 #define READ_ONCE(x) (*(const volatile __typeof__(x) *)&(x))
@@ -281,8 +365,7 @@ typedef struct {
  * start and end with synchronize_rcu(); an updater's write before
  * synchronize_rcu() is therefore ordered before a section that starts
  * after it, which the kernel does not promise: such a race is not
- * reported. call_rcu() and kfree_rcu() are not provided (they do not
- * wait in the kernel; a model frees after synchronize_rcu() instead).
+ * reported. call_rcu() and kfree_rcu() are below, with the workqueues.
  * One translation unit holds the count. */
 static struct mutex __lht_rcu_lock = LHT_MUTEX_INITIALIZER;
 static int __lht_rcu_readers;
@@ -552,11 +635,13 @@ static inline void lht_irq_fire(unsigned irq) {
  *
  * A delayed work is a work whose delay is not modelled: it may run at any
  * point after it is queued, and mod_delayed_work() queues it if it is not
- * pending. The workqueue argument is ignored: every queue behaves like
- * system_wq, which runs works concurrently; an ordered or single-threaded
- * workqueue's serialisation of different works is not kept, which can
- * only add interleavings. flush_workqueue() and destroy_workqueue() wait
- * for every work instance, of any queue. devm_work_autocancel() and
+ * pending. system_wq and the queues alloc_workqueue() makes run works
+ * concurrently. An ordered queue (alloc_ordered_workqueue(),
+ * create_singlethread_workqueue()) runs one work at a time, in the order
+ * they were queued (#504): each instance waits for the one queued on the
+ * queue before it. At most LHT_NR_WQS (4) ordered queues per run of the
+ * model; one beyond that behaves like system_wq. flush_workqueue() and
+ * destroy_workqueue() wait for every work instance, of any queue. devm_work_autocancel() and
  * devm_delayed_work_autocancel() initialise the work and register its
  * cancel_work_sync() with the shim's devres (below).
  *
@@ -577,7 +662,8 @@ struct delayed_work {
   struct work_struct work;
 };
 struct workqueue_struct {
-  int lht_unused;
+  int ordered;
+  int last; /* the instance last queued on an ordered queue, or -1 */
 };
 enum { __LHT_WK_FREE, __LHT_WK_QUEUED, __LHT_WK_STARTING, __LHT_WK_RUNNING, __LHT_WK_DONE, __LHT_WK_CANCELLED };
 struct __lht_work_run {
@@ -585,6 +671,7 @@ struct __lht_work_run {
   work_func_t fn;
   int state;
   int prev;      /* an earlier instance of the same work this one waits for, or -1 */
+  int qprev;     /* the instance queued before it on its ordered queue, or -1 */
   int joined;    /* a waiter has claimed the join */
   struct mutex joining; /* held by that waiter while it joins */
   lht_thread_t t;
@@ -592,7 +679,12 @@ struct __lht_work_run {
 static struct mutex __lht_wq = LHT_MUTEX_INITIALIZER;
 static struct __lht_work_run __lht_wruns[LHT_NR_WORK_RUNS];
 static int __lht_nwruns;
-static struct workqueue_struct __lht_system_wq;
+static struct workqueue_struct __lht_system_wq = { 0, -1 };
+#ifndef LHT_NR_WQS
+#define LHT_NR_WQS 4
+#endif
+static struct workqueue_struct __lht_wqs[LHT_NR_WQS];
+static int __lht_nwqs;
 #define system_wq (&__lht_system_wq)
 #define system_highpri_wq (&__lht_system_wq)
 #define system_long_wq (&__lht_system_wq)
@@ -641,17 +733,25 @@ static inline void __lht_work_wait(int i) {
 
 static inline void *__lht_kworker(void *arg) {
   struct __lht_work_run *r = (struct __lht_work_run *)arg;
-  int prev;
+  int prev, qprev, gone;
   mutex_lock(&__lht_wq);
-  if (r->state == __LHT_WK_CANCELLED) {
+  gone = r->state == __LHT_WK_CANCELLED;
+  if (!gone)
+    r->state = __LHT_WK_STARTING;
+  prev = r->prev;
+  qprev = r->qprev;
+  mutex_unlock(&__lht_wq);
+  /* An ordered queue's instances run in turn; a cancelled one still waits
+   * for the one before it, so that the next waits for both. */
+  if (qprev >= 0)
+    __lht_work_wait(qprev);
+  if (gone) {
+    mutex_lock(&__lht_wq);
     r->state = __LHT_WK_DONE;
     mutex_unlock(&__lht_wq);
     return 0;
   }
-  r->state = __LHT_WK_STARTING;
-  prev = r->prev;
-  mutex_unlock(&__lht_wq);
-  if (prev >= 0)
+  if (prev >= 0 && prev != qprev)
     __lht_work_wait(prev); /* never alongside itself */
   mutex_lock(&__lht_wq);
   if (r->state == __LHT_WK_CANCELLED) {
@@ -671,7 +771,6 @@ static inline void *__lht_kworker(void *arg) {
 static inline bool queue_work(struct workqueue_struct *wq, struct work_struct *w) {
   struct __lht_work_run *r;
   int i, prev = -1;
-  (void)wq;
   mutex_lock(&__lht_wq);
   if (w->lht_disable > 0 || __lht_work_pending_locked(w) || __lht_nwruns >= LHT_NR_WORK_RUNS) {
     mutex_unlock(&__lht_wq);
@@ -680,11 +779,17 @@ static inline bool queue_work(struct workqueue_struct *wq, struct work_struct *w
   for (i = 0; i < __lht_nwruns; i++)
     if (__lht_wruns[i].w == w && __lht_wruns[i].state == __LHT_WK_RUNNING)
       prev = i;
-  r = &__lht_wruns[__lht_nwruns++];
+  r = &__lht_wruns[__lht_nwruns];
   r->w = w;
   r->fn = w->func;
   r->state = __LHT_WK_QUEUED;
   r->prev = prev;
+  r->qprev = -1;
+  if (wq && wq->ordered) {
+    r->qprev = wq->last;
+    wq->last = __lht_nwruns;
+  }
+  __lht_nwruns++;
   r->joined = 0;
   /* created under the lock, so that a waiter never joins a thread not yet
    * created; the kworker's first step takes the lock */
@@ -781,11 +886,32 @@ static inline bool __lht_work_flush(struct work_struct *w) {
 #define flush_workqueue(wq) ((void)(wq), (void)__lht_work_flush(NULL))
 #define drain_workqueue(wq) flush_workqueue((wq))
 #define flush_scheduled_work() flush_workqueue(system_wq)
-static inline struct workqueue_struct *__lht_alloc_workqueue(void) { return &__lht_system_wq; }
-#define alloc_workqueue(fmt, ...) __lht_alloc_workqueue()
-#define alloc_ordered_workqueue(fmt, ...) __lht_alloc_workqueue()
-#define create_workqueue(name) __lht_alloc_workqueue()
-#define create_singlethread_workqueue(name) __lht_alloc_workqueue()
+static inline struct workqueue_struct *__lht_alloc_workqueue(int ordered) {
+  struct workqueue_struct *wq = &__lht_system_wq;
+  if (!ordered)
+    return wq;
+  mutex_lock(&__lht_wq);
+  if (__lht_nwqs < LHT_NR_WQS) {
+    wq = &__lht_wqs[__lht_nwqs++];
+    wq->ordered = 1;
+    wq->last = -1;
+  }
+  mutex_unlock(&__lht_wq);
+  return wq;
+}
+#define WQ_UNBOUND 0x2
+#define WQ_FREEZABLE 0x4
+#define WQ_MEM_RECLAIM 0x8
+#define WQ_HIGHPRI 0x10
+#define WQ_CPU_INTENSIVE 0x20
+#define WQ_SYSFS 0x40
+#define WQ_POWER_EFFICIENT 0x80
+#define WQ_BH 0x1
+#define alloc_workqueue(fmt, ...) __lht_alloc_workqueue(0)
+#define alloc_ordered_workqueue(fmt, ...) __lht_alloc_workqueue(1)
+#define create_workqueue(name) __lht_alloc_workqueue(0)
+#define create_freezable_workqueue(name) __lht_alloc_workqueue(1)
+#define create_singlethread_workqueue(name) __lht_alloc_workqueue(1)
 #define destroy_workqueue(wq) flush_workqueue((wq))
 
 /* Wait for every work instance queued so far, and for those they queue. */
@@ -800,6 +926,162 @@ static inline void lht_work_drain(void) {
     __lht_work_wait(i);
   }
 }
+
+#ifndef container_of
+#define container_of(ptr, type, member) ((type *)((char *)(ptr) - offsetof(type, member)))
+#endif
+
+/* Wait for the instances pending or running now whose function is fn. */
+static inline void __lht_work_flush_fn(work_func_t fn) {
+  int i, n = 0, wait[LHT_NR_WORK_RUNS];
+  mutex_lock(&__lht_wq);
+  for (i = 0; i < __lht_nwruns; i++) {
+    int st = __lht_wruns[i].state;
+    if (__lht_wruns[i].fn == fn && (st == __LHT_WK_QUEUED || st == __LHT_WK_STARTING || st == __LHT_WK_RUNNING))
+      wait[n++] = i;
+  }
+  mutex_unlock(&__lht_wq);
+  for (i = 0; i < n; i++)
+    __lht_work_wait(wait[i]);
+}
+
+/* Timers (#504). A timer is a work (above) whose callback runs on a thread
+ * of its own at any point after it is started: its expiry time is not
+ * modelled, so a callback can fire before or after anything that follows
+ * the start. The kernel's guarantees hold as for works: a timer pending is
+ * not queued twice (mod_timer() and hrtimer_start() on a pending timer only
+ * move its expiry), its callback never runs alongside itself, the _sync
+ * deletes and hrtimer_cancel() wait for a running callback, and the plain
+ * deletes and hrtimer_try_to_cancel() do not. hrtimer_try_to_cancel()
+ * returns -1 while the callback runs (and cancels nothing), 1 if it
+ * cancelled a pending timer, 0 otherwise. A callback that returns
+ * HRTIMER_RESTART runs again (within LHT_NR_WORK_RUNS runs).
+ * timer_shutdown_sync() also makes later starts do nothing. Timers share
+ * the workqueues' bound of LHT_NR_WORK_RUNS callbacks per run. */
+typedef long long ktime_t;
+#define NSEC_PER_USEC 1000LL
+#define NSEC_PER_MSEC 1000000LL
+#define NSEC_PER_SEC 1000000000LL
+#define ktime_set(s, ns) ((ktime_t)(s) * NSEC_PER_SEC + (ktime_t)(ns))
+#define ns_to_ktime(ns) ((ktime_t)(ns))
+#define us_to_ktime(us) ((ktime_t)(us) * NSEC_PER_USEC)
+#define ms_to_ktime(ms) ((ktime_t)(ms) * NSEC_PER_MSEC)
+#ifndef CLOCK_REALTIME
+#define CLOCK_REALTIME 0
+#endif
+#ifndef CLOCK_MONOTONIC
+#define CLOCK_MONOTONIC 1
+#endif
+#ifndef CLOCK_BOOTTIME
+#define CLOCK_BOOTTIME 7
+#endif
+enum hrtimer_mode {
+  HRTIMER_MODE_ABS = 0x00,
+  HRTIMER_MODE_REL = 0x01,
+  HRTIMER_MODE_PINNED = 0x02,
+  HRTIMER_MODE_SOFT = 0x04,
+  HRTIMER_MODE_HARD = 0x08,
+  HRTIMER_MODE_ABS_PINNED = 0x02,
+  HRTIMER_MODE_REL_PINNED = 0x03,
+  HRTIMER_MODE_ABS_SOFT = 0x04,
+  HRTIMER_MODE_REL_SOFT = 0x05,
+  HRTIMER_MODE_ABS_HARD = 0x08,
+  HRTIMER_MODE_REL_HARD = 0x09,
+};
+enum hrtimer_restart { HRTIMER_NORESTART, HRTIMER_RESTART };
+struct hrtimer {
+  enum hrtimer_restart (*function)(struct hrtimer *);
+  struct work_struct lht_work;
+};
+static inline void __lht_hrtimer_run(struct work_struct *w) {
+  struct hrtimer *t = container_of(w, struct hrtimer, lht_work);
+  if (t->function(t) == HRTIMER_RESTART)
+    queue_work(system_wq, w);
+}
+#define hrtimer_init(t, clock, mode) \
+  ((void)(clock), (void)(mode), INIT_WORK(&(t)->lht_work, __lht_hrtimer_run), (void)((t)->function = NULL))
+#define hrtimer_setup(t, fn, clock, mode) \
+  ((void)(clock), (void)(mode), INIT_WORK(&(t)->lht_work, __lht_hrtimer_run), (void)((t)->function = (fn)))
+#define hrtimer_start(t, tim, mode) ((void)(tim), (void)(mode), (void)queue_work(system_wq, &(t)->lht_work))
+#define hrtimer_start_range_ns(t, tim, delta, mode) ((void)(delta), hrtimer_start((t), (tim), (mode)))
+#define hrtimer_cancel(t) ((int)cancel_work_sync(&(t)->lht_work))
+static inline int __lht_work_running(struct work_struct *w) {
+  int i, on = 0;
+  mutex_lock(&__lht_wq);
+  for (i = 0; i < __lht_nwruns; i++)
+    if (__lht_wruns[i].w == w && __lht_wruns[i].state == __LHT_WK_RUNNING)
+      on = 1;
+  mutex_unlock(&__lht_wq);
+  return on;
+}
+static inline int hrtimer_try_to_cancel(struct hrtimer *t) {
+  if (__lht_work_running(&t->lht_work))
+    return -1;
+  return cancel_work(&t->lht_work) ? 1 : 0;
+}
+#define hrtimer_is_queued(t) work_pending(&(t)->lht_work)
+#define hrtimer_callback_running(t) __lht_work_running(&(t)->lht_work)
+#define hrtimer_active(t) (hrtimer_is_queued(t) || hrtimer_callback_running(t))
+#define hrtimer_forward_now(t, interval) ((void)(t), (void)(interval), 1ULL)
+#define hrtimer_forward(t, now, interval) ((void)(t), (void)(now), (void)(interval), 1ULL)
+
+struct timer_list {
+  void (*function)(struct timer_list *);
+  unsigned long expires;
+  struct work_struct lht_work;
+};
+static inline void __lht_timer_run(struct work_struct *w) {
+  struct timer_list *t = container_of(w, struct timer_list, lht_work);
+  t->function(t);
+}
+#define from_timer(var, t, field) container_of((t), __typeof__(*(var)), field)
+#define timer_container_of(var, t, field) from_timer(var, t, field)
+#define timer_setup(t, fn, flags) \
+  ((void)(flags), INIT_WORK(&(t)->lht_work, __lht_timer_run), (void)((t)->function = (fn)), (void)((t)->expires = 0))
+#define add_timer(t) ((void)queue_work(system_wq, &(t)->lht_work))
+/* mod_timer(): whether the timer was pending (its expiry moves, which the
+ * shim does not model); if it was not, it is started. */
+#define mod_timer(t, exp) ((void)(exp), !queue_work(system_wq, &(t)->lht_work))
+#define timer_reduce(t, exp) mod_timer((t), (exp))
+#define timer_pending(t) work_pending(&(t)->lht_work)
+#define del_timer(t) ((int)cancel_work(&(t)->lht_work))
+#define del_timer_sync(t) ((int)cancel_work_sync(&(t)->lht_work))
+#define timer_delete(t) del_timer(t)
+#define timer_delete_sync(t) del_timer_sync(t)
+#define timer_shutdown(t) ((int)disable_work(&(t)->lht_work))
+#define timer_shutdown_sync(t) ((int)disable_work_sync(&(t)->lht_work))
+
+/* call_rcu() and kfree_rcu() (#504): the callback, or the free, runs on a
+ * thread of its own after a grace period (synchronize_rcu(), above), so
+ * a reader inside rcu_read_lock() keeps the object, and one that uses it
+ * after rcu_read_unlock() can find it freed. rcu_barrier() waits for the
+ * callbacks queued so far. They share the workqueues' bound. */
+struct rcu_head {
+  void (*func)(struct rcu_head *);
+  size_t lht_off; /* kfree_rcu(): the head's offset in what it frees */
+  struct work_struct lht_work;
+};
+#define callback_head rcu_head
+static inline void __lht_rcu_cb(struct work_struct *w) {
+  struct rcu_head *h = container_of(w, struct rcu_head, lht_work);
+  synchronize_rcu();
+  if (h->func)
+    h->func(h);
+  else
+    free((char *)h - h->lht_off);
+}
+static inline void __lht_call_rcu(struct rcu_head *h, void (*f)(struct rcu_head *), size_t off) {
+  h->func = f;
+  h->lht_off = off;
+  INIT_WORK(&h->lht_work, __lht_rcu_cb);
+  (void)queue_work(system_wq, &h->lht_work);
+}
+#define call_rcu(h, f) __lht_call_rcu((h), (f), 0)
+#define call_rcu_hurry(h, f) call_rcu((h), (f))
+#define kfree_rcu(p, field) __lht_call_rcu(&(p)->field, NULL, offsetof(__typeof__(*(p)), field))
+#define kvfree_rcu(p, field) kfree_rcu((p), field)
+#define kfree_rcu_mightsleep(p) (synchronize_rcu(), free((p)))
+#define rcu_barrier() __lht_work_flush_fn(__lht_rcu_cb)
 
 /* Devres (#465). The driver core releases a device's managed resources
  * after .remove() returns (or when probe fails), in the reverse order of
@@ -1131,6 +1413,45 @@ static inline struct list_head *__lht_list_next(struct list_head *pos) {
 #define list_for_each_entry_safe(pos, n, head, member)                                                     \
   for (pos = list_first_entry(head, __typeof__(*pos), member), n = list_next_entry(pos, member);           \
        !list_entry_is_head(pos, head, member); pos = n, n = list_next_entry(n, member))
+/* Backwards (#504), checked as forwards: an entry list_del()ed meanwhile
+ * has no prev. */
+static inline struct list_head *__lht_list_prev(struct list_head *pos) {
+  struct list_head *p = pos->prev;
+  if (p == LIST_POISON2)
+    lht_list_corrupt("walk resumed from an entry that was list_del()ed");
+  return p;
+}
+#define list_prev_entry(pos, member) list_entry(__lht_list_prev(&(pos)->member), __typeof__(*(pos)), member)
+#define list_last_entry_or_null(head, type, member) (list_empty(head) ? NULL : list_last_entry(head, type, member))
+#define list_is_first(e, head) ((e)->prev == (head))
+#define list_is_last(e, head) ((e)->next == (head))
+#define list_for_each_prev(pos, head) for (pos = (head)->prev; pos != (head); pos = __lht_list_prev(pos))
+#define list_for_each_prev_safe(pos, n, head) \
+  for (pos = (head)->prev, n = __lht_list_prev(pos); pos != (head); pos = n, n = __lht_list_prev(pos))
+#define list_for_each_entry_reverse(pos, head, member)                                \
+  for (pos = list_last_entry(head, __typeof__(*pos), member); !list_entry_is_head(pos, head, member); \
+       pos = list_prev_entry(pos, member))
+#define list_for_each_entry_safe_reverse(pos, n, head, member)                                            \
+  for (pos = list_last_entry(head, __typeof__(*pos), member), n = list_prev_entry(pos, member);           \
+       !list_entry_is_head(pos, head, member); pos = n, n = list_prev_entry(n, member))
+#define list_for_each_entry_continue(pos, head, member) \
+  for (pos = list_next_entry(pos, member); !list_entry_is_head(pos, head, member); pos = list_next_entry(pos, member))
+#define list_for_each_entry_continue_reverse(pos, head, member) \
+  for (pos = list_prev_entry(pos, member); !list_entry_is_head(pos, head, member); pos = list_prev_entry(pos, member))
+#define list_for_each_entry_from(pos, head, member) \
+  for (; !list_entry_is_head(pos, head, member); pos = list_next_entry(pos, member))
+#define list_for_each_entry_from_reverse(pos, head, member) \
+  for (; !list_entry_is_head(pos, head, member); pos = list_prev_entry(pos, member))
+#define list_for_each_entry_safe_from(pos, n, head, member) \
+  for (n = list_next_entry(pos, member); !list_entry_is_head(pos, head, member); pos = n, n = list_next_entry(n, member))
+#define list_prepare_entry(pos, head, member) ((pos) ? (pos) : list_entry(head, __typeof__(*pos), member))
+static inline size_t list_count_nodes(struct list_head *head) {
+  struct list_head *pos;
+  size_t n = 0;
+  list_for_each(pos, head)
+    n++;
+  return n;
+}
 
 #ifndef LHT_XA_SIZE
 #define LHT_XA_SIZE 8
