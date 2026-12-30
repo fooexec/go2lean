@@ -1,14 +1,17 @@
-// leanhunter-llvm-flags: -engine exhaustive -conc-preempt unlock
-/* A use after an unlock (#502). get_value() finds the current entry under
- * the lock, drops the lock, and then reads the entry; remove() unlinks
- * and frees it under the same lock. The read is no data race on the
- * list, but the entry can be freed between the unlock and the read.
+// leanhunter-llvm-flags: -engine exhaustive
+/* A use after an unlock (#502, #509). get_value() finds the current entry
+ * under the lock, drops the lock, and then reads the entry; remove()
+ * unlinks and frees it under the same lock. The entry can be freed between
+ * the unlock and the read.
  *
- * A step runs from one thread operation to the next, so by default the
- * read is in the unlock's step and remove() can never run in between: the
- * exhaustive search certifies this broken code. With -conc-preempt unlock
- * every unlock is followed by a scheduling point, and the search finds
- * the use after free, which ASan confirms on the model's schedule.
+ * A free writes the whole object for the race detector (#509), as for
+ * ThreadSanitizer: the read after the unlock is not ordered before the
+ * free, so the search reports the race on the free, and TSan confirms it
+ * on the model's schedule. Before, the read was in the unlock's step and
+ * nothing reported it. With -conc-preempt unlock -conc-after-race the
+ * search also finds the use after free behind the race: every unlock is
+ * followed by a scheduling point, so remove() runs between the unlock and
+ * the read, and ASan confirms it on that schedule.
  */
 #include <stdlib.h>
 

@@ -1028,8 +1028,11 @@ def bytePtrs (p : LPtr) (size : Nat) : List Val :=
   | .poison => []
 
 /-- The heap accesses of an op, for the concurrent machine's race detector:
-reads (0), writes (1), an acquire (2) or release (3) of a location, and
-atomic reads (4) and writes (5). -/
+reads (0), writes (1), an acquire (2) or release (3) of a location,
+atomic reads (4) and writes (5), and a write of the whole object a pointer
+starts (6): `free` and `realloc` end the object's lifetime, which races
+with any access to it that is not ordered before them, as ThreadSanitizer
+reports a free (#509). -/
 def accesses : Op → List Val → List (Val × Nat)
   | .load w, [.ptr p] => (bytePtrs p (max 1 (w / 8))).map (·, 0)
   | .loadPtr, [.ptr p] => (bytePtrs p 8).map (·, 0)
@@ -1044,6 +1047,8 @@ def accesses : Op → List Val → List (Val × Nat)
     (bytePtrs p (max 1 (w / 8))).map (·, 4) ++ (bytePtrs p 1).map (·, 2)
   | .atomicStore w, [_, .ptr p] =>
     (bytePtrs p (max 1 (w / 8))).map (·, 5) ++ (bytePtrs p 1).map (·, 3)
+  | .cfree, [.ptr p] => [(.ptr p, 6)]
+  | .realloc, [.ptr p, _] => [(.ptr p, 6)]
   | _, _ => []
 
 instance : Dialect Op Val Unit where

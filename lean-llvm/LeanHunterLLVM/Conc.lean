@@ -380,7 +380,7 @@ race it makes, or the shadow state with the access added. Two atomic
 accesses never race. `src` is where the access happened (none without
 debug information). -/
 def checkAccess (s : HState Val) (vc : Array Nat) (g : Nat) (k : Nat × List Nat) (write atomic : Bool)
-    (src : Option String) :
+    (src : Option String) (verb : String := if write then "writes" else "reads") :
     Option String × HState Val :=
   let unordered := fun (h c : Nat) (a : Bool) (hsrc : Option String) =>
     h != g && c > vcGet vc h && !(atomic && a) && !raceAccepted s.conc.acceptRace src hsrc
@@ -406,8 +406,17 @@ def checkAccess (s : HState Val) (vc : Array Nat) (g : Nat) (k : Nat × List Nat
   let s := { s with conc.shadow := shadow.insert k.1 (max depth k.2.length, paths.insert k.2 entry) }
   match race with
   | some (h, what, hsrc) =>
-    (some s!"data race on object {k.1} at {k.2}: thread {g} {if write then "writes" else "reads"} it{srcNote src}, thread {h} {what} it{srcNote hsrc}, neither ordered before the other", s)
+    (some s!"data race on object {k.1} at {k.2}: thread {g} {verb} it{srcNote src}, thread {h} {what} it{srcNote hsrc}, neither ordered before the other", s)
   | none => (none, s)
+
+/-- An access's place without a first call site that is the place itself
+(a libc call the model runs as a callee, such as `free`, at its own
+line). -/
+def dropSelfVia : Option String → Option String
+  | some x => match x.splitOn ", called from " with
+    | a :: b :: rest => if a == b then some (String.intercalate ", called from " (a :: rest)) else some x
+    | _ => some x
+  | none => none
 
 /-- After thread `i` stepped from `gs` to `gs'`, firing `name`: its
 synchronisation, then its accesses, in order. -/
@@ -446,6 +455,7 @@ def raceStep (gs gs' : Array Gor) (i : Nat) (name : String) (s : HState Val) :
   let rec go : List (Val × Nat × Option String) → Array Nat → HState Val → Except String (Array Nat) × HState Val
     | [], vc, s => (.ok vc, s)
     | (p, kind, src) :: rest, vc, s =>
+      let src := dropSelfVia src
       match locKeyOf p with
       | none => go rest vc s
       | some k =>
@@ -453,7 +463,11 @@ def raceStep (gs gs' : Array Gor) (i : Nat) (name : String) (s : HState Val) :
         | 2 => go rest (vcJoin vc (syncGet s k)) s
         | 3 => go rest (vcTick vc i) (syncSet s k (vcJoin (syncGet s k) vc))
         | _ =>
-          match checkAccess s vc i k (kind == 1 || kind == 5) (kind ≥ 4) src with
+          -- A free (6) writes the whole object: the key with no offset,
+          -- which `checkAccess` checks against every byte's entry, and
+          -- every later access to a byte against it.
+          let (k, verb) := if kind == 6 then ((k.1, []), "frees") else (k, if kind == 1 || kind == 5 then "writes" else "reads")
+          match checkAccess s vc i k (kind == 1 || kind == 5 || kind == 6) (kind == 4 || kind == 5) src verb with
           | (none, s) => go rest vc s
           | (some e, s) =>
             if s.conc.afterRace then

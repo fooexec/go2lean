@@ -559,21 +559,21 @@ void __lht_atomic_store8(void *p, int64_t v);
 
 #ifdef LHT_REPLAY
 
-#define lht_atomic_load(p) __atomic_load_n((p), __ATOMIC_SEQ_CST)
-#define lht_atomic_store(p, v) __atomic_store_n((p), (v), __ATOMIC_SEQ_CST)
+#define __lht_atomic_load_raw(p) __atomic_load_n((p), __ATOMIC_SEQ_CST)
+#define __lht_atomic_store_raw(p, v) __atomic_store_n((p), (v), __ATOMIC_SEQ_CST)
 
 #else
 
 /* The access width is part of the modelled ABI: int and unsigned use the
  * 4-byte call, long, unsigned long and pointers the 8-byte one. */
-#define lht_atomic_load(p)                                                   \
+#define __lht_atomic_load_raw(p)                                             \
   _Generic((p),                                                              \
       int *: __lht_atomic_load4, unsigned *: __lht_atomic_load4,             \
       long *: __lht_atomic_load8, unsigned long *: __lht_atomic_load8,       \
       long long *: __lht_atomic_load8,                                       \
       unsigned long long *: __lht_atomic_load8,                              \
       default: __lht_atomic_load8)((const void *)(p))
-#define lht_atomic_store(p, v)                                               \
+#define __lht_atomic_store_raw(p, v)                                         \
   _Generic((p),                                                              \
       int *: __lht_atomic_store4, unsigned *: __lht_atomic_store4,           \
       long *: __lht_atomic_store8, unsigned long *: __lht_atomic_store8,     \
@@ -582,5 +582,22 @@ void __lht_atomic_store8(void *p, int64_t v);
       default: __lht_atomic_store8)((void *)(p), (int64_t)(v))
 
 #endif
+
+/* A scheduling point before every lht_atomic_load/lht_atomic_store (and
+ * so before lht_kernel.h's atomic_t operations and smp_load_acquire/
+ * smp_store_release), in the model and in the replay alike (#509).
+ * Atomic accesses never race, so without the point two of them in one
+ * step are neither interleaved nor reported: a store after a thread
+ * create would always come before the new thread runs. C11 atomics
+ * (atomic_load, _Atomic) get no point: the replay has no hook to put one
+ * there. Define LHT_ATOMIC_NO_PREEMPT for the old behaviour (an atomic
+ * access inside the step; fewer states). */
+#ifdef LHT_ATOMIC_NO_PREEMPT
+#define __lht_atomic_point() ((void)0)
+#else
+#define __lht_atomic_point() __lht_yield()
+#endif
+#define lht_atomic_load(p) (__lht_atomic_point(), __lht_atomic_load_raw(p))
+#define lht_atomic_store(p, v) (__lht_atomic_point(), __lht_atomic_store_raw((p), (v)))
 
 #endif /* LEANHUNTER_LHT_H */

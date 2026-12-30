@@ -200,10 +200,10 @@ typedef struct {
 #else
 #define __lht_mmio() lht_preempt()
 #endif
-#define readl(a) (__lht_mmio(), (unsigned)lht_atomic_load((unsigned *)(a)))
-#define writel(v, a) (__lht_mmio(), lht_atomic_store((unsigned *)(a), (unsigned)(v)))
-#define readq(a) (__lht_mmio(), (unsigned long)lht_atomic_load((unsigned long *)(a)))
-#define writeq(v, a) (__lht_mmio(), lht_atomic_store((unsigned long *)(a), (unsigned long)(v)))
+#define readl(a) (__lht_mmio(), (unsigned)__lht_atomic_load_raw((unsigned *)(a)))
+#define writel(v, a) (__lht_mmio(), __lht_atomic_store_raw((unsigned *)(a), (unsigned)(v)))
+#define readq(a) (__lht_mmio(), (unsigned long)__lht_atomic_load_raw((unsigned long *)(a)))
+#define writeq(v, a) (__lht_mmio(), __lht_atomic_store_raw((unsigned long *)(a), (unsigned long)(v)))
 #define readl_relaxed(a) readl(a)
 #define writel_relaxed(v, a) writel(v, a)
 #define ioread32(a) readl(a)

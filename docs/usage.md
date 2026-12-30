@@ -1356,14 +1356,34 @@ each keeps of the kernel.
   (it compiles both with `-DLHT_PREEMPT_UNLOCK`), so a fix check does not
   depend on remembering `lht_preempt()` after each unlock.
   `unlock_window.c` reads an entry after dropping the lock that guards
-  it while another thread unlinks and frees it: the default search
-  certifies it, and with the option it finds the use after free, which
-  ASan confirms on the schedule. The option multiplies the states of a
+  it while another thread unlinks and frees it. The default search
+  reports the race on the free (a free writes the whole object, #509);
+  with `-conc-preempt unlock -conc-after-race` it also finds the use
+  after free behind it, which ASan confirms on the schedule. The option multiplies the states of a
   search, so it is not the default: the 26 examples the exhaustive
   search certifies stay certified with it, with 1x to 6.5x the states
   (median about 2.5x; 36 to 186 for `kernel_cancel_deadlock_fixed.c`,
   5587 to 36222 for `kernel_stale_timeout_fixed.c`). Use it for a fix
   check.
+- **A point before every atomic access** (#509): atomic accesses never
+  race, so with two of them in one step the conflict would be neither
+  interleaved nor reported: a store after a thread create would always
+  come before the new thread runs. Every `lht_atomic_load`/
+  `lht_atomic_store`, and so `lht_kernel.h`'s `atomic_t` operations and
+  `smp_load_acquire`/`smp_store_release`, is preceded by a scheduling
+  point, in the model and the replay. `atomic_window.c` resets a word
+  with an atomic store right after starting a worker that stores to it:
+  the search finds the schedule on which the worker runs first, confirmed
+  in the replay. The 26 certified examples stay certified, with 1x to
+  5.3x the states (median 1x; 3 to 16 for `kernel_waitqueue_fixed.c`).
+  C11 atomics (`atomic_load`, `_Atomic`) get no point, as the replay has
+  no hook there. `-cflags -DLHT_ATOMIC_NO_PREEMPT` keeps an atomic access
+  inside the step, as before.
+- **A free is a write** (#509): `free` and `realloc` write the whole
+  object for the race detector, as for ThreadSanitizer, so an access not
+  ordered before the free races with it. Before, a read after an unlock
+  and a free in another thread were reported by neither the race detector
+  nor, without a scheduling point between them, the search.
 - **Device registers** (#502): `readl`/`writel`, `readq`/`writeq`,
   their `_relaxed` forms and `ioread32`/`iowrite32` are one atomic access
   each, so two threads touching a register are not reported as a race;
