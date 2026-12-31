@@ -1538,8 +1538,11 @@ each keeps of the kernel.
   then each threaded handler that was woken. `synchronize_irq`,
   `disable_irq`, `disable_irq_nosync`, `enable_irq`, `free_irq` and
   `devm_free_irq` wait as the kernel's do, and `IRQF_ONESHOT` keeps the
-  line masked until the threaded handler returns. An interrupt fired while
-  the line is disabled is lost, not kept pending. `kernel_irq.c` tears
+  line masked until the threaded handler returns; a line requested with
+  `IRQF_NO_AUTOEN` starts disabled. An interrupt fired while
+  the line is disabled is lost, not kept pending. `lht_irq_fire_all()`
+  raises every line that has an action at that point (a generated
+  harness's interrupt source, #396). `kernel_irq.c` tears
   down with `disable_irq()` and holds; `kernel_irq_nosync.c` uses
   `disable_irq_nosync()` and frees the buffer the threaded handler counts
   into, a confirmed race. Run the remove path in a thread of its own, as
@@ -1587,6 +1590,15 @@ each keeps of the kernel.
   others do not, and `hrtimer_try_to_cancel` returns -1 while it runs.
   `kernel_hrtimer.c` frees a buffer after `hrtimer_try_to_cancel()`, a
   confirmed race with the callback; with `hrtimer_cancel()` it holds.
+- **Tasklets** (#396): `tasklet_setup`, `tasklet_init`,
+  `DECLARE_TASKLET`(`_DISABLED`, `_OLD`), `tasklet_schedule`
+  (`tasklet_hi_schedule`), `tasklet_disable`(`_nosync`), `tasklet_enable`,
+  `tasklet_kill` and `from_tasklet`. A tasklet is a work whose callback
+  runs at any point after it is scheduled, never alongside itself; one
+  scheduled while disabled runs after the enable that ends the disabling,
+  and `tasklet_disable` and `tasklet_kill` wait for a running callback.
+  `kernel_harness_tasklet.c` kills its tasklet before it frees the
+  interrupt that schedules it, a confirmed use after free.
 - **Devres** (#465): `devm_kzalloc` (and `devm_kmalloc`, `devm_kcalloc`),
   `devm_add_action`, `devm_add_action_or_reset`, `devm_request_irq`,
   `devm_request_threaded_irq` and `devm_work_autocancel` register their
@@ -1671,13 +1683,66 @@ can't share the shim's handle-is-an-address scheme, because `pthread_t`
 is passed to `join` by value, not by address. A function this
 recognition makes `Concurrent` with no `main` in the same model prints
 that it synchronises itself and is not searched, rather than vanishing
-from the report; spawning it as a thread so it can be searched is #396,
-not done yet.
+from the report. For a C source, `leanhunter harness` (below, #396)
+writes the `main` that runs it on a thread; for bitcode alone there is no
+such generator yet.
 
 Not modelled yet: condition variables, fences (`lht_fence` forwards to the
 replay only; accesses ordered by a fence alone can be reported as a race),
 and thread identity beyond a handle's address. A thread may lock a mutex it
 already holds: recursive and plain mutexes are not distinguished.
+
+#### A harness from the driver's tables (#396)
+
+A driver model without a `main` of its own gets one from
+`leanhunter harness <driver.c>` (`-o out.c` writes it to a file that
+`#include`s the source), or from `leanhunter llvm -harness <driver.c>`,
+which writes it into the workspace and searches it. The generator reads
+the source through clang's AST, with `-cflags` as for `llvm`, and finds
+the entry points the kernel calls in other execution contexts:
+
+- the driver's `probe` and `remove` (`remove_new`, `disconnect`), members
+  of a `struct *_driver`;
+- the members of its `file_operations` (`read`, `write`,
+  `unlocked_ioctl`, `poll`, ...), its `dev_pm_ops`, and of any other
+  table of callbacks it initialises (`device_attribute` `show`/`store`,
+  `iio_info`, `rtc_class_ops`, ...);
+- the callbacks it registers at run time: interrupt handlers
+  (`request_irq` and its forms), works and timers (`INIT_WORK`,
+  `timer_setup`, `hrtimer_setup`) and tasklets.
+
+The `main` it writes probes the device, with one thread firing every
+requested interrupt line (`lht_irq_fire_all()`) from before the probe,
+so a handler can run as soon as its line is requested. After a probe
+that succeeds, each ops-table member runs on a thread of its own, the PM
+callbacks on one thread (each suspend, then its resume), and each file
+operation on a thread of its own against one file that `open` opened.
+Another thread unbinds the device: `remove()`, then
+`lht_devres_release()`. The file operations race with the unbind (a
+character device outlives it until the last close, which the harness
+runs at the end); the ops-table, sysfs and PM threads end before it, as
+the driver core and most subsystems drain them (`-race-teardown` races
+them too, `-no-teardown` leaves the unbind out). Works, timers and
+tasklets run when the code queues them, and `lht_work_drain()` runs those
+still queued at the end, after the unbind. The callbacks of
+`rtc_class_ops`, `v4l2_ctrl_ops`, `watchdog_ops`, `hwmon_ops`,
+`regulator_ops`, `pwm_ops` and `iio_buffer_ops`, which their subsystem
+serialises, run under a lock of the harness's per table.
+
+A parameter gets a value by its type: the probe's device for its own
+type (and its `struct device` member for a `struct device *`), the
+table's entry for a parameter of the table's type (a `show`'s
+`attr`), a zeroed object per other struct type, a buffer holding `"1"`
+for a `char *` and 1 for the length after it, 0 for other numbers. These
+are a starting point: an `ioctl` gets command 0, so edit the harness for
+the case at hand (`-entries f,g` keeps only those entries). A source that
+includes only `lht.h`, with kernel stubs of its own, gets the same
+threads without interrupts, devres or the drain.
+`kernel_harness_tasklet.c` is a driver with no `main`: the generated
+harness confirms its use after free, and `kernel_harness_tasklet_fixed.c`
+holds on all 8059 states. Over the private kernel models, the generator
+writes a harness that compiles for each of the 169 (with their own `main`
+renamed away for the check).
 
 #### Finding races in a whole tree (#397)
 

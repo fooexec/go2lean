@@ -11,6 +11,7 @@ import (
 
 	"github.com/fooexec/leanhunter/internal/contract"
 	llvmfe "github.com/fooexec/leanhunter/internal/frontend/llvm"
+	"github.com/fooexec/leanhunter/internal/kharness"
 	"github.com/fooexec/leanhunter/internal/llvmhunt"
 	"github.com/fooexec/leanhunter/internal/repo"
 )
@@ -38,6 +39,7 @@ func cmdLLVM(args []string) error {
 	maxLen := fs.Int("maxlen", 0, "maximum elements of a generated buffer (0: 8); a protocol message needs more")
 	fuzzFor := fs.Duration("fuzz", 0, "run libFuzzer this long on each function the model search did not settle (e.g. 60s)")
 	fuzzConfirmed := fs.Bool("fuzz-confirmed", false, "with -fuzz: also fuzz the functions whose violation the model search confirmed (to compare the two)")
+	harness := fs.Bool("harness", false, "the source is a kernel driver model without a main(): generate one (as `leanhunter harness` does, #396) into the workspace and search it")
 	goRoot := fs.String("leanhunter-root", "", "the leanhunter checkout to run from (default: found by walking up from the working directory); needed when that directory is outside it, such as a C project's own source tree (#335)")
 	fs.Parse(args)
 	if !llvmfe.Available {
@@ -68,6 +70,18 @@ func cmdLLVM(args []string) error {
 		}
 	}
 	for _, src := range fs.Args() {
+		if *harness {
+			dir := filepath.Join(ws.Root, "harness")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return err
+			}
+			out := filepath.Join(dir, filepath.Base(src))
+			if _, err := writeHarness(src, out, kharness.Options{CFlags: opts.CFlags}, false); err != nil {
+				return err
+			}
+			fmt.Printf("llvm: %s: harness %s\n", src, out)
+			src = out
+		}
 		if err := llvmhunt.Run(root, ws, src, opts, os.Stdout); err != nil {
 			return err
 		}
