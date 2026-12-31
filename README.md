@@ -52,7 +52,9 @@ code's language. (The project was called go2lean until 2026-12-28.)
   and for schedules that break the program's own assertion or whose
   marked results no one-at-a-time order of the threads gives (a lost
   update behind a lock), searched exhaustively first and replayed on that
-  schedule
+  schedule; for a kernel driver model `leanhunter harness` writes the
+  `main` from the driver's tables (probe, ops, PM, file operations,
+  interrupts, unbind)
   ([C and LLVM IR](docs/usage.md#c-and-llvm-ir), [races](docs/usage.md#threads-and-data-races), [C specs](docs/usage.md#specs-in-c)).
 - **Attack chains across versions** — a repository-free catalog of
   source → transform → guard → sink patterns, instantiated per target

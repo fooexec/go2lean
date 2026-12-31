@@ -45,14 +45,14 @@
  *     one-CPU mode, LHT_UP) follow the locks, each with what it keeps of
  *     the kernel (#398).
  *   - RCU's read side, guard()/scoped_guard(), threaded interrupts,
- *     clock gating, workqueues, devres, completions, wait queues, lists
- *     and the xarray
+ *     clock gating, workqueues, timers, tasklets, devres, completions,
+ *     wait queues, lists and the xarray
  *     are at the end of the file, each with what it keeps of the kernel.
  *
  * This is for cut-down models, not for building the kernel: it defines the
  * lock, seqlock, atomic, preemption, RCU, guard, interrupt, clock,
- * workqueue, devres, completion, wait queue, list and xarray types and
- * operations, and nothing else.
+ * workqueue, timer, tasklet, devres, completion, wait queue, list and
+ * xarray types and operations, and nothing else.
  */
 #ifndef LEANHUNTER_LHT_KERNEL_H
 #define LEANHUNTER_LHT_KERNEL_H
@@ -773,7 +773,10 @@ static inline void class_rcu_destructor(class_rcu_t *p) {
  *
  * A fire on a line that is disabled or has no action does nothing: the
  * interrupt is lost, not kept pending. disable_irq() from a handler of its
- * own line never returns, as in the kernel. */
+ * own line never returns, as in the kernel. A line requested with
+ * IRQF_NO_AUTOEN starts disabled. lht_irq_fire_all() raises every line
+ * that has an action at that point, one after the other: the interrupt
+ * source of a generated harness (`leanhunter harness`, #396). */
 #ifndef LHT_NR_IRQS
 #define LHT_NR_IRQS 4
 #endif
@@ -782,6 +785,7 @@ typedef enum irqreturn { IRQ_NONE = 0, IRQ_HANDLED = 1, IRQ_WAKE_THREAD = 2 } ir
 typedef irqreturn_t (*irq_handler_t)(int, void *);
 #define IRQF_SHARED 0x80UL
 #define IRQF_ONESHOT 0x2000UL
+#define IRQF_NO_AUTOEN 0x80000UL
 #define IRQF_TRIGGER_NONE 0UL
 #define IRQF_TRIGGER_RISING 1UL
 #define IRQF_TRIGGER_FALLING 2UL
@@ -816,6 +820,8 @@ static inline int request_threaded_irq(unsigned irq, irq_handler_t handler, irq_
       l->act[i].on = 1;
       if (flags & IRQF_ONESHOT)
         l->oneshot = 1;
+      if (flags & IRQF_NO_AUTOEN) /* off until enable_irq() */
+        lht_atomic_store(&l->depth, lht_atomic_load(&l->depth) + 1);
       r = 0;
       break;
     }
@@ -901,6 +907,22 @@ static inline void lht_irq_fire(unsigned irq) {
     }
   if (l->oneshot)
     mutex_unlock(&l->hard);
+}
+
+/* Raise every line that has an action now, one after the other. */
+static inline void lht_irq_fire_all(void) {
+  unsigned irq;
+  int i, on;
+  for (irq = 0; irq < LHT_NR_IRQS; irq++) {
+    struct __lht_irq_line *l = &__lht_irqs[irq];
+    on = 0;
+    mutex_lock(&l->hard);
+    for (i = 0; i < LHT_IRQ_ACTIONS; i++)
+      on |= l->act[i].on;
+    mutex_unlock(&l->hard);
+    if (on)
+      lht_irq_fire(irq);
+  }
 }
 
 /* Clocks (#514): a peripheral is frozen while its clock is gated. A
@@ -1430,6 +1452,87 @@ static inline void __lht_timer_run(struct work_struct *w) {
 #define timer_delete_sync(t) del_timer_sync(t)
 #define timer_shutdown(t) ((int)disable_work(&(t)->lht_work))
 #define timer_shutdown_sync(t) ((int)disable_work_sync(&(t)->lht_work))
+
+/* Tasklets (#396): a tasklet is a work (above) whose callback runs on a
+ * thread of its own at any point after tasklet_schedule(), as a timer's
+ * does. The kernel's guarantees hold: a tasklet scheduled again before it
+ * runs runs once, one scheduled while it runs runs again after, and its
+ * callback never runs alongside itself. tasklet_disable() (it nests,
+ * tasklet_enable() undoes one) waits for a running callback; a tasklet
+ * scheduled while disabled runs after the enable that ends the disabling,
+ * not before. tasklet_disable_nosync() does not wait. tasklet_kill()
+ * waits for a scheduled or running callback (a disabled one is not run:
+ * the kernel's tasklet_kill() would wait for it forever). Tasklets share
+ * the workqueues' bound of LHT_NR_WORK_RUNS callbacks per run. */
+struct tasklet_struct {
+  void (*func)(unsigned long);
+  void (*callback)(struct tasklet_struct *);
+  unsigned long data;
+  int use_callback;
+  int lht_count;  /* tasklet_disable() nesting, under the shim's lock */
+  int lht_missed; /* scheduled while disabled: queued at the enable */
+  struct work_struct lht_work;
+};
+static inline void __lht_tasklet_run(struct work_struct *w) {
+  struct tasklet_struct *t = container_of(w, struct tasklet_struct, lht_work);
+  mutex_lock(&__lht_wq);
+  if (t->lht_count > 0) {
+    t->lht_missed = 1;
+    mutex_unlock(&__lht_wq);
+    return;
+  }
+  mutex_unlock(&__lht_wq);
+  if (t->use_callback)
+    t->callback(t);
+  else
+    t->func(t->data);
+}
+#define from_tasklet(var, t, field) container_of((t), __typeof__(*(var)), field)
+#define DECLARE_TASKLET(name, cb) \
+  struct tasklet_struct name = { NULL, (cb), 0, 1, 0, 0, { __lht_tasklet_run, 0 } }
+#define DECLARE_TASKLET_DISABLED(name, cb) \
+  struct tasklet_struct name = { NULL, (cb), 0, 1, 1, 0, { __lht_tasklet_run, 0 } }
+#define DECLARE_TASKLET_OLD(name, fn) \
+  struct tasklet_struct name = { (fn), NULL, 0, 0, 0, 0, { __lht_tasklet_run, 0 } }
+static inline void tasklet_init(struct tasklet_struct *t, void (*func)(unsigned long), unsigned long data) {
+  t->func = func;
+  t->callback = NULL;
+  t->data = data;
+  t->use_callback = 0;
+  t->lht_count = 0;
+  t->lht_missed = 0;
+  INIT_WORK(&t->lht_work, __lht_tasklet_run);
+}
+static inline void tasklet_setup(struct tasklet_struct *t, void (*cb)(struct tasklet_struct *)) {
+  tasklet_init(t, NULL, 0);
+  t->callback = cb;
+  t->use_callback = 1;
+}
+#define tasklet_schedule(t) ((void)queue_work(system_wq, &(t)->lht_work))
+#define tasklet_hi_schedule(t) tasklet_schedule(t)
+static inline void tasklet_disable_nosync(struct tasklet_struct *t) {
+  mutex_lock(&__lht_wq);
+  t->lht_count++;
+  mutex_unlock(&__lht_wq);
+}
+static inline void tasklet_disable(struct tasklet_struct *t) {
+  tasklet_disable_nosync(t);
+  __lht_work_flush(&t->lht_work);
+}
+#define tasklet_disable_in_atomic(t) tasklet_disable(t)
+static inline void tasklet_enable(struct tasklet_struct *t) {
+  int run = 0;
+  mutex_lock(&__lht_wq);
+  if (t->lht_count > 0 && --t->lht_count == 0 && t->lht_missed) {
+    t->lht_missed = 0;
+    run = 1;
+  }
+  mutex_unlock(&__lht_wq);
+  if (run)
+    tasklet_schedule(t);
+}
+#define tasklet_kill(t) ((void)__lht_work_flush(&(t)->lht_work))
+#define tasklet_unlock_wait(t) tasklet_kill(t)
 
 /* call_rcu() and kfree_rcu() (#504): the callback, or the free, runs on a
  * thread of its own after a grace period (synchronize_rcu(), above), so

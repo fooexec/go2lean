@@ -66,6 +66,8 @@ func main() {
 		err = cmdSummary(os.Args[2:])
 	case "llvm":
 		err = cmdLLVM(os.Args[2:])
+	case "harness":
+		err = cmdHarness(os.Args[2:])
 	case "lockdom":
 		err = cmdLockdom(os.Args[2:], os.Stdout)
 	case "chain":
@@ -108,6 +110,8 @@ func usage() {
                                                   agent: propose spec-in-Go properties, run, report
   leanhunter llvm    [-workspace out] <file.c|.ll|.bc> C / LLVM IR: model every function, search for UB,
                                                   replay counterexamples under ASan/UBSan (build with -tags llvm18)
+  leanhunter harness [-o out.c] [-race-teardown] <driver.c>   the main() of a kernel driver model (#396): probe, then each
+                                                  entry point (ops tables, sysfs, PM, file operations) on a thread, interrupts fired
   leanhunter lockdom -query file:line[:field][,...] <file.c|.ll|.bc>   stage 2 of the race-candidate funnel (#397):
                                                   IR-level lock-dominance on stage 1's (scripts/race-funnel.sh) CANDIDATE writes (build with -tags llvm18)
   leanhunter lockdom -spec <file.locks> [-scope dir] [-kbuild tree]   lock-discipline specs (#410): each struct field's accesses hold the lock its rule names;

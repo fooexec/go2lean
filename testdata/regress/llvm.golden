@@ -44,6 +44,8 @@ exhausted kernel_completion_stale_fixed.main
 confirmed kernel_dead_frame.main
 exhausted kernel_dead_frame_fixed.main
 confirmed kernel_guard.main
+confirmed kernel_harness_tasklet.main
+exhausted kernel_harness_tasklet_fixed.main
 confirmed kernel_hrtimer.main
 exhausted kernel_irq.main
 confirmed kernel_irq_nosync.main
