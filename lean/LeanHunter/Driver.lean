@@ -97,6 +97,8 @@ structure Spec where
   /-- For the mutation engine: the functions whose mutants it tries. -/
   mutate : List Nat := []
   maxMutants : Nat := 24
+  /-- Of them, the mutants that drop a check (#338), tried after the others. -/
+  maxGuards : Nat := 8
 
 /-- `tables`: each model's JSON table, for SDK values generated as decoded
 documents (`sdkDoc`). -/
@@ -120,12 +122,13 @@ def specOfJson (tables : List (String × GoSSA.JTable)) (j : Json) : Except Stri
     budgetMs := (j.getObjValAs? Nat "budgetMs").toOption.getD 0
     stopShort := (j.getObjValAs? Bool "stopShort").toOption.getD false
     mutate := (j.getObjValAs? (List Nat) "mutate").toOption.getD []
-    maxMutants := (j.getObjValAs? Nat "maxMutants").toOption.getD 24 }
+    maxMutants := (j.getObjValAs? Nat "maxMutants").toOption.getD 24
+    maxGuards := (j.getObjValAs? Nat "maxGuards").toOption.getD 8 }
 
 def runSpec (p : GoSSA.Prog) (s : Spec) : IO UInt32 := do
   match s.engine with
   | "random" => run p s.prop s.gens s.extra s.seed s.trials s.fuel s.strs s.table s.allowNil s.budgetMs s.stopShort; return 0
-  | "mutate" => mutate p s.prop s.mutate s.gens s.extra s.seed s.trials s.fuel s.strs s.table s.allowNil s.budgetMs s.maxMutants; return 0
+  | "mutate" => mutate p s.prop s.mutate s.gens s.extra s.seed s.trials s.fuel s.strs s.table s.allowNil s.budgetMs s.maxMutants s.maxGuards; return 0
   | "exhaustive" => exhaust p s.prop s.gens s.extra s.maxLen s.limit s.fuel s.strs s.table s.allowNil s.budgetMs; return 0
   | other => IO.eprintln s!"unknown engine {other}"; return 2
 

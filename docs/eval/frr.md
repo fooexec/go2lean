@@ -57,6 +57,20 @@ the fix.
 | `0e6882bc72c0^` | the model finds a store out of bounds (random search, a 16-byte component); the replay confirms a stack-buffer-overflow WRITE of 2 bytes | the same |
 | `0e6882bc72c0` | no undefined behaviour in 2000 trials; libFuzzer: no crash in 30.7 million runs | no undefined behaviour in 2000 trials; libFuzzer: no crash in 32.3 million runs |
 
+The spec also catches the missing check itself (#338, 2026-12-31). On
+FRR's master (`8beb4d42a3`, 2026-12-30), configured as above, the spec
+holds, and the mutation check drops each guard of the decoders (and of
+the helpers they call) and relaxes its bound by one. The relaxed bound of
+`bgp_flowspec_op_decode`, `loop >= BGP_PBR_MATCH_VAL_MAX` made
+`loop > BGP_PBR_MATCH_VAL_MAX`, is the code before the fix; the model
+finds a store past the array on it at trial 7, while the code holds on
+the same input. So does the bound dropped, in both decoders:
+
+| spec | missing checks caught | survives |
+|---|---|---|
+| `spec_flowspec_op_decode_in_bounds` | 4 of 5: the array bound dropped, relaxed (`sge` → `sgt`, the CVE); `hexstr2num`'s and `hex2bin`'s loop bounds relaxed | `max_len < 1` dropped: with an empty component the spec's buffer still has a byte to read |
+| `spec_flowspec_bitmask_decode_in_bounds` | 5 of 5 | |
+
 ## The pipeline on FRR's advisories (2026-11-25)
 
 `leanhunter mine -osv-package Debian:frr` gave 55 advisories. For 30 of them

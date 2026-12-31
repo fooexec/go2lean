@@ -213,7 +213,9 @@ inputs followed by its result. Returning `false` violates the rule. The same
 spec is compiled into Lean and checked again in Go during replay.
 
 Why a business spec? Integer overflow wraps without panicking, so `no_panic`
-alone would miss it. [More about specs →](docs/pipeline.md#writing-a-spec)
+alone would miss it. A spec that holds is then run against mutants of the
+code, including its checks dropped or relaxed by one, and scored on how
+many it catches. [More about specs →](docs/pipeline.md#writing-a-spec)
 
 ## Validation
 

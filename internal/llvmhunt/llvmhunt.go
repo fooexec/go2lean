@@ -66,6 +66,9 @@ type Options struct {
 	// main stands for them: called alone on arbitrary inputs, a handler
 	// meets states its callers never make (a NULL device, say).
 	EachFunc bool
+	// NoMutate skips the mutation check of a spec function that held
+	// (#338): whether it catches the code's checks dropped or relaxed.
+	NoMutate bool
 	// Fuzz runs libFuzzer for this long on each function the model
 	// search found no confirmed violation in (#270): it held, its domain
 	// was exhausted (which covers small inputs only), its violation did
@@ -210,6 +213,14 @@ type searchResult struct {
 	// assumption; this is the first.
 	HavocDependent bool           `json:"havoc_dependent"`
 	StuckSites     map[string]int `json:"stuck_sites"`
+
+	// The mutation check's report (#338).
+	Mutation       bool                  `json:"mutation"`
+	GuardsTotal    int                   `json:"guards_total"`
+	GuardsTried    int                   `json:"guards_tried"`
+	GuardsKilled   int                   `json:"guards_killed"`
+	GuardsKilledBy []contract.MutantKill `json:"guards_killed_by"`
+	GuardsSurvived []string              `json:"guards_survived"`
 }
 
 var nonIdent = regexp.MustCompile(`[^A-Za-z0-9_]`)
@@ -347,7 +358,7 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 			// One function the search cannot run must not end the run over
 			// the others (a library has a hundred).
 			fmt.Fprintf(log, "    error: %s\n", firstLine(err.Error()))
-			if err := fuzzLog(ws, src, key, fn, opts, log); err != nil {
+			if _, err := fuzzLog(ws, src, key, fn, opts, log); err != nil {
 				return err
 			}
 			continue
@@ -379,8 +390,16 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 			// The exhaustive engine covers small buffers (up to
 			// ExhaustLen) and a few values of each integer, not the whole
 			// input space: the fuzzer goes on where it stops.
-			if err := fuzzLog(ws, src, key, fn, opts, log); err != nil {
+			crashed, err := fuzzLog(ws, src, key, fn, opts, log)
+			if err != nil {
 				return err
+			}
+			// A spec that held, model and fuzzer alike: does it catch a
+			// missing check (#338)?
+			if fn.Spec && !opts.NoMutate && !crashed {
+				if err := mutationCheck(ws, leanDir, key, fn, opts, log); err != nil {
+					return err
+				}
 			}
 			continue
 		}
@@ -420,7 +439,7 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 		// The model's violation did not hold in the real program (it
 		// rested on unmodelled code): the fuzzer looks on the real one.
 		if v.Status != contract.VerdictConfirmed || opts.FuzzConfirmed {
-			if err := fuzzLog(ws, src, key, fn, opts, log); err != nil {
+			if _, err := fuzzLog(ws, src, key, fn, opts, log); err != nil {
 				return err
 			}
 		}
@@ -434,14 +453,15 @@ func Run(root string, ws contract.Workspace, src string, opts Options, log io.Wr
 	return nil
 }
 
-// fuzzLog fuzzes fn when opts asks for it and logs the outcome.
-func fuzzLog(ws contract.Workspace, src, key string, fn llvmfe.Func, opts Options, log io.Writer) error {
+// fuzzLog fuzzes fn when opts asks for it and logs the outcome; crashed
+// reports that the fuzzer found a crash.
+func fuzzLog(ws contract.Workspace, src, key string, fn llvmfe.Func, opts Options, log io.Writer) (crashed bool, err error) {
 	if opts.Fuzz <= 0 {
-		return nil
+		return false, nil
 	}
 	r, err := fuzz(ws, src, key, fn, opts)
 	if err != nil {
-		return err
+		return false, err
 	}
 	switch {
 	case r.Skipped != "":
@@ -460,8 +480,9 @@ func fuzzLog(ws contract.Workspace, src, key string, fn llvmfe.Func, opts Option
 	default:
 		fmt.Fprintf(log, "    libfuzzer: crash after %s runs, input %s\n", r.Execs, r.Verdict.Evidence.Cmd)
 		fmt.Fprintf(log, "    -> %s %s%s\n", r.Verdict.Status, memTag(r.Verdict), verdictMsg(r.Verdict))
+		return true, nil
 	}
-	return nil
+	return false, nil
 }
 
 // concResult is the JSON line the concurrent search driver prints.
@@ -1442,7 +1463,31 @@ func firstLine(s string) string {
 	return s
 }
 
-func search(leanDir, key string, fn llvmfe.Func, opts Options) (*searchResult, error) {
+// mutationCheck asks whether a spec function that held catches a missing
+// check (#338): for each guard of the code it calls that leaves the
+// function early, dropped, or its comparison relaxed by one, the search
+// looks for an input on which the mutant violates the spec and the code
+// does not. It prints and records the score.
+func mutationCheck(ws contract.Workspace, leanDir, key string, fn llvmfe.Func, opts Options, log io.Writer) error {
+	res, err := search(leanDir, key, fn, opts, map[string]any{"mutate": true, "maxGuards": 8, "trials": min(opts.Trials, 2000)})
+	if err != nil {
+		fmt.Fprintf(log, "    mutation: error: %s\n", firstLine(err.Error()))
+		return nil
+	}
+	if !res.Mutation || res.GuardsTried == 0 {
+		fmt.Fprintf(log, "    mutation: no check of the code it calls to drop\n")
+		return nil
+	}
+	fmt.Fprintf(log, "    mutation: catches %d of %d missing checks (a guard dropped, a bound relaxed)\n", res.GuardsKilled, res.GuardsTried)
+	for _, m := range res.GuardsSurvived {
+		fmt.Fprintf(log, "      survives: %s\n", m)
+	}
+	return ws.WriteMutation(&contract.MutationResult{Property: fmt.Sprintf("p_llvm_%s_%s_noub", key, fn.Name),
+		GuardsTotal: res.GuardsTotal, GuardsTried: res.GuardsTried, GuardsKilled: res.GuardsKilled,
+		GuardsKilledBy: res.GuardsKilledBy, GuardsSurvived: res.GuardsSurvived})
+}
+
+func search(leanDir, key string, fn llvmfe.Func, opts Options, more ...map[string]any) (*searchResult, error) {
 	// A function with no parameters (cJSON_GetErrorPtr) has no generators,
 	// and one without constants no extras: both are empty arrays for the
 	// search, not JSON null.
@@ -1467,11 +1512,18 @@ func search(leanDir, key string, fn llvmfe.Func, opts Options) (*searchResult, e
 	if len(opts.Strs) > 0 {
 		spec["strs"] = opts.Strs
 	}
+	name := key + "_" + fn.Name
+	for _, m := range more {
+		for k, v := range m {
+			spec[k] = v
+		}
+		name += "_mutate"
+	}
 	b, err := json.Marshal(spec)
 	if err != nil {
 		return nil, err
 	}
-	specFile := filepath.Join(leanDir, "Search", key+"_"+fn.Name+".json")
+	specFile := filepath.Join(leanDir, "Search", name+".json")
 	if err := os.MkdirAll(filepath.Dir(specFile), 0o755); err != nil {
 		return nil, err
 	}

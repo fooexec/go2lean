@@ -3,6 +3,7 @@ import Std.Data.HashSet
 import LeanHunter.Dialect.GoSSA
 import LeanHunter.Dialect.GoConc
 import LeanHunter.Hang
+import LeanHunter.SSA.Mutate
 
 /-!
 # Counterexample search driver
@@ -1166,31 +1167,49 @@ def spread (xs : List α) (n : Nat) : List α :=
   if xs.length ≤ n || n == 0 then xs
   else (List.range n).filterMap fun i => xs[i * xs.length / n]?
 
+/-- A non-strict comparison's strict form, and a strict one's non-strict
+form: the off-by-one of a bound (#338). -/
+def strictOp : GoSSA.Op → Option GoSSA.Op
+  | .sle => some .slt | .sge => some .sgt | .ule => some .ult | .uge => some .ugt
+  | _ => none
+
+def nonStrictOp : GoSSA.Op → Option GoSSA.Op
+  | .slt => some .sle | .sgt => some .sge | .ult => some .ule | .ugt => some .uge
+  | _ => none
+
 /-- Does the property tell the code under test from its mutants? For each
 mutant (at most `maxMutants`), a random search like `run`'s looks for a
 distinguishing input: one on which the mutant violates the property and
 the original program does not. A property no mutant violates checks
-nothing a one-line change could break (it may be vacuous, or too weak). -/
+nothing a one-line change could break (it may be vacuous, or too weak).
+The mutants that drop a check (a guard dropped, a bound relaxed, #338;
+at most `maxGuards`) are tried after the others and scored on their own:
+whether the property catches a missing check. -/
 def mutate (p : GoSSA.Prog) (prop : Property) (fids : List Nat) (gens : List Gen) (extra : List Nat)
     (seed trials fuel : Nat) (strs : List String := []) (table : TypeTable := #[])
-    (allowNil : Bool := true) (budgetMs : Nat := 0) (maxMutants : Nat := 24) : IO Unit := do
+    (allowNil : Bool := true) (budgetMs : Nat := 0) (maxMutants : Nat := 24) (maxGuards : Nat := 8) : IO Unit := do
   let pool := strs.map fun s => s.toUTF8.toList.map (·.toNat)
   let all := mutants p fids
-  let chosen := spread all maxMutants
-  let per := if chosen.isEmpty then 0 else budgetMs / chosen.length
+  let guards := SSA.guardMutants strictOp nonStrictOp mutants.opName p fids
   let (base, _, _, p) := initHeap p extra fuel
+  let chosen : List (Bool × String × GoSSA.Prog) :=
+    (spread all maxMutants).map (fun m => (false, m.desc, m.apply p)) ++
+    (spread guards maxGuards).map (fun m => (true, m.desc, m.apply p))
+  let per := if chosen.isEmpty then 0 else budgetMs / chosen.length
   let mut killed : List Json := []
   let mut survived : List String := []
   let mut tried := 0
+  let mut gKilled : List Json := []
+  let mut gSurvived : List String := []
+  let mut gTried := 0
   let start ← IO.monoMsNow
-  for m in chosen do
+  for (isGuard, desc, pm) in chosen do
     -- The whole budget, not only each mutant's share: a mutant's first
     -- trial runs whatever its share, and one trial can cost more than the
     -- share when the setup is long (eval 7's k042 ran 24 mutants at 256000
     -- fuel for half an hour, #71). The mutants left are not tried.
     if budgetMs > 0 && (← IO.monoMsNow) - start > budgetMs then break
-    tried := tried + 1
-    let pm := m.apply p
+    if isGuard then gTried := gTried + 1 else tried := tried + 1
     let mstart ← IO.monoMsNow
     let mut g := mkStdGen seed
     let mut hit : Option Nat := none
@@ -1218,12 +1237,17 @@ def mutate (p : GoSSA.Prog) (prop : Property) (fids : List Nat) (gens : List Gen
         if !(o0.refutes prop) then
           hit := some trial
           break
-    match hit with
-    | some t => killed := Json.mkObj [("mutant", m.desc), ("trial", t)] :: killed
-    | none => survived := m.desc :: survived
+    match hit, isGuard with
+    | some t, false => killed := Json.mkObj [("mutant", desc), ("trial", t)] :: killed
+    | none, false => survived := desc :: survived
+    | some t, true => gKilled := Json.mkObj [("mutant", desc), ("trial", t)] :: gKilled
+    | none, true => gSurvived := desc :: gSurvived
   IO.println (Json.mkObj [("mutation", true), ("mutants_total", all.length), ("tried", tried),
     ("killed", killed.length), ("killed_by", Json.arr killed.reverse.toArray),
-    ("survived", Json.arr (survived.reverse.map Json.str).toArray)]).compress
+    ("survived", Json.arr (survived.reverse.map Json.str).toArray),
+    ("guards_total", guards.length), ("guards_tried", gTried), ("guards_killed", gKilled.length),
+    ("guards_killed_by", Json.arr gKilled.reverse.toArray),
+    ("guards_survived", Json.arr (gSurvived.reverse.map Json.str).toArray)]).compress
 
 -- Exhaustive engine ---------------------------------------------------------
 

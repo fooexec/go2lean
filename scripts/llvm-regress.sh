@@ -57,18 +57,23 @@ ws = sys.argv[1]
 out = []
 for log in sorted(glob.glob(os.path.join(ws, "*.log"))):
     name = os.path.basename(log)[:-4]
-    fn, seen, kind = None, None, None
+    fn, seen, kind, guard = None, None, None, ""
     def flush():
         if fn is not None:
             # A confirmed finding carries the model's panic kind (#460):
             # the line holds the model's classification, not only the replay's.
             k = f" {kind}" if seen == "confirmed" and kind else ""
-            out.append(f"{seen or 'none'} {name}.{fn}{k}")
+            out.append(f"{seen or 'none'} {name}.{fn}{k}{guard}")
     for line in open(log):
         m = re.match(r"^  (\S+)( \(concurrent\))?$", line.rstrip("\n"))
         if m:
             flush()
-            fn, seen, kind = m.group(1), None, None
+            fn, seen, kind, guard = m.group(1), None, None, ""
+            continue
+        # A spec's score on the mutants that drop a check (#338).
+        m = re.match(r"^    mutation: catches (\d+) of (\d+) missing checks", line)
+        if m and fn is not None:
+            guard = f" guard={m.group(1)}/{m.group(2)}"
             continue
         m = re.match(r"^    (?!conc:)\S+: model (\S+) at ", line)
         if m and fn is not None and kind is None:
