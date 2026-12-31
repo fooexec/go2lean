@@ -230,6 +230,10 @@ inductive SyncOp where
   the C shim's `lht_await`, under its completions and wait queues. It
   reads the word without making an access, and orders nothing by itself. -/
   | await
+  /-- `[]`: the number of the thread that runs it, an `i32` (#398): the C
+  shim's `lht_self`, under its one-CPU model of interrupt and preemption
+  disabling. It orders nothing. -/
+  | self
   deriving Repr, DecidableEq
 
 inductive Term where

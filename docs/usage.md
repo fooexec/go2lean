@@ -1488,6 +1488,33 @@ each keeps of the kernel.
   earlier read, losing a bit another caller set meanwhile. The property
   is that the value written equals a fresh read under the lock; the fix
   re-reads after retaking it (`kernel_split_section_fixed.c`).
+- **Sequence locks** (#398): `seqlock_t` (`read_seqbegin`/
+  `read_seqretry`, `write_seqlock` and its `_bh`, `_irq`, `_irqsave`
+  forms, `read_seqlock_excl`, `read_seqbegin_or_lock`) and `seqcount_t`
+  with the `seqcount_LOCKNAME_t` types (`read_seqcount_begin`/`_retry`,
+  `write_seqcount_begin`/`_end`). The shim keeps the read attempt no
+  writer overlapped, the one whose result the kernel uses: a read section
+  waits for the writers and holds them off, and its retry returns 0, so a
+  reader's plain reads are ordered with the writes instead of reported.
+  Readers do not exclude each other, nor do a bare seqcount's writers,
+  which need their own lock. `kernel_seqlock.c` (two writers, a reader
+  that checks for a torn pair) exhausts; `kernel_seqcount_writers.c`,
+  whose writers skip the lock, races. What a failed attempt does before
+  its retry is not modelled.
+- **Preemption and interrupt disabling** (#398): `preempt_disable`/
+  `enable`, `local_irq_disable`/`enable`/`save`/`restore`,
+  `local_bh_disable`/`enable`, `get_cpu`/`put_cpu`, `irqs_disabled` and
+  the per-CPU accessors (`DEFINE_PER_CPU`, `this_cpu_*`, `per_cpu_ptr`,
+  one instance). By default the model is SMP: these protect nothing
+  against another thread or an interrupt handler, so code that relies on
+  them alone is reported (`kernel_irqoff.c`, confirmed), and the enables
+  are scheduling points. `#define LHT_UP` before the include gives one
+  CPU, the model of per-CPU data: an interrupt-disabled section (also
+  `spin_lock_irq`/`_irqsave`) excludes hard handlers and the other
+  threads' disabled sections, and a preemption-disabled one excludes the
+  other threads' but not a hard handler. Both nest, keyed on `lht_self()`
+  (the running thread's number). `kernel_irqoff_up.c` exhausts;
+  `kernel_preempt_up.c`, preemption only, races with the handler.
 - **RCU's read side**: `rcu_read_lock`/`unlock` (and `_bh`, `_sched`)
   count open sections, `synchronize_rcu` waits until none is open,
   `rcu_dereference` is an acquiring load and then a scheduling point,
@@ -1914,7 +1941,7 @@ clang accepts it, searches only the specs (`leanhunter llvm -specs-only`), and
 writes its report to `out/agent/<key>/report.md`. It needs a build with the
 LLVM tag. `scripts/llvm-regress.sh <ws>` runs every C
 example and compares each function's outcome with
-`testdata/regress/llvm.golden` (a confirmed finding with the model's panic kind, such as `use_after_free`), as CI's `llvm` job does (CI splits the examples over two jobs; `LLVM_SHARD=i/n` runs the `i`-th of `n` parts and checks only their lines, #495). The first build of `lean-llvm/` fetches VeIR and
+`testdata/regress/llvm.golden` (a confirmed finding with the model's panic kind, such as `use_after_free`), as CI's `llvm` job does (CI splits the examples over three jobs; `LLVM_SHARD=i/n` runs the `i`-th of `n` parts and checks only their lines, #495). The first build of `lean-llvm/` fetches VeIR and
 compiles the part of it the dialect imports (under two minutes); later runs
 reuse it. What is modelled so far is in
 [docs/design.md §4.4](../docs/design.md).

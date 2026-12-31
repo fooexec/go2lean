@@ -1898,6 +1898,10 @@ func (t *fnState) lhtCall(in llvm.Value, name string) {
 		// lht_await(p, v): wait while *p == v (#487), the shim's
 		// completions and wait queues.
 		sync(".await", t.val(in.Operand(0)), t.val(in.Operand(1)))
+	case "__lht_self":
+		// lht_self(): the running thread's number (#398), for the shim's
+		// one-CPU model of interrupt and preemption disabling.
+		sync(".self")
 	case "__lht_serial":
 		// lht_serial_result(x): a value the linearizability oracle
 		// compares with the serial orders' (#472); the concurrent machine
