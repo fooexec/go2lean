@@ -41,15 +41,18 @@
  *     So is a doorbell or other MMIO write that starts a device in a model
  *     of it: follow it with lht_preempt(), or the device can never run
  *     between the start and the next statement (lost_wakeup.c, #430).
+ *   - Sequence locks and preemption and interrupt disabling (with a
+ *     one-CPU mode, LHT_UP) follow the locks, each with what it keeps of
+ *     the kernel (#398).
  *   - RCU's read side, guard()/scoped_guard(), threaded interrupts,
  *     clock gating, workqueues, devres, completions, wait queues, lists
  *     and the xarray
  *     are at the end of the file, each with what it keeps of the kernel.
  *
  * This is for cut-down models, not for building the kernel: it defines the
- * lock, atomic, RCU, guard, interrupt, clock, workqueue, devres,
- * completion, wait queue, list and xarray types and operations, and
- * nothing else.
+ * lock, seqlock, atomic, preemption, RCU, guard, interrupt, clock,
+ * workqueue, devres, completion, wait queue, list and xarray types and
+ * operations, and nothing else.
  */
 #ifndef LEANHUNTER_LHT_KERNEL_H
 #define LEANHUNTER_LHT_KERNEL_H
@@ -85,6 +88,130 @@ struct mutex {
 #define mutex_lock_interruptible(m) (lht_mutex_lock(&(m)->lht_mu), 0)
 #define mutex_lock_killable(m) (lht_mutex_lock(&(m)->lht_mu), 0)
 
+/* Preemption and interrupt disabling (#398). Without LHT_UP the model is
+ * SMP, as the kernel is in general: preempt_disable(), local_irq_disable()
+ * and their relatives protect nothing against another thread or an
+ * interrupt handler (which may run on another CPU), so code that relies on
+ * them alone is reported; the enables are scheduling points (a pending
+ * interrupt or a preemption happens there). Define LHT_UP before including
+ * this header for one CPU, the model of per-CPU data: every thread and
+ * handler runs on it, so
+ *
+ *   - an interrupt-disabled section (local_irq_disable()/_save(),
+ *     spin_lock_irq()/_irqsave()) excludes the hard handlers lht_irq_fire()
+ *     runs and the other threads' disabled sections, and a hard handler
+ *     runs as one (a handler's own local_irq_save() nests);
+ *   - a preemption-disabled section (preempt_disable(), get_cpu(),
+ *     local_bh_disable()) excludes the other threads' disabled sections,
+ *     but not a hard handler, which interrupts it.
+ *
+ * Both nest, keyed on lht_self(), and an enable that matches no disable is
+ * ignored. A disabled section that sleeps or waits (a mutex, a
+ * synchronize_irq()) can deadlock the model where the kernel would warn
+ * about sleeping in atomic context. Softirqs are not separate: bh-disabled
+ * is preemption-disabled. smp_processor_id() and get_cpu() are 0, and the
+ * per-CPU accessors (DEFINE_PER_CPU, this_cpu_*, per_cpu_ptr) name the one
+ * instance, which on SMP is shared by every thread: a per-CPU model wants
+ * LHT_UP.
+ */
+#define smp_processor_id() 0
+#define raw_smp_processor_id() 0
+#define DEFINE_PER_CPU(type, name) __typeof__(type) name
+#define DEFINE_STATIC_PER_CPU(type, name) static __typeof__(type) name
+#define DECLARE_PER_CPU(type, name) extern __typeof__(type) name
+#define this_cpu_ptr(p) (p)
+#define raw_cpu_ptr(p) (p)
+#define per_cpu_ptr(p, cpu) ((void)(cpu), (p))
+#define per_cpu(var, cpu) (*((void)(cpu), &(var)))
+#define this_cpu_read(var) (var)
+#define __this_cpu_read(var) (var)
+#define this_cpu_write(var, v) ((var) = (v))
+#define __this_cpu_write(var, v) ((var) = (v))
+#define this_cpu_add(var, v) ((var) += (v))
+#define __this_cpu_add(var, v) ((var) += (v))
+#define this_cpu_inc(var) ((var)++)
+#define __this_cpu_inc(var) ((var)++)
+#define this_cpu_dec(var) ((var)--)
+#define __this_cpu_dec(var) ((var)--)
+#ifdef LHT_UP
+/* A disabled section of one kind: who holds it (lht_self() + 1, 0 for
+ * none) and how deep. Only the holder touches depth. */
+struct __lht_cpu_section {
+  struct mutex mu;
+  int owner;
+  int depth;
+};
+static struct __lht_cpu_section __lht_irqoff = { LHT_MUTEX_INITIALIZER, 0, 0 };
+static struct __lht_cpu_section __lht_nopreempt = { LHT_MUTEX_INITIALIZER, 0, 0 };
+static inline bool __lht_cpu_held(struct __lht_cpu_section *c) {
+  return lht_atomic_load(&c->owner) == lht_self() + 1;
+}
+static inline void __lht_cpu_enter(struct __lht_cpu_section *c) {
+  int me = lht_self() + 1;
+  if (lht_atomic_load(&c->owner) == me) {
+    c->depth++;
+    return;
+  }
+  mutex_lock(&c->mu);
+  lht_atomic_store(&c->owner, me);
+  c->depth = 1;
+}
+/* Leave one level; true when the section ended. */
+static inline bool __lht_cpu_exit(struct __lht_cpu_section *c) {
+  if (lht_atomic_load(&c->owner) != lht_self() + 1)
+    return false;
+  if (--c->depth > 0)
+    return false;
+  lht_atomic_store(&c->owner, 0);
+  mutex_unlock(&c->mu);
+  return true;
+}
+static inline void preempt_disable(void) {
+  if (!__lht_cpu_held(&__lht_irqoff)) /* a handler, or interrupts off */
+    __lht_cpu_enter(&__lht_nopreempt);
+}
+static inline void preempt_enable(void) {
+  if (__lht_cpu_exit(&__lht_nopreempt))
+    lht_preempt();
+}
+/* Interrupts off: preemption off too, unless already off here. */
+static inline void local_irq_disable(void) {
+  if (__lht_cpu_held(&__lht_irqoff)) {
+    __lht_cpu_enter(&__lht_irqoff);
+    return;
+  }
+  __lht_cpu_enter(&__lht_nopreempt);
+  __lht_cpu_enter(&__lht_irqoff);
+}
+static inline void local_irq_enable(void) {
+  if (__lht_cpu_exit(&__lht_irqoff))
+    preempt_enable();
+}
+static inline bool irqs_disabled(void) { return __lht_cpu_held(&__lht_irqoff); }
+/* The hard-interrupt side, for lht_irq_fire(). */
+static inline void __lht_hardirq_enter(void) { __lht_cpu_enter(&__lht_irqoff); }
+static inline void __lht_hardirq_exit(void) { __lht_cpu_exit(&__lht_irqoff); }
+#else
+#define preempt_disable() ((void)0)
+#define preempt_enable() lht_preempt()
+#define local_irq_disable() ((void)0)
+#define local_irq_enable() lht_preempt()
+#define irqs_disabled() 0
+#define __lht_hardirq_enter() ((void)0)
+#define __lht_hardirq_exit() ((void)0)
+#endif
+#define preempt_enable_no_resched() preempt_enable()
+#define preempt_disable_notrace() preempt_disable()
+#define preempt_enable_notrace() preempt_enable()
+#define migrate_disable() preempt_disable()
+#define migrate_enable() preempt_enable()
+#define get_cpu() (preempt_disable(), 0)
+#define put_cpu() preempt_enable()
+#define local_bh_disable() preempt_disable()
+#define local_bh_enable() preempt_enable()
+#define local_irq_save(flags) ((flags) = 0, local_irq_disable())
+#define local_irq_restore(flags) ((void)(flags), local_irq_enable())
+
 /* Spinning locks. */
 
 typedef struct {
@@ -98,6 +225,23 @@ typedef struct {
 #define spin_unlock(l) lht_mutex_unlock(&(l)->lht_mu)
 #define spin_lock_bh(l) lht_mutex_lock(&(l)->lht_mu)
 #define spin_unlock_bh(l) lht_mutex_unlock(&(l)->lht_mu)
+#ifdef LHT_UP
+/* One CPU (#398): the interrupt-disabling forms disable interrupts too. */
+#define spin_lock_irq(l) (local_irq_disable(), lht_mutex_lock(&(l)->lht_mu))
+#define spin_unlock_irq(l) (lht_mutex_unlock(&(l)->lht_mu), local_irq_enable())
+#define spin_lock_irqsave(l, flags) \
+  do {                              \
+    (flags) = 0;                    \
+    local_irq_disable();            \
+    lht_mutex_lock(&(l)->lht_mu);   \
+  } while (0)
+#define spin_unlock_irqrestore(l, flags) \
+  do {                                   \
+    (void)(flags);                       \
+    lht_mutex_unlock(&(l)->lht_mu);      \
+    local_irq_enable();                  \
+  } while (0)
+#else
 #define spin_lock_irq(l) lht_mutex_lock(&(l)->lht_mu)
 #define spin_unlock_irq(l) lht_mutex_unlock(&(l)->lht_mu)
 #define spin_lock_irqsave(l, flags) \
@@ -110,6 +254,7 @@ typedef struct {
     (void)(flags);                       \
     lht_mutex_unlock(&(l)->lht_mu);      \
   } while (0)
+#endif
 #define raw_spin_lock(l) spin_lock(l)
 #define raw_spin_unlock(l) spin_unlock(l)
 #define raw_spin_lock_irqsave(l, flags) spin_lock_irqsave(l, flags)
@@ -144,6 +289,146 @@ struct semaphore {
 #define sema_init(s, n) lht_mutex_init(&(s)->lht_mu)
 #define down(s) lht_mutex_lock(&(s)->lht_mu)
 #define up(s) lht_mutex_unlock(&(s)->lht_mu)
+
+/* Sequence locks (#398). A seqlock reader does not lock: it reads, and
+ * read_seqretry() makes it start over when a writer ran meanwhile, so only
+ * an attempt that no writer overlapped counts. The shim keeps that
+ * attempt alone: a read section (read_seqbegin() to read_seqretry(),
+ * read_seqcount_begin() to read_seqcount_retry()) waits while a writer is
+ * inside its section and holds writers off until it ends, the retry
+ * returns 0, and the loop runs once. A reader's plain reads are therefore
+ * ordered with the writes, as the retry check makes them in the kernel,
+ * and what it computes is what a successful attempt computes. Readers do
+ * not exclude each other, and a seqcount_t's writers do not exclude each
+ * other either: the kernel requires their own lock (seqlock_t's, or the
+ * one a seqcount_LOCKNAME_t names), and two writers that skip it race, as
+ * the model reports. Not modelled: what a failed attempt does before its
+ * retry (a pointer it follows into freed memory), a reader that spins
+ * because it interrupted a writer on its own CPU, and a write section
+ * entered from inside a read section of the same lock (the model
+ * deadlocks).
+ */
+typedef struct {
+  int lht_seq;     /* the sequence, even outside write sections */
+  int lht_readers; /* read sections open */
+  int lht_writers; /* write sections open */
+  struct mutex lht_mu;
+} seqcount_t;
+typedef seqcount_t seqcount_spinlock_t, seqcount_raw_spinlock_t, seqcount_rwlock_t, seqcount_mutex_t,
+    seqcount_ww_mutex_t, seqcount_latch_t;
+#define SEQCNT_ZERO(name) { 0, 0, 0, LHT_MUTEX_INITIALIZER }
+#define SEQCNT_SPINLOCK_ZERO(name, lock) SEQCNT_ZERO(name)
+#define SEQCNT_RAW_SPINLOCK_ZERO(name, lock) SEQCNT_ZERO(name)
+#define SEQCNT_MUTEX_ZERO(name, lock) SEQCNT_ZERO(name)
+static inline void seqcount_init(seqcount_t *s) {
+  mutex_init(&s->lht_mu);
+  s->lht_seq = s->lht_readers = s->lht_writers = 0;
+}
+#define seqcount_spinlock_init(s, lock) seqcount_init(s)
+#define seqcount_raw_spinlock_init(s, lock) seqcount_init(s)
+#define seqcount_rwlock_init(s, lock) seqcount_init(s)
+#define seqcount_mutex_init(s, lock) seqcount_init(s)
+#define seqcount_ww_mutex_init(s, lock) seqcount_init(s)
+static inline unsigned __lht_seq_read_begin(seqcount_t *s) {
+  for (;;) {
+    int w;
+    mutex_lock(&s->lht_mu);
+    w = lht_atomic_load(&s->lht_writers);
+    if (w == 0) {
+      lht_atomic_store(&s->lht_readers, lht_atomic_load(&s->lht_readers) + 1);
+      mutex_unlock(&s->lht_mu);
+      return (unsigned)lht_atomic_load(&s->lht_seq);
+    }
+    mutex_unlock(&s->lht_mu);
+    lht_await(&s->lht_writers, w);
+  }
+}
+static inline int __lht_seq_read_retry(seqcount_t *s, unsigned start) {
+  (void)start;
+  mutex_lock(&s->lht_mu);
+  lht_atomic_store(&s->lht_readers, lht_atomic_load(&s->lht_readers) - 1);
+  mutex_unlock(&s->lht_mu);
+  return 0;
+}
+static inline void __lht_seq_write_begin(seqcount_t *s) {
+  for (;;) {
+    int r;
+    mutex_lock(&s->lht_mu);
+    r = lht_atomic_load(&s->lht_readers);
+    if (r == 0) {
+      lht_atomic_store(&s->lht_writers, lht_atomic_load(&s->lht_writers) + 1);
+      lht_atomic_store(&s->lht_seq, lht_atomic_load(&s->lht_seq) + 1);
+      mutex_unlock(&s->lht_mu);
+      return;
+    }
+    mutex_unlock(&s->lht_mu);
+    lht_await(&s->lht_readers, r);
+  }
+}
+static inline void __lht_seq_write_end(seqcount_t *s) {
+  mutex_lock(&s->lht_mu);
+  lht_atomic_store(&s->lht_seq, lht_atomic_load(&s->lht_seq) + 1);
+  lht_atomic_store(&s->lht_writers, lht_atomic_load(&s->lht_writers) - 1);
+  mutex_unlock(&s->lht_mu);
+}
+#define read_seqcount_begin(s) __lht_seq_read_begin(s)
+#define raw_read_seqcount_begin(s) __lht_seq_read_begin(s)
+#define __read_seqcount_begin(s) __lht_seq_read_begin(s)
+#define read_seqcount_retry(s, start) __lht_seq_read_retry((s), (start))
+#define __read_seqcount_retry(s, start) __lht_seq_read_retry((s), (start))
+#define write_seqcount_begin(s) __lht_seq_write_begin(s)
+#define raw_write_seqcount_begin(s) __lht_seq_write_begin(s)
+#define write_seqcount_begin_nested(s, sub) __lht_seq_write_begin(s)
+#define write_seqcount_end(s) __lht_seq_write_end(s)
+#define raw_write_seqcount_end(s) __lht_seq_write_end(s)
+
+typedef struct {
+  seqcount_t seqcount;
+  spinlock_t lock;
+} seqlock_t;
+#define __SEQLOCK_UNLOCKED(name) { SEQCNT_ZERO(name), LHT_MUTEX_INITIALIZER }
+#define DEFINE_SEQLOCK(name) seqlock_t name = __SEQLOCK_UNLOCKED(name)
+#define seqlock_init(sl) (seqcount_init(&(sl)->seqcount), spin_lock_init(&(sl)->lock))
+#define read_seqbegin(sl) __lht_seq_read_begin(&(sl)->seqcount)
+#define read_seqretry(sl, start) __lht_seq_read_retry(&(sl)->seqcount, (start))
+#define write_seqlock(sl) (spin_lock(&(sl)->lock), __lht_seq_write_begin(&(sl)->seqcount))
+#define write_sequnlock(sl) (__lht_seq_write_end(&(sl)->seqcount), spin_unlock(&(sl)->lock))
+#define write_seqlock_bh(sl) (spin_lock_bh(&(sl)->lock), __lht_seq_write_begin(&(sl)->seqcount))
+#define write_sequnlock_bh(sl) (__lht_seq_write_end(&(sl)->seqcount), spin_unlock_bh(&(sl)->lock))
+#define write_seqlock_irq(sl) (spin_lock_irq(&(sl)->lock), __lht_seq_write_begin(&(sl)->seqcount))
+#define write_sequnlock_irq(sl) (__lht_seq_write_end(&(sl)->seqcount), spin_unlock_irq(&(sl)->lock))
+#define write_seqlock_irqsave(sl, flags)          \
+  do {                                            \
+    spin_lock_irqsave(&(sl)->lock, flags);        \
+    __lht_seq_write_begin(&(sl)->seqcount);       \
+  } while (0)
+#define write_sequnlock_irqrestore(sl, flags)     \
+  do {                                            \
+    __lht_seq_write_end(&(sl)->seqcount);         \
+    spin_unlock_irqrestore(&(sl)->lock, flags);   \
+  } while (0)
+/* Locking readers: the writers' lock. */
+#define read_seqlock_excl(sl) spin_lock(&(sl)->lock)
+#define read_sequnlock_excl(sl) spin_unlock(&(sl)->lock)
+#define read_seqlock_excl_bh(sl) spin_lock_bh(&(sl)->lock)
+#define read_sequnlock_excl_bh(sl) spin_unlock_bh(&(sl)->lock)
+#define read_seqlock_excl_irq(sl) spin_lock_irq(&(sl)->lock)
+#define read_sequnlock_excl_irq(sl) spin_unlock_irq(&(sl)->lock)
+#define read_seqlock_excl_irqsave(sl, flags) spin_lock_irqsave(&(sl)->lock, flags)
+#define read_sequnlock_excl_irqrestore(sl, flags) spin_unlock_irqrestore(&(sl)->lock, flags)
+/* The lockless attempt first (an even seq), the locked one after a failed
+ * one (odd); here the first never fails. */
+static inline void read_seqbegin_or_lock(seqlock_t *sl, int *seq) {
+  if (!(*seq & 1))
+    *seq = (int)read_seqbegin(sl);
+  else
+    read_seqlock_excl(sl);
+}
+static inline int need_seqretry(seqlock_t *sl, int seq) { return !(seq & 1) && read_seqretry(sl, (unsigned)seq); }
+static inline void done_seqretry(seqlock_t *sl, int seq) {
+  if (seq & 1)
+    read_sequnlock_excl(sl);
+}
 
 /* Atomics. */
 
@@ -589,9 +874,11 @@ static inline void free_irq(unsigned irq, void *dev_id) {
 static inline void lht_irq_fire(unsigned irq) {
   struct __lht_irq_line *l = &__lht_irqs[irq % LHT_NR_IRQS];
   int i, wake[LHT_IRQ_ACTIONS] = { 0 };
+  __lht_hardirq_enter(); /* LHT_UP: interrupts are off in a hard handler */
   mutex_lock(&l->hard);
   if (lht_atomic_load(&l->depth) > 0) {
     mutex_unlock(&l->hard);
+    __lht_hardirq_exit();
     return;
   }
   for (i = 0; i < LHT_IRQ_ACTIONS; i++) {
@@ -606,6 +893,7 @@ static inline void lht_irq_fire(unsigned irq) {
       mutex_lock(&l->act[i].thread);
   if (!l->oneshot)
     mutex_unlock(&l->hard);
+  __lht_hardirq_exit(); /* threaded handlers run with interrupts on */
   for (i = 0; i < LHT_IRQ_ACTIONS; i++)
     if (wake[i]) {
       l->act[i].thread_fn((int)irq, l->act[i].dev_id);

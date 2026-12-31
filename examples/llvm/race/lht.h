@@ -29,6 +29,12 @@
  * atomic) to be ordered after the writer; a wait that nothing can end is
  * a deadlock.
  *
+ * lht_self() is the running thread's number (#398), a scheduling point
+ * like the other thread operations: what lht_kernel.h's one-CPU mode
+ * (LHT_UP) keys its interrupt- and preemption-disabled sections on, so
+ * that they nest. Nothing but equality between two numbers means
+ * anything.
+ *
  * lht_serial_result(x) names a value for the linearizability oracle
  * (#472): what a thread's entry point returns or observes, and in main,
  * after the joins, the state it reads. The search runs the threads one at
@@ -446,6 +452,20 @@ static inline void __lht_await(int *p, int v) {
     sched_yield();
 }
 
+/* lht_self() (#398): the thread's number, the schedule's when one drives
+ * the run (main is 0), else one handed out on first use. A thread
+ * operation, as in the model. */
+static inline int __lht_self(void) {
+  static int next;
+  static __thread int mine;
+  __lht_op();
+  if (__lht_sched_on())
+    return __lht_me;
+  if (!mine)
+    mine = __atomic_add_fetch(&next, 1, __ATOMIC_SEQ_CST);
+  return mine;
+}
+
 /* The linearizability marker (#472): values by thread, checked at exit
  * against LHT_SERIAL on a schedule run. Its lock is hidden from TSan, so
  * marking a value orders nothing. */
@@ -528,6 +548,7 @@ void __lht_mutex_unlock(lht_mutex_t *m);
 void __lht_fence(void);
 void __lht_yield(void);
 void __lht_await(int *p, int v);
+int __lht_self(void);
 void __lht_serial(long long v);
 int32_t __lht_atomic_load4(const void *p);
 int64_t __lht_atomic_load8(const void *p);
@@ -555,6 +576,7 @@ void __lht_atomic_store8(void *p, int64_t v);
 #define lht_fence() __lht_fence()
 #define lht_preempt() __lht_yield()
 #define lht_await(p, v) __lht_await((p), (v))
+#define lht_self() __lht_self()
 #define lht_serial_result(x) __lht_serial((long long)(x))
 
 #ifdef LHT_REPLAY

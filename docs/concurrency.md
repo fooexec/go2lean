@@ -463,7 +463,9 @@ load and store. It differs from the Go machine above where C does:
   `yield` is a scheduling point that orders nothing; `await p v` (the
   shim's `lht_await`, #487) blocks while the 32-bit word at `p` holds `v`,
   reading it without an access and ordering nothing, under `lht_kernel.h`'s
-  completions and wait queues. A thread that ends
+  completions and wait queues; `self` (the shim's `lht_self`, #398) gives
+  the running thread's number and orders nothing, so that `LHT_UP`'s
+  interrupt- and preemption-disabled sections nest. A thread that ends
   holding a mutex leaves it held, so the others block and the run ends as
   a deadlock. An atomic store releases, an atomic load acquires, and two
   atomic accesses never race.

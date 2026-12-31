@@ -47,6 +47,8 @@ confirmed kernel_guard.main
 confirmed kernel_hrtimer.main
 exhausted kernel_irq.main
 confirmed kernel_irq_nosync.main
+confirmed kernel_irqoff.main
+exhausted kernel_irqoff_up.main
 confirmed kernel_late_store.main
 confirmed kernel_list_unlinked.main
 exhausted kernel_list_unlinked_fixed.main
@@ -55,9 +57,12 @@ exhausted kernel_ordered_wq.main
 confirmed kernel_poll_wait.main
 exhausted kernel_poll_wait_fixed.main
 confirmed kernel_preempt.main
+confirmed kernel_preempt_up.main
 exhausted kernel_rcu.main
 confirmed kernel_rcu_early_free.main
 confirmed kernel_saa6588.main
+confirmed kernel_seqcount_writers.main
+exhausted kernel_seqlock.main
 confirmed kernel_sleep_window.main
 exhausted kernel_sleep_window_fixed.main
 exhausted kernel_spin.main

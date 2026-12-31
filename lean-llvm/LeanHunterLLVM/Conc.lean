@@ -244,7 +244,7 @@ def fire (heap : Heap Val) (gs : Array Gor) (i : Nat) : Fire :=
   | none =>
   match gs[i]? >>= pendingSync with
   | some (.lock, _) | some (.unlock, _) | some (.threadJoin, _) | some (.yield, _)
-  | some (.await, _) =>
+  | some (.await, _) | some (.self, _) =>
     .done gs heap
   | _ => .panic .modelStuck heap
 
@@ -305,7 +305,7 @@ def movable (s : HState Val) (th : Threads) (gs : Array Gor) : List Nat :=
 /-- The location a fired operation synchronises on: its first argument. -/
 def syncObj (g : Gor) : Option (Nat × List Nat) :=
   match pendingSync g with
-  | some (.yield, _) | some (.await, _) => none
+  | some (.yield, _) | some (.await, _) | some (.self, _) => none
   | some (_, a :: _) => locKeyOf a
   | _ => none
 
@@ -595,7 +595,11 @@ def stepGor (p : Prog) (h : Havoc Val) (th : Threads) (gs : Array Gor) (i : Nat)
                   | some k => { s with conc.mutex := s.conc.mutex.erase k }
                   | none => s
                 | _ => s
-              (.ok (gs.modify i (complete · .unit), th), s)
+              -- `self` (#398) gives the thread's number; the others no value.
+              let r := match pend with
+                | some (.self, _) => intV 32 i
+                | _ => .unit
+              (.ok (gs.modify i (complete · r), th), s)
             | .blocked heap => (.error .modelStuck, { s with heap })
             | .panic k heap =>
               let op := match pend with
