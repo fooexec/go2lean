@@ -1941,7 +1941,7 @@ clang accepts it, searches only the specs (`leanhunter llvm -specs-only`), and
 writes its report to `out/agent/<key>/report.md`. It needs a build with the
 LLVM tag. `scripts/llvm-regress.sh <ws>` runs every C
 example and compares each function's outcome with
-`testdata/regress/llvm.golden` (a confirmed finding with the model's panic kind, such as `use_after_free`), as CI's `llvm` job does (CI splits the examples over two jobs; `LLVM_SHARD=i/n` runs the `i`-th of `n` parts and checks only their lines, #495). The first build of `lean-llvm/` fetches VeIR and
+`testdata/regress/llvm.golden` (a confirmed finding with the model's panic kind, such as `use_after_free`), as CI's `llvm` job does (CI splits the examples over three jobs; `LLVM_SHARD=i/n` runs the `i`-th of `n` parts and checks only their lines, #495). The first build of `lean-llvm/` fetches VeIR and
 compiles the part of it the dialect imports (under two minutes); later runs
 reuse it. What is modelled so far is in
 [docs/design.md §4.4](../docs/design.md).
