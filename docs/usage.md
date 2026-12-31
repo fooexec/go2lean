@@ -360,7 +360,10 @@ inputs) is kept in `<workspace>/agent-guidance.md`, next to the run's other
 output, so an evaluation can quote it without rerunning `propose`.
 A spec of the agent's that held but fails under fewer than half of the
 mutants of the code under test is listed in the run's summary under "weak
-specs".
+specs". The mutants that drop a check, a guard that returns early dropped
+or its bound relaxed by one, are scored apart (#338): the note reads
+"k of n mutants fail the spec; catches m of g missing checks", and the
+regression golden shows both (`mut=4/4 guard=1/2`).
 
 `leanhunter calibrate` checks a spec written for a candidate drafted from a
 fix (#315 P3): it must be violated before the fix and hold after it. A
@@ -1972,6 +1975,30 @@ when the spec returns 0, which confirms it (`examples/llvm/spec.c`). A spec
 says how the code is meant to be called, so it avoids the inputs that the
 direct search of a function has to guess: `format_u8(n, out)` searched on
 its own gets a one-byte `out` and overflows it, which the spec never does.
+
+A spec that held (and, with `-fuzz`, that the fuzzer did not crash) is then
+asked whether it catches a missing check (#338).
+Each guard of the code it calls that leaves a function early (an error
+`return`, a bound check) is dropped, and its comparison relaxed by one
+(`n >= MAX` → `n > MAX`, `i < len` → `i <= len`); a mutant is caught when
+an input makes it violate the spec (undefined behaviour, or a 0) and the
+code itself holds on that input. The score is printed under the spec,
+with the checks it misses (`-mutate=false` skips it):
+
+```
+  spec_decode_in_bounds
+    no UB in 2000 trials (0 stuck, 0 out of fuel); exhaustive: no UB on all 40 inputs
+    mutation: catches 4 of 5 missing checks (a guard dropped, a bound relaxed)
+      survives: decode block 4 (examples/llvm/guard_mutants.c:27): guard dropped
+```
+
+In `examples/llvm/guard_mutants.c` the spec catches the array bound of a
+decoder dropped or relaxed (CVE-2026-37457's shape) and the loop's bound
+on the buffer dropped or relaxed, and not the end-of-list guard dropped,
+whose absence only reads further within the buffer. A loop's own
+condition counts as a guard; it is dropped only when the loop has another
+way out. The score goes to `mutations/<property>.json` and to the
+regression golden (`guard=4/5`).
 
 `leanhunter agent` writes such specs when its target is a C file:
 

@@ -23,10 +23,11 @@ exhausted exported_helper.main
 confirmed float.scaled index_out_of_range
 exhausted float.scaled_ok
 confirmed float.bucket index_out_of_range
-exhausted float.spec_number
+exhausted float.spec_number guard=0/1
 confirmed float.spec_halve explicit
 confirmed fuzz.weight_of index_out_of_range
 fuzzed fuzz.weight_of_ok
+exhausted guard_mutants.spec_decode_in_bounds guard=4/5
 confirmed heap.uaf use_after_free
 confirmed heap.dfree double_free
 exhausted heap.grow
@@ -89,7 +90,7 @@ confirmed llvm.format_u8 index_out_of_range
 exhausted llvm.parse_u8
 exhausted llvm.clamp
 confirmed llvm.spec_round_trip explicit
-exhausted llvm.spec_clamp
+exhausted llvm.spec_clamp guard=1/1
 confirmed lock_after_free.main
 exhausted lockdom_falsepos.main
 exhausted long_tail.main
@@ -97,7 +98,7 @@ confirmed lost_update.main
 confirmed lost_wakeup.main
 exhausted lost_wakeup_fixed.main
 confirmed main_check.main explicit
-exhausted multi.spec_parse
+exhausted multi.spec_parse guard=2/2
 confirmed multi.spec_parse_bad
 confirmed narrow_window.main
 confirmed null_arith.ack undefined_behavior

@@ -177,14 +177,21 @@ func (w Workspace) HuntRecord(propID string) *HuntRecord {
 // MutationResult is what the mutation engine found for a property that
 // held: of the mutants of the code under test it tried (a branch negated,
 // a comparison or + / - swapped), which ones some input told apart from
-// the original (the property failed on the mutant only).
+// the original (the property failed on the mutant only). The Guards
+// fields score, apart, the mutants that drop a check (#338): a guard that
+// leaves the function early dropped, or its bound relaxed by one.
 type MutationResult struct {
-	Property string       `json:"property"`
-	Total    int          `json:"mutants_total"`
-	Tried    int          `json:"tried"`
-	Killed   int          `json:"killed"`
-	KilledBy []MutantKill `json:"killed_by,omitempty"`
-	Survived []string     `json:"survived,omitempty"`
+	Property       string       `json:"property"`
+	Total          int          `json:"mutants_total"`
+	Tried          int          `json:"tried"`
+	Killed         int          `json:"killed"`
+	KilledBy       []MutantKill `json:"killed_by,omitempty"`
+	Survived       []string     `json:"survived,omitempty"`
+	GuardsTotal    int          `json:"guards_total,omitempty"`
+	GuardsTried    int          `json:"guards_tried,omitempty"`
+	GuardsKilled   int          `json:"guards_killed,omitempty"`
+	GuardsKilledBy []MutantKill `json:"guards_killed_by,omitempty"`
+	GuardsSurvived []string     `json:"guards_survived,omitempty"`
 }
 
 // MutantKill names a mutant and the trial that told it apart.

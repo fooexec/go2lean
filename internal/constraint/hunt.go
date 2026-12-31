@@ -163,6 +163,13 @@ type searchResult struct {
 	Killed       int                   `json:"killed"`
 	KilledBy     []contract.MutantKill `json:"killed_by"`
 	Survived     []string              `json:"survived"`
+	// The mutants that drop a check (#338): a guard dropped, a bound
+	// relaxed.
+	GuardsTotal    int                   `json:"guards_total"`
+	GuardsTried    int                   `json:"guards_tried"`
+	GuardsKilled   int                   `json:"guards_killed"`
+	GuardsKilledBy []contract.MutantKill `json:"guards_killed_by"`
+	GuardsSurvived []string              `json:"guards_survived"`
 }
 
 // gens renders the Search.Gen list for a function's parameters.
@@ -883,17 +890,29 @@ func mutationCheck(ws contract.Workspace, leanDir string, report *contract.Model
 	if err != nil {
 		return "", err
 	}
-	if !res.Mutation || res.Tried == 0 {
+	if !res.Mutation || res.Tried+res.GuardsTried == 0 {
 		return "", nil
 	}
 	if err := ws.WriteMutation(&contract.MutationResult{Property: prop.ID, Total: res.MutantsTotal, Tried: res.Tried,
-		Killed: res.Killed, KilledBy: res.KilledBy, Survived: res.Survived}); err != nil {
+		Killed: res.Killed, KilledBy: res.KilledBy, Survived: res.Survived,
+		GuardsTotal: res.GuardsTotal, GuardsTried: res.GuardsTried, GuardsKilled: res.GuardsKilled,
+		GuardsKilledBy: res.GuardsKilledBy, GuardsSurvived: res.GuardsSurvived}); err != nil {
 		return "", err
 	}
-	if res.Killed == 0 {
-		return fmt.Sprintf("mutation: no mutant of the code under test fails the spec (%d tried): it checks nothing a one-line change breaks", res.Tried), nil
+	note := fmt.Sprintf("mutation: %d of %d mutants fail the spec", res.Killed, res.Tried)
+	if res.Killed == 0 && res.GuardsKilled == 0 {
+		note = fmt.Sprintf("mutation: no mutant of the code under test fails the spec (%d tried): it checks nothing a one-line change breaks", res.Tried+res.GuardsTried)
 	}
-	return fmt.Sprintf("mutation: %d of %d mutants fail the spec", res.Killed, res.Tried), nil
+	return note + GuardNote(res.GuardsKilled, res.GuardsTried), nil
+}
+
+// GuardNote is the part of a mutation note about the mutants that drop a
+// check (#338): how many of those tried the spec catches.
+func GuardNote(killed, tried int) string {
+	if tried == 0 {
+		return ""
+	}
+	return fmt.Sprintf("; catches %d of %d missing checks (a guard dropped, a bound relaxed)", killed, tried)
 }
 
 // narrowMark is Search.lean's narrowMark (2^64 + 1): in the literal pool,

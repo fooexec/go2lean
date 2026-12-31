@@ -596,6 +596,28 @@ This follows the "distinguishing mutant" rule of Theorem's OSS Verify
 fuzz-target guidelines (a property no change can make fail checks
 nothing). Not mutated yet: constants, stores, calls.
 
+**Missing-check mutants** (#338, 2026-12-31). The CVEs a spec is calibrated
+against are mostly a check missing or off by one, which the operator
+mutants above only approximate (a negated branch also breaks the good
+path). `LeanHunter.SSA.Mutate`, shared by the Go and C lines, finds the
+guards of the code under test: a conditional branch one of whose sides
+reaches a `ret` or a panic through jumps and calls and the other not (a
+loop's own condition included). Each gives a *drop* mutant (the branch
+always takes the side that goes on; only when the function can still
+leave from there, so a loop is not made endless) and, when the comparison it tests is defined in its
+block (directly, or under the C line's `cond`), a *relax* mutant that
+lets one more value through: a guard that leaves on true has its
+non-strict comparison made strict (`n >= max` → `n > max`, the
+CVE-2026-37457 bug), one that leaves on false its strict comparison made
+non-strict. The opposite swap makes a guard stricter and drops nothing,
+so it is not tried. The Go engine tries at most 8 of them after the 24
+operator mutants and reports them apart (`guards_*` in
+`mutations/<property>.json`); the C line (`mutateSpec` in
+`LeanHunterLLVM.Search`) runs them for each spec function that held, on
+the code it calls, with the spec's trials (at most 2000), counting a
+mutant caught when an input violates the spec on it and holds on the
+original.
+
 **Specs as Go fuzz targets** (`leanhunter fuzz`, `internal/fuzzexport`;
 since 2026-10-23). The semver blind run showed Go's own fuzzer finding,
 in seconds, violations of the agent's specs the model could not reach:

@@ -10,8 +10,8 @@ exhausted alias_swap_nopanic
 exhausted builder_join_nohang
 confirmed builder_join_nopanic
 exhausted builder_parse_nopanic
-exhausted mut=0/4 builder_parse_specparseemptyfails
-exhausted mut=0/4 builder_parse_specparseerrzero
+exhausted mut=0/4 guard=0/1 builder_parse_specparseemptyfails
+exhausted mut=0/4 guard=0/1 builder_parse_specparseerrzero
 exhausted builder_tag_nopanic
 exhausted builder_tag_spectaglen
 confirmed builder_third_nopanic
@@ -30,13 +30,13 @@ confirmed closures_anyof_nopanic
 exhausted closures_hasabove_nopanic
 exhausted mut=1/1 closures_hasabove_spechasabove
 exhausted closures_hasneg_nopanic
-exhausted mut=4/5 closures_hasneg_spechasneg
+exhausted mut=4/5 guard=1/3 closures_hasneg_spechasneg
 exhausted closures_last_nohang
 confirmed closures_last_nopanic
 exhausted closures_negative_nopanic
 exhausted closures_total_nohang
 exhausted closures_total_nopanic
-exhausted mut=3/4 closures_total_spectotal
+exhausted mut=3/4 guard=0/1 closures_total_spectotal
 exhausted conc_addbefore_nopanic
 confirmed conc_addinside_nopanic
 confirmed conc_addmore_nopanic
@@ -122,7 +122,7 @@ exhausted fuzzed_decode_nohang
 exhausted fuzzed_decode_nopanic
 exhausted fuzzed_encode_nohang
 exhausted fuzzed_encode_nopanic
-exhausted mut=7/24 fuzzed_leanhunterfuzz_fuzzdecodeshort_sequence
+exhausted mut=7/24 guard=2/6 fuzzed_leanhunterfuzz_fuzzdecodeshort_sequence
 confirmed fuzzed_leanhunterfuzz_fuzzroundtrip_sequence
 confirmed globals_at_nopanic
 exhausted globals_blank_nopanic
@@ -147,14 +147,14 @@ none mut=0/2 httpreq_build_specbuildrejectsnontokenmethod
 exhausted iface_area_nopanic
 exhausted mut=2/2 iface_area_specareadispatch
 exhausted iface_count_nopanic
-exhausted mut=5/8 iface_count_speccountone
+exhausted mut=5/8 guard=0/1 iface_count_speccountone
 confirmed iface_mixed_nopanic
 exhausted iface_name_nopanic
-exhausted mut=4/5 iface_name_specnameomitted
+exhausted mut=4/5 guard=0/1 iface_name_specnameomitted
 exhausted iface_omitted_nopanic
 exhausted iface_opt_iszero_nopanic
 exhausted iface_pipe_keep_nopanic
-exhausted mut=0/5 iface_pipe_keep_specpipekeepunfiltered
+exhausted mut=0/5 guard=0/2 iface_pipe_keep_specpipekeepunfiltered
 exhausted iface_queue_ints_nohang
 exhausted iface_queue_ints_nopanic
 exhausted iface_queue_push_nopanic
@@ -166,7 +166,7 @@ confirmed iface_ratio_nopanic
 exhausted iface_rect_area_nopanic
 confirmed iface_restart_nopanic
 exhausted iface_set_nopanic
-exhausted mut=1/4 iface_set_specsetnonnil
+exhausted mut=1/4 guard=0/1 iface_set_specsetnonnil
 exhausted iface_sq_area_nopanic
 confirmed iface_unwrap_nopanic
 exhausted initcells_addhandlersinturn_nopanic
@@ -211,7 +211,7 @@ confirmed jsonc_quote_specquoteplain
 exhausted jsonc_reload_nopanic
 confirmed jsonc_reload_specreloadkeeps
 none jsonc_roundtrip_nopanic
-none mut=4/4 jsonc_roundtrip_specroundtripkeeps
+none mut=4/4 guard=0/1 jsonc_roundtrip_specroundtripkeeps
 exhausted list_len_nohang
 exhausted list_len_nopanic
 exhausted list_sum_nohang
@@ -219,12 +219,12 @@ exhausted list_sum_nopanic
 confirmed list_sum_specsumsingleton
 exhausted loops_bubblesort_nohang
 exhausted loops_bubblesort_nopanic
-exhausted mut=4/13 loops_bubblesort_specbubblesortsorted
+exhausted mut=4/13 guard=0/1 loops_bubblesort_specbubblesortsorted
 exhausted loops_clamp_nopanic
-exhausted mut=4/4 loops_clamp_specclamp
+exhausted mut=4/4 guard=1/1 loops_clamp_specclamp
 none loops_clampall_nohang
 none loops_clampall_nopanic
-none mut=6/7 loops_clampall_specclampall
+none mut=6/7 guard=1/2 loops_clampall_specclampall
 exhausted loops_hasduplicate_nohang
 exhausted loops_hasduplicate_nopanic
 confirmed magic_decode_nopanic
@@ -242,13 +242,13 @@ exhausted maps_sum_nohang
 exhausted maps_sum_nopanic
 exhausted mut=2/8 maps_sum_specsumnonnegative
 exhausted oob_clamp_nopanic
-exhausted mut=4/4 oob_clamp_specclamp
-exhausted mut=2/4 oob_clamp_specclampidempotent
-exhausted mut=4/4 oob_clamp_specclampidentity
+exhausted mut=4/4 guard=1/1 oob_clamp_specclamp
+exhausted mut=2/4 guard=0/1 oob_clamp_specclampidempotent
+exhausted mut=4/4 guard=0/1 oob_clamp_specclampidentity
 exhausted oob_last_nohang
 confirmed oob_last_nopanic
-none mut=0/7 oob_last_speclastempty
-none mut=6/7 oob_last_speclastislast
+none mut=0/7 guard=0/2 oob_last_speclastempty
+none mut=6/7 guard=1/2 oob_last_speclastislast
 confirmed opaque_cache_share_nopanic
 exhausted opaque_describe_nopanic
 confirmed opaque_lookup_nopanic
@@ -309,12 +309,12 @@ exhausted recs_longest_nohang
 confirmed recs_longest_nopanic
 none recs_names_nohang
 none recs_names_nopanic
-none mut=2/3 recs_names_specnames
+none mut=2/3 guard=0/1 recs_names_specnames
 exhausted recs_push_nopanic
 exhausted recs_push_specpush
 none recs_total_nohang
 none recs_total_nopanic
-none mut=3/4 recs_total_spectotal
+none mut=3/4 guard=0/1 recs_total_spectotal
 exhausted refine_digit_nopanic
 confirmed replaydep_dispatcher_close_nopanic
 exhausted replaydep_dispatcher_write_nopanic
@@ -327,7 +327,7 @@ exhausted runes_initials_nohang
 exhausted runes_initials_nopanic
 exhausted runes_reverse_nohang
 exhausted runes_reverse_nopanic
-exhausted mut=0/5 runes_reverse_specreverse
+exhausted mut=0/5 guard=0/1 runes_reverse_specreverse
 exhausted sharedep_hitinturn_nopanic
 confirmed sharedep_hittwice_nopanic
 confirmed sleeps_timeoutfirst_nopanic
@@ -336,7 +336,7 @@ inconclusive sleeps_waitlonger_nopanic
 confirmed sleeps_waitshorter_nopanic
 none stream_converter_finish_nopanic
 none stream_converter_process_nopanic
-exhausted mut=6/14 stream_seqbounded_sequence
+exhausted mut=6/14 guard=1/5 stream_seqbounded_sequence
 confirmed stream_seqcomplete_sequence
 exhausted strloops_countbyte_nohang
 exhausted strloops_countbyte_nopanic
@@ -363,7 +363,7 @@ none udp_recorder_writeto_nopanic
 exhausted udp_repliestosender_nohang
 exhausted udp_repliestosender_nopanic
 exhausted udp_reply_nopanic
-exhausted mut=14/14 udp_seqechorepliestosender_sequence
+exhausted mut=14/14 guard=0/3 udp_seqechorepliestosender_sequence
 confirmed udp_seqstickyrepliestosender_sequence
 exhausted udp_stickyserver_step_newstickyserver_nopanic
 exhausted xpkg_bounded_nopanic

@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import LeanHunterLLVM.Dialect
 import LeanHunterLLVM.Conc
+import LeanHunter.SSA.Mutate
 
 /-!
 # Search over LLVM models
@@ -527,6 +528,63 @@ def search (p : Prog) (globals : List GlobalInit) (sp : Spec) : Json := Id.run d
     ("assumptions", Json.arr (assumed.map Json.str)),
     ("stuck_sites", Json.mkObj (top.map fun (k, n) => (k, Json.num n)))]
 
+-- Mutants that drop a check (#338) ------------------------------------------
+
+/-- A non-strict comparison's strict form, and a strict one's non-strict
+form: the off-by-one of a bound. -/
+def strictPred : IntPred → Option IntPred
+  | .sle => some .slt | .sge => some .sgt | .ule => some .ult | .uge => some .ugt
+  | _ => none
+
+def nonStrictPred : IntPred → Option IntPred
+  | .slt => some .sle | .sgt => some .sge | .ult => some .ule | .ugt => some .uge
+  | _ => none
+
+def mapPred (f : IntPred → Option IntPred) : Op → Option Op
+  | .icmp p => (f p).map .icmp
+  | .icmpPtr p => (f p).map .icmpPtr
+  | _ => none
+
+def opName : Op → String
+  | .icmp p | .icmpPtr p => (toString (repr p)).replace "Veir.Data.LLVM.IntPred." ""
+  | _ => "op"
+
+/-- At most `n` of `xs`, spread evenly over it. -/
+def spread (xs : List α) (n : Nat) : List α :=
+  if xs.length ≤ n || n == 0 then xs
+  else (List.range n).filterMap fun i => xs[i * xs.length / n]?
+
+/-- Does a spec that held catch a missing check? Each mutant of the code
+it calls (not the spec itself) that drops a guard or relaxes its bound
+(at most `maxGuards`) gets the random search's trials: one whose run
+violates the spec (undefined behaviour, or the spec returning 0) while
+the code's own run on the same input holds kills it. -/
+def mutateSpec (p : Prog) (globals : List GlobalInit) (sp : Spec) (maxGuards : Nat) : Json := Id.run do
+  let fids := (callClosure p sp.func).filter (· != sp.func)
+  let guards := guardMutants (mapPred strictPred) (mapPred nonStrictPred) opName p fids
+  let mut killed : Array Json := #[]
+  let mut survived : Array Json := #[]
+  for m in spread guards maxGuards do
+    let pm := m.apply p
+    let mut g := mkStdGen sp.seed
+    let mut hit : Option Nat := none
+    for t in [0:sp.trials] do
+      let (args, g') := genArgs sp.gens g sp.extra sp.strs
+      g := g'
+      match runOnce pm globals sp.func args (sp.seed + t) sp.fuel sp.init sp.spec with
+      | (.ub _, s) =>
+        if clean s then
+          match runOnce p globals sp.func args (sp.seed + t) sp.fuel sp.init sp.spec with
+          | (.holds, _) => hit := some t; break
+          | _ => pure ()
+      | _ => pure ()
+    match hit with
+    | some t => killed := killed.push (Json.mkObj [("mutant", m.desc), ("trial", t)])
+    | none => survived := survived.push (Json.str m.desc)
+  return Json.mkObj [("mutation", true), ("guards_total", guards.length),
+    ("guards_tried", killed.size + survived.size), ("guards_killed", killed.size),
+    ("guards_killed_by", Json.arr killed), ("guards_survived", Json.arr survived)]
+
 partial def tyOfJson (j : Json) : Except String Ty := do
   match ← j.getObjValAs? String "k" with
   | "int" => return .int (← j.getObjValAs? Nat "w")
@@ -1048,6 +1106,10 @@ def driverMain (registry : List (String × Prog × List GlobalInit)) (args : Lis
     IO.println (concSearch p globals sp).compress
     return 0
   let sp ← IO.ofExcept (specOfJson j)
+  if (j.getObjValAs? Bool "mutate").toOption.getD false then
+    let n := (j.getObjValAs? Nat "maxGuards").toOption.getD 8
+    IO.println (mutateSpec p globals sp n).compress
+    return 0
   IO.println (search p globals sp).compress
   return 0
 

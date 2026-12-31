@@ -32,6 +32,8 @@ muts = load("mutations")
 for p in sorted(out):
     m = muts.get(p)
     mut = f" mut={m['killed']}/{m['tried']}" if m else ""
+    if m and m.get("guards_tried"):
+        mut += f" guard={m.get('guards_killed', 0)}/{m['guards_tried']}"
     print(out[p] + mut, p.removeprefix("p_github_com_fooexec_leanhunter_examples_"))
 EOF
 GOLDEN=testdata/regress/examples.golden
