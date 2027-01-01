@@ -177,6 +177,7 @@ func fuzz(ws contract.Workspace, src, key string, fn llvmfe.Func, opts Options) 
 	if out, err := build.CombinedOutput(); err != nil {
 		return &fuzzResult{Skipped: "build failed: " + firstLine(string(out))}, nil
 	}
+	recordBuild(build.Args[1:], "")
 	env := []string{asanOptions, "UBSAN_OPTIONS=print_stacktrace=1"}
 	secs := max(int(d.Seconds()), 1)
 	lim := sandbox.Default
@@ -229,7 +230,7 @@ func fuzz(ws contract.Workspace, src, key string, fn llvmfe.Func, opts Options) 
 		return nil, err
 	}
 	v := &contract.Verdict{Counterexample: cx.ID, PocDir: dir,
-		Evidence: contract.Evidence{Cmd: bin + " " + filepath.Join(dir, "testdata", filepath.Base(name)), Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(rerr)}}
+		Evidence: contract.Evidence{Cmd: bin + " " + filepath.Join(dir, "testdata", filepath.Base(name)), Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(rerr), Env: env}}
 	report := sanitizerReport(rerr)
 	if c := MemClass(rerr); c != "" {
 		v.Observed = map[string]string{"mem_class": c}
@@ -255,7 +256,7 @@ func fuzz(ws contract.Workspace, src, key string, fn llvmfe.Func, opts Options) 
 		v.Diagnosis = &contract.Diagnosis{Reason: "crash_without_sanitizer_report"}
 	}
 	res.Verdict = v
-	return res, ws.WriteVerdict(v)
+	return res, writeVerdict(ws, v)
 }
 
 // fuzzerTimeout is the -timeout the fuzzer runs with.

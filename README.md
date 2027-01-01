@@ -43,7 +43,9 @@ code's language. (The project was called go2lean until 2026-12-28.)
   multi-file library (heap, strings, `ctype`, `strtod`, floats), builds
   inputs from its C types, searches for memory errors and for violations of
   specs written in C, runs libFuzzer where the model's search stops, and
-  replays every finding as a C program under AddressSanitizer. A program
+  replays every finding as a C program under AddressSanitizer (the verdict
+  records the PoC's build, so `llvm -rebuild` can redo it in a fresh
+  checkout). A program
   written against its small threading shim (`examples/llvm/race/lht.h`)
   runs in a concurrent machine whose thread schedules are searched for
   data races, each racing access reported at its C source line from the

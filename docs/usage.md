@@ -966,6 +966,31 @@ are fetched over git). Run from outside the checkout, such as a C
 project's own source tree, with `-leanhunter-root <path>`; `leanhunter agent`
 on a C file takes the same flag.
 
+A verdict records how its PoC was built (#521): `build` lists the clang
+commands in order (a library's objects, then the link), each with its
+directory and output, and every file they read (clang's own dependency
+list, system headers aside, and any object linked but not built here)
+with its SHA-256; `evidence.env` is the run's environment (sanitizer
+options, `LHT_SCHEDULE`). `-rebuild` redoes one replay from that record,
+without the Lean model:
+
+```
+cp -r out out2
+leanhunter llvm -workspace out2 -rebuild cx_llvm_m_abba_sched_conc_s42 -map /src/old=/src/fresh
+```
+
+Each source must still hash as recorded after its path is moved (the
+recorded workspace to `-workspace` by itself, and each `-map OLD=NEW`,
+longest prefix first: a fresh checkout of the project, or of leanhunter
+for its shim headers). The commands run again into
+`out2/rebuild/<id>/` and the binary runs as recorded, a run without a
+schedule repeated (up to 20 times, as the race replay is) until it exits
+as recorded. The new verdict, written over the old one, is confirmed
+when the run exits with the recorded nonzero status, spurious when it
+exits 0, and otherwise inconclusive (`rebuild_source_changed` names the
+files that differ, before anything is built; `rebuild_differs` another
+exit); a verdict that is not confirmed makes the command exit 1.
+
 The model's search is the one that can exhaust a domain. The fuzzer runs
 the real program, so it reaches what the model does not run (here
 `strtol`) and values the search rarely draws (`examples/llvm/fuzz.c`).
