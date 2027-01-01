@@ -269,6 +269,9 @@ type Evidence struct {
 	// PanicSite is the file:line in the target's package where the real
 	// run panicked (the innermost frame there).
 	PanicSite string `json:"panic_site,omitempty"`
+	// Env is the environment the run had beyond the sandbox's own
+	// (sanitizer options, the schedule), so it can be run again (#521).
+	Env []string `json:"env,omitempty"`
 }
 
 // Diagnosis explains a spurious or inconclusive verdict so M1/M2 can act.
@@ -294,6 +297,35 @@ type Verdict struct {
 	// code's real callers.
 	Rank    *Rank             `json:"rank,omitempty"`
 	Builtin *BuiltinReplayRef `json:"builtin,omitempty"`
+	// Build is how the binary the evidence ran was built (the LLVM line,
+	// #521), so the replay can be redone from source elsewhere.
+	Build *Build `json:"build,omitempty"`
+}
+
+// Build records how a PoC binary was built: the commands in order
+// (objects first, then the link), each with the directory it ran in and
+// the file it wrote, and every file they read with its SHA-256.
+// `leanhunter llvm -rebuild` redoes them, with paths moved, in another
+// checkout.
+type Build struct {
+	// Workspace is the workspace's absolute root when the build ran:
+	// paths under it move with the workspace.
+	Workspace string        `json:"workspace"`
+	Steps     []BuildStep   `json:"steps"`
+	Sources   []BuildSource `json:"sources"`
+}
+
+// BuildStep is one compiler command.
+type BuildStep struct {
+	Cmd    []string `json:"cmd"` // argv, the compiler first
+	Dir    string   `json:"dir"`
+	Output string   `json:"output"`
+}
+
+// BuildSource is a file a build read, by absolute path, with its SHA-256.
+type BuildSource struct {
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
 }
 
 // Rank of a confirmed finding: tier 1 (any caller of the API can pass the

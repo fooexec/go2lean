@@ -120,11 +120,14 @@ func (o Options) libObjects(work string, fuzzer bool) ([]string, error) {
 	var objs []string
 	for i, src := range o.Lib {
 		obj := filepath.Join(dir, fmt.Sprintf("%03d_%s.o", i, strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))))
+		args := append(append(append(append([]string{"-O1", "-c"}, replayCFlags...), san...), o.CFlags...), src, "-o", obj)
 		if _, err := os.Stat(obj); err != nil {
-			args := append(append(append(append([]string{"-O1", "-c"}, replayCFlags...), san...), o.CFlags...), src, "-o", obj)
 			if out, err := exec.Command("clang", args...).CombinedOutput(); err != nil {
 				return nil, fmt.Errorf("clang %s: %v\n%s", src, err, firstLine(string(out)))
 			}
+		}
+		if _, ok := builds.Load(obj); !ok {
+			recordBuild(args, "")
 		}
 		objs = append(objs, obj)
 	}
@@ -828,7 +831,7 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 		v.Status = contract.VerdictInconclusive
 		v.Evidence = *failed
 		v.Diagnosis = &contract.Diagnosis{Reason: "poc_build_failed"}
-		return v, ws.WriteVerdict(v)
+		return v, writeVerdict(ws, v)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "schedule.txt"), []byte(schedule+"\n"), 0o644); err != nil {
 		return nil, err
@@ -917,7 +920,7 @@ func replaySchedule(ws contract.Workspace, src string, cx *contract.Counterexamp
 		v.Status = contract.VerdictInconclusive
 		v.Diagnosis = &contract.Diagnosis{Reason: "crash_without_sanitizer_report"}
 	}
-	return v, ws.WriteVerdict(v)
+	return v, writeVerdict(ws, v)
 }
 
 // panicNotLinearizable: a concurrent run whose marked values no serial
@@ -1119,7 +1122,7 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 		v.Status = contract.VerdictInconclusive
 		v.Evidence = *failed
 		v.Diagnosis = &contract.Diagnosis{Reason: "poc_build_failed"}
-		return v, ws.WriteVerdict(v)
+		return v, writeVerdict(ws, v)
 	}
 	lim := sandbox.Default
 	lim.ReadOnly = opts.libDirs()
@@ -1129,11 +1132,12 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 	var crash *contract.Evidence
 	for runs < raceRuns && (runs == 0 || time.Since(start) < raceBudget) {
 		runs++
-		stdout, stderr, exit, err := sandbox.Run(bin, "", nil, []string{"TSAN_OPTIONS=halt_on_error=0"}, lim)
+		env := []string{"TSAN_OPTIONS=halt_on_error=0"}
+		stdout, stderr, exit, err := sandbox.Run(bin, "", nil, env, lim)
 		if err != nil {
 			return nil, err
 		}
-		v.Evidence = contract.Evidence{Cmd: bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}
+		v.Evidence = contract.Evidence{Cmd: bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr), Env: env}
 		v.Observed = map[string]string{"tsan_runs": fmt.Sprint(runs)}
 		switch at := raceIn(stderr, cx); {
 		case at >= 0:
@@ -1175,7 +1179,7 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 			// example may return what it read): no race on this run.
 			continue
 		}
-		return v, ws.WriteVerdict(v)
+		return v, writeVerdict(ws, v)
 	}
 	if crash != nil {
 		// A free run crashed with no TSan report: inconclusive, unless the
@@ -1191,7 +1195,7 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 		v.Diagnosis = &contract.Diagnosis{Reason: "no_race_in_real_run"}
 	}
 	if schedule == "" {
-		return v, ws.WriteVerdict(v)
+		return v, writeVerdict(ws, v)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "schedule.txt"), []byte(schedule+"\n"), 0o644); err != nil {
 		return nil, err
@@ -1210,7 +1214,7 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 		if at < 0 {
 			if notFollowed(v, stderr) {
 				// Then the consequence run cannot follow it either.
-				return v, ws.WriteVerdict(v)
+				return v, writeVerdict(ws, v)
 			}
 			continue
 		}
@@ -1219,13 +1223,13 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 		v.Evidence = ev
 		v.Evidence.PanicMsg = fmt.Sprintf("on the model's schedule: %s (none in %d free runs)", firstLine(stderr[at:]), runs)
 		v.Observed = map[string]string{"race": "data", "on": "schedule", "tsan_runs": fmt.Sprint(runs), "schedule_runs": fmt.Sprint(i)}
-		return v, ws.WriteVerdict(v)
+		return v, writeVerdict(ws, v)
 	}
 	// Its consequence: a memory error or a crash on the schedule.
 	sbin, failed := buildReplay(dir, "poc-schedule", src, opts.sanitizers(false), opts)
 	if failed != nil {
 		// The free runs' verdict stands; the schedule could not be tried.
-		return v, ws.WriteVerdict(v)
+		return v, writeVerdict(ws, v)
 	}
 	start = time.Now()
 	for i := 1; i <= raceRuns && (i == 1 || time.Since(start) < raceBudget); i++ {
@@ -1256,7 +1260,7 @@ func replayRace(ws contract.Workspace, src string, cx *contract.Counterexample, 
 		v.Observed = map[string]string{"race": "consequence", "on": "schedule", "tsan_runs": fmt.Sprint(runs), "schedule_runs": fmt.Sprint(i)}
 		break
 	}
-	return v, ws.WriteVerdict(v)
+	return v, writeVerdict(ws, v)
 }
 
 // undefBranch: the model's undefined behaviour is a branch on an
@@ -1281,6 +1285,7 @@ func msanRun(dir string, srcs, env []string, opts Options) (contract.Evidence, s
 	if err := exec.Command("clang", args...).Run(); err != nil {
 		return contract.Evidence{}, ""
 	}
+	recordBuild(args, "")
 	lim := sandbox.Default
 	lim.ReadOnly = opts.libDirs()
 	lim.MemBytes, lim.Wall = 0, 30*time.Second
@@ -1297,7 +1302,7 @@ func msanRun(dir string, srcs, env []string, opts Options) (contract.Evidence, s
 	if m := msanFrame.FindStringSubmatch(stderr[i:]); m != nil {
 		report += " in " + m[1]
 	}
-	return contract.Evidence{Cmd: bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr), PanicMsg: report}, report
+	return contract.Evidence{Cmd: bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr), PanicMsg: report, Env: env}, report
 }
 
 var msanFrame = regexp.MustCompile(`#0 0x[0-9a-f]+ in (\S+ \S+)`)
@@ -1384,6 +1389,7 @@ func buildReplayAt(dir, name, src, olevel string, sanitize []string, opts Option
 	if out, err := build.CombinedOutput(); err != nil {
 		return "", &contract.Evidence{Cmd: strings.Join(build.Args, " "), Exit: -1, StderrTail: tail(string(out))}
 	}
+	recordBuild(args, "")
 	return bin, nil
 }
 
@@ -1400,7 +1406,7 @@ func runOnSchedule(bin, schedule string, extra []string, opts Options) (contract
 	if err != nil {
 		return contract.Evidence{}, "", err
 	}
-	return contract.Evidence{Cmd: "LHT_SCHEDULE=\"" + schedule + "\" " + bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}, stderr, nil
+	return contract.Evidence{Cmd: "LHT_SCHEDULE=\"" + schedule + "\" " + bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr), Env: env}, stderr, nil
 }
 
 // verdictMsg is what the verdict line says after the status: the
@@ -1704,20 +1710,22 @@ func replay(ws contract.Workspace, src string, fn llvmfe.Func, cx *contract.Coun
 		v.Status = contract.VerdictInconclusive
 		v.Evidence = contract.Evidence{Cmd: strings.Join(build.Args, " "), Exit: -1, StderrTail: tail(string(out))}
 		v.Diagnosis = &contract.Diagnosis{Reason: "poc_build_failed"}
-		return v, ws.WriteVerdict(v)
+		return v, writeVerdict(ws, v)
 	}
+	recordBuild(build.Args[1:], "")
 	lim := sandbox.Default
 	lim.ReadOnly = opts.libDirs()
 	lim.MemBytes, lim.Wall = 0, 20*time.Second
 	var stdout, stderr string
 	var exit int
+	runEnv := []string{asanOptions, "UBSAN_OPTIONS=print_stacktrace=1"}
 	// The harness runs one deterministic input in one process: a kill by
 	// the sandbox's wall clock, which happens on a loaded machine, is not
 	// the program's outcome. Run it once more, with a longer limit, before
 	// reporting that it did not finish.
 	for attempt := 0; ; attempt++ {
 		var err error
-		stdout, stderr, exit, err = sandbox.Run(bin, "", nil, []string{asanOptions, "UBSAN_OPTIONS=print_stacktrace=1"}, lim)
+		stdout, stderr, exit, err = sandbox.Run(bin, "", nil, runEnv, lim)
 		if err != nil {
 			return nil, err
 		}
@@ -1727,7 +1735,7 @@ func replay(ws contract.Workspace, src string, fn llvmfe.Func, cx *contract.Coun
 		}
 		break
 	}
-	v.Evidence = contract.Evidence{Cmd: bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr)}
+	v.Evidence = contract.Evidence{Cmd: bin, Exit: exit, StdoutTail: tail(stdout), StderrTail: tail(stderr), Env: runEnv}
 	report := sanitizerReport(stderr)
 	if report == "" && fn.Spec && strings.Contains(stderr, specViolated) {
 		report = specViolated
@@ -1778,7 +1786,7 @@ func replay(ws contract.Workspace, src string, fn llvmfe.Func, cx *contract.Coun
 		v.Status = contract.VerdictInconclusive
 		v.Diagnosis = &contract.Diagnosis{Reason: "crash_without_sanitizer_report"}
 	}
-	return v, ws.WriteVerdict(v)
+	return v, writeVerdict(ws, v)
 }
 
 var (

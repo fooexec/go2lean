@@ -42,7 +42,12 @@ func cmdLLVM(args []string) error {
 	fuzzConfirmed := fs.Bool("fuzz-confirmed", false, "with -fuzz: also fuzz the functions whose violation the model search confirmed (to compare the two)")
 	harness := fs.Bool("harness", false, "the source is a kernel driver model without a main(): generate one (as `leanhunter harness` does, #396) into the workspace and search it")
 	goRoot := fs.String("leanhunter-root", "", "the leanhunter checkout to run from (default: found by walking up from the working directory); needed when that directory is outside it, such as a C project's own source tree (#335)")
+	rebuild := fs.String("rebuild", "", "redo counterexample ID's replay from its verdict's recorded build (#521): check each source's hash, rebuild into WORKSPACE/rebuild/ID and run as recorded; writes the new verdict over ID's (run it on a copy of the workspace to keep the old one)")
+	moves := fs.String("map", "", "with -rebuild: path prefixes to move, OLD=NEW, comma-separated (a fresh checkout of the sources elsewhere); the recorded workspace moves to -workspace by itself")
 	fs.Parse(args)
+	if *rebuild != "" {
+		return rebuildLLVM(contract.Workspace{Root: *workspace}, *rebuild, *moves)
+	}
 	if !llvmfe.Available {
 		return errors.New("this leanhunter was built without the LLVM frontend: rebuild with -tags llvm18 (or your LLVM version's tag)")
 	}
@@ -136,4 +141,32 @@ func preemptDefines(list string) ([]string, error) {
 		}
 	}
 	return defs, nil
+}
+
+// rebuildLLVM redoes a replay from its recorded build and prints the new
+// verdict; a verdict that is not confirmed is an error (exit 1).
+func rebuildLLVM(ws contract.Workspace, cx, moves string) error {
+	var maps [][2]string
+	for _, m := range splitList(moves) {
+		old, new, ok := strings.Cut(m, "=")
+		if !ok || !filepath.IsAbs(old) {
+			return fmt.Errorf("llvm -map: want OLD=NEW with an absolute OLD, got %q", m)
+		}
+		if abs, err := filepath.Abs(new); err == nil {
+			new = abs
+		}
+		maps = append(maps, [2]string{filepath.Clean(old), filepath.Clean(new)})
+	}
+	v, err := llvmhunt.Rebuild(ws, cx, maps)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s %s (rebuilt from the recorded build; exit %d, recorded %s)\n", cx, v.Status, v.Evidence.Exit, v.Observed["recorded_exit"])
+	if v.Diagnosis != nil {
+		fmt.Printf("  %s %s\n", v.Diagnosis.Reason, strings.Join(v.Diagnosis.Notes, ", "))
+	}
+	if v.Status != contract.VerdictConfirmed {
+		return fmt.Errorf("%s not confirmed by the rebuild", cx)
+	}
+	return nil
 }
